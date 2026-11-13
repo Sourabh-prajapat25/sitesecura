@@ -20,6 +20,7 @@ from typing import Tuple
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select, event
+from sqlalchemy.pool import NullPool
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession
 from sqlalchemy.orm import sessionmaker
 
@@ -44,6 +45,7 @@ test_async_engine = create_async_engine(
     TEST_DB_URL,
     echo=False,
     connect_args={"check_same_thread": False},
+    poolclass=NullPool,
 )
 
 @event.listens_for(test_async_engine.sync_engine, "connect")
@@ -115,6 +117,10 @@ def setup_test_database():
 
     try:
         test_sync_engine.dispose()
+    except Exception:
+        pass
+    try:
+        asyncio.run(test_async_engine.dispose())
     except Exception:
         pass
     if os.path.exists(TEST_DB_FILE):

@@ -1,0 +1,128 @@
+name: sitesecura-badge-sb13
+
+services:
+  # ----------------------------------------------------------------------------
+  # 1. Isolated PostgreSQL Database (Dedicated test-only instance)
+  # ----------------------------------------------------------------------------
+  postgres:
+    image: postgres:16-alpine
+    container_name: sb13-postgres
+    restart: "no"
+    environment:
+      POSTGRES_USER: test_badge_user
+      POSTGRES_PASSWORD: test_badge_password_secure_123
+      POSTGRES_DB: scanly_badge_e2e
+    ports:
+      - "15432:5432"
+    volumes:
+      - sb13_pgdata:/var/lib/postgresql/data
+    networks:
+      - sb13_net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U test_badge_user -d scanly_badge_e2e"]
+      interval: 3s
+      timeout: 3s
+      retries: 5
+
+  # ----------------------------------------------------------------------------
+  # 2. Isolated Redis Store (Dedicated test-only instance)
+  # ----------------------------------------------------------------------------
+  redis:
+    image: redis:7-alpine
+    container_name: sb13-redis
+    restart: "no"
+    ports:
+      - "16379:6379"
+    volumes:
+      - sb13_redisdata:/data
+    networks:
+      - sb13_net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 5
+
+  # ----------------------------------------------------------------------------
+  # 3. Isolated FastAPI Backend
+  # ----------------------------------------------------------------------------
+  api:
+    image: scanly-api:badge-e2e
+    container_name: sb13-api
+    restart: "no"
+    command: ["uvicorn", "main:app", "--app-dir", "apps/api", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]
+    environment:
+      ENVIRONMENT: test
+      SECRET_KEY: test_secret_key_badge_e2e_isolated_validation_only
+      DATABASE_URL: postgresql+asyncpg://test_badge_user:test_badge_password_secure_123@postgres:5432/scanly_badge_e2e
+      DATABASE_URL_SYNC: postgresql+psycopg2://test_badge_user:test_badge_password_secure_123@postgres:5432/scanly_badge_e2e
+      REDIS_URL: redis://redis:6379/0
+      NEXT_PUBLIC_APP_URL: http://localhost:18080
+      STORAGE_PATH: /storage/reports
+    ports:
+      - "18000:8000"
+    networks:
+      - sb13_net
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/health"]
+      interval: 3s
+      timeout: 3s
+      retries: 5
+
+  # ----------------------------------------------------------------------------
+  # 4. Isolated Next.js Web Frontend
+  # ----------------------------------------------------------------------------
+  web:
+    image: sb12-test-web:latest
+    container_name: sb13-web
+    restart: "no"
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      NEXT_PUBLIC_API_URL: /api/v1
+      NEXT_PUBLIC_APP_URL: http://localhost:18080
+      INTERNAL_API_URL: http://api:8000/api/v1
+    ports:
+      - "13000:3000"
+    networks:
+      - sb13_net
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:3000/ || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  # ----------------------------------------------------------------------------
+  # 5. Isolated Nginx Edge Proxy
+  # ----------------------------------------------------------------------------
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: sb13-nginx
+    restart: "no"
+    volumes:
+      - ./nginx.badge-e2e.conf:/etc/nginx/nginx.conf:ro
+    ports:
+      - "18080:80"
+    networks:
+      - sb13_net
+    depends_on:
+      - web
+      - api
+
+networks:
+  sb13_net:
+    name: sitesecura-badge-sb13_net
+
+volumes:
+  sb13_pgdata:
+    name: sitesecura-badge-sb13_pgdata
+  sb13_redisdata:
+    name: sitesecura-badge-sb13_redisdata

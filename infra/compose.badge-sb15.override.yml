@@ -1,0 +1,18 @@
+name: sitesecura-badge-sb15
+
+services:
+  postgres:
+    container_name: sb15-postgres
+
+  redis:
+    container_name: sb15-redis
+
+  api:
+    container_name: sb15-api
+
+  web:
+    image: sitesecura-badge-sb15-web:test
+    container_name: sb15-web
+
+  nginx:
+    container_name: sb15-nginx
