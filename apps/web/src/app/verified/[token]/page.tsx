@@ -17,6 +17,7 @@ import {
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { API_BASE } from "@/lib/api";
+import { getSiteUrl } from "@/lib/seo";
 import { PublicVerificationResponse } from "@/types";
 
 interface PageProps {
@@ -35,21 +36,128 @@ export const metadata: Metadata = {
   },
 };
 
-async function fetchVerificationData(token: string): Promise<PublicVerificationResponse | null> {
-  try {
-    const rawApiBase = process.env.NEXT_PUBLIC_API_URL || API_BASE || "http://127.0.0.1:8000/api/v1";
-    const apiBase = rawApiBase.replace(/\/+$/, "");
-    const res = await fetch(`${apiBase}/public/verified/${encodeURIComponent(token)}`, {
-      cache: "no-store",
-    });
+interface VerificationFetchResult {
+  data: PublicVerificationResponse | null;
+  status: "verified" | "expired" | "revoked" | "not_found" | "service_unavailable" | "server_error";
+  errorMessage?: string;
+}
 
-    if (!res.ok) {
-      return null;
-    }
-    return await res.json();
-  } catch {
-    return null;
+async function fetchVerificationData(token: string): Promise<VerificationFetchResult> {
+  const cleanToken = (token || "").trim();
+  if (
+    cleanToken.length < 8 ||
+    cleanToken.length > 128 ||
+    !/^[a-zA-Z0-9_-]+$/.test(cleanToken)
+  ) {
+    return { data: null, status: "not_found" };
   }
+
+  // Build approved, candidate internal API base URLs:
+  // 1. Configured INTERNAL_API_URL (e.g. http://api:8000/api/v1)
+  // 2. Absolute NEXT_PUBLIC_API_URL (if full URL with scheme)
+  // 3. Docker container-to-container internal hostname http://api:8000/api/v1
+  // 4. Non-production host loopback fallbacks
+  const rawInternal = process.env.INTERNAL_API_URL?.trim();
+  const rawPublic = process.env.NEXT_PUBLIC_API_URL?.trim() || API_BASE?.trim();
+
+  const candidateBases: string[] = [];
+  if (rawInternal && (rawInternal.startsWith("http://") || rawInternal.startsWith("https://"))) {
+    candidateBases.push(rawInternal.replace(/\/+$/, ""));
+  }
+  if (rawPublic && (rawPublic.startsWith("http://") || rawPublic.startsWith("https://"))) {
+    candidateBases.push(rawPublic.replace(/\/+$/, ""));
+  }
+  candidateBases.push("http://api:8000/api/v1");
+
+  if (process.env.NODE_ENV !== "production") {
+    candidateBases.push("http://127.0.0.1:8000/api/v1");
+    candidateBases.push("http://localhost:8000/api/v1");
+  }
+
+  const uniqueBases = Array.from(new Set(candidateBases));
+
+  let authoritativeNotFound = false;
+  let lastStatus = 503;
+
+  for (const base of uniqueBases) {
+    try {
+      const normalizedBase = base.replace(/\/+$/, "");
+      const endpoint = `${normalizedBase}/public/verified/${encodeURIComponent(cleanToken)}`;
+
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 4000);
+
+      const res = await fetch(endpoint, {
+        cache: "no-store",
+        redirect: "error",
+        signal: controller.signal,
+        headers: {
+          Accept: "application/json",
+        },
+      });
+      clearTimeout(timeoutId);
+
+      const contentType = res.headers.get("content-type") || "";
+
+      if (res.ok && contentType.toLowerCase().includes("application/json")) {
+        const data: PublicVerificationResponse = await res.json();
+        const effectiveStatus = (data.status as any) || "not_found";
+        return { data, status: effectiveStatus };
+      }
+
+      lastStatus = res.status;
+
+      // Authoritative 404 detection:
+      // Only treat 404 as proof of missing verification record if returned as JSON
+      // from the authoritative FastAPI backend with the specific structured error code
+      // (avoiding false 404s from reverse proxies, unrouted URLs, or unexpected upstreams)
+      if (res.status === 404 && contentType.toLowerCase().includes("application/json")) {
+        try {
+          const errBody = await res.json();
+          const errorCode =
+            errBody?.detail?.error?.code ||
+            errBody?.detail?.code ||
+            errBody?.error?.code ||
+            errBody?.code;
+          const errorMessage =
+            errBody?.detail?.error?.message ||
+            errBody?.detail?.message ||
+            (typeof errBody?.detail === "string" ? errBody.detail : "");
+
+          if (
+            errorCode === "VERIFICATION_NOT_FOUND" ||
+            errorMessage.toLowerCase().includes("no verification record found") ||
+            errorMessage.toLowerCase().includes("no security verification record")
+          ) {
+            authoritativeNotFound = true;
+            return { data: null, status: "not_found" };
+          }
+        } catch {
+          // Non-JSON or malformed 404: not authoritative, continue to next candidate
+        }
+      }
+    } catch {
+      // Network timeout, connection refused, or DNS error: try next candidate
+    }
+  }
+
+  if (authoritativeNotFound) {
+    return { data: null, status: "not_found" };
+  }
+
+  if (lastStatus === 503) {
+    return {
+      data: null,
+      status: "service_unavailable",
+      errorMessage: "The verification service is temporarily undergoing scheduled maintenance.",
+    };
+  }
+
+  return {
+    data: null,
+    status: "service_unavailable",
+    errorMessage: "The verification service is temporarily unavailable. Please refresh or try again shortly.",
+  };
 }
 
 function formatDate(isoString?: string | null): string {
@@ -69,18 +177,19 @@ function formatDate(isoString?: string | null): string {
 
 export default async function PublicVerificationPage({ params }: PageProps) {
   const token = params.token;
-  const data = await fetchVerificationData(token);
+  const result = await fetchVerificationData(token);
+  const data = result.data;
+  const status = result.status;
 
-  const status = data?.status || "not_found";
   const domain = data?.domain || "Unknown Domain";
   const isVerified = status === "verified";
   const isExpired = status === "expired";
   const isRevoked = status === "revoked";
   const isNotFound = status === "not_found";
+  const isServiceUnavailable = status === "service_unavailable" || status === "server_error";
 
-  const rawApiBase = process.env.NEXT_PUBLIC_API_URL || API_BASE || "http://127.0.0.1:8000/api/v1";
-  const backendOrigin = rawApiBase.replace(/\/api\/v1\/?$/, "");
-  const badgeSvgUrl = `${backendOrigin}/badges/${encodeURIComponent(token)}.svg`;
+  const siteUrl = getSiteUrl();
+  const badgeSvgUrl = `${siteUrl}/badges/${encodeURIComponent(token)}.svg?style=standard`;
 
   return (
     <div className="flex flex-col min-h-screen bg-slate-50 text-slate-900">
@@ -116,9 +225,15 @@ export default async function PublicVerificationPage({ params }: PageProps) {
                   <span>Verification Not Found</span>
                 </div>
               )}
+              {isServiceUnavailable && (
+                <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-50 text-amber-800 text-xs font-semibold border border-amber-200">
+                  <AlertTriangle className="w-4 h-4 text-amber-600" />
+                  <span>Service Temporarily Unavailable</span>
+                </div>
+              )}
 
               {/* Dynamic SVG Badge Preview */}
-              {!isNotFound && (
+              {!isNotFound && !isServiceUnavailable && (
                 <div className="inline-flex items-center">
                   <img
                     src={badgeSvgUrl}
@@ -136,13 +251,18 @@ export default async function PublicVerificationPage({ params }: PageProps) {
                 {isExpired && "SiteSecura Verification Expired"}
                 {isRevoked && "SiteSecura Verification Revoked"}
                 {isNotFound && "Verification Record Not Found"}
+                {isServiceUnavailable && "Verification Service Temporarily Unavailable"}
               </h1>
 
-              {!isNotFound ? (
+              {!isNotFound && !isServiceUnavailable ? (
                 <div className="flex items-center gap-2 text-lg sm:text-xl font-mono text-slate-700 font-semibold break-all">
                   <Globe className="w-5 h-5 text-slate-400 shrink-0" />
                   <span>{domain}</span>
                 </div>
+              ) : isServiceUnavailable ? (
+                <p className="text-sm text-slate-500">
+                  {result.errorMessage || "The verification gateway is temporarily unable to retrieve status data. Please refresh in a moment."}
+                </p>
               ) : (
                 <p className="text-sm text-slate-500">
                   The verification token specified in the URL is invalid, does not exist, or has been removed.
@@ -177,10 +297,16 @@ export default async function PublicVerificationPage({ params }: PageProps) {
                   from your SiteSecura dashboard.
                 </p>
               )}
+              {isServiceUnavailable && (
+                <p>
+                  The verification service is temporarily undergoing maintenance or network reconciliation.
+                  Existing active badges remain cryptographically recorded in the verification ledger.
+                </p>
+              )}
             </div>
 
             {/* Assessment Metadata Grid */}
-            {!isNotFound && (
+            {!isNotFound && !isServiceUnavailable && (
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
                 <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
                   <div className="text-xs font-medium text-slate-500 flex items-center gap-1.5">
@@ -216,7 +342,7 @@ export default async function PublicVerificationPage({ params }: PageProps) {
           </div>
 
           {/* Point-in-Time Scope & Verification Standard */}
-          {!isNotFound && (
+          {!isNotFound && !isServiceUnavailable && (
             <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6 sm:p-8 space-y-4">
               <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
                 <Info className="w-4 h-4 text-sky-600" />

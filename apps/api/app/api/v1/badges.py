@@ -263,10 +263,18 @@ async def get_public_verification_data(
     )
 
 
-@router.get(
+@router.api_route(
     "/public/badges/{public_token}.svg",
+    methods=["GET", "HEAD"],
     summary="Dynamic SiteSecura Badge SVG",
     response_class=Response,
+)
+@router.api_route(
+    "/public/badges/{public_token}",
+    methods=["GET", "HEAD"],
+    summary="Dynamic SiteSecura Badge SVG (path alias)",
+    response_class=Response,
+    include_in_schema=False,
 )
 async def get_public_badge_svg(
     public_token: str,
@@ -278,8 +286,9 @@ async def get_public_badge_svg(
     Publicly serves dynamic vector SVG badge.
     Status automatically transitions between VERIFIED, EXPIRED, REVOKED, and UNVERIFIED.
     """
+    clean_tok = public_token.replace(".svg", "").strip()
     return await serve_badge_svg_response(
-        public_token=public_token,
+        public_token=clean_tok,
         style=style,
         db=db,
         request=request,

@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { WebsiteBadgeStatus } from "@/types";
 import { API_BASE } from "@/lib/api";
+import { getSiteUrl } from "@/lib/seo";
 
 interface BadgePreviewCardProps {
   badgeStatus: WebsiteBadgeStatus | null;
@@ -31,23 +32,35 @@ export function BadgePreviewCard({
   const isVerified = badgeStatus?.status === "verified";
   const publicToken = badgeStatus?.public_token;
 
-  // Resolve root origin for backend badge SVG
-  const rawApiBase = process.env.NEXT_PUBLIC_API_URL || API_BASE || "http://127.0.0.1:8000/api/v1";
-  const backendOrigin = rawApiBase.replace(/\/api\/v1\/?$/, "");
+  // Resolve canonical origin for public verification and embed snippets
+  const siteOrigin = getSiteUrl();
 
+  const verificationUrl =
+    badgeStatus?.verification_url && badgeStatus.verification_url.startsWith("http")
+      ? badgeStatus.verification_url
+      : publicToken
+      ? `${siteOrigin}/verified/${encodeURIComponent(publicToken)}`
+      : "";
+
+  const canonicalBadgeUrl =
+    badgeStatus?.badge_url && badgeStatus.badge_url.startsWith("http")
+      ? `${badgeStatus.badge_url}?style=${style}`
+      : publicToken
+      ? `${siteOrigin}/badges/${encodeURIComponent(publicToken)}.svg?style=${style}`
+      : "";
+
+  // Dynamic preview SVG URL (requests /badges/... on the current origin)
   const dynamicSvgUrl = publicToken
-    ? `${backendOrigin}/badges/${encodeURIComponent(publicToken)}.svg?style=${style}`
+    ? `/badges/${encodeURIComponent(publicToken)}.svg?style=${style}`
     : null;
 
-  const verificationUrl = badgeStatus?.verification_url || (publicToken ? `/verified/${publicToken}` : "");
-
-  // Generate embed snippets based on current style
+  // Generate embed snippets with guaranteed canonical absolute URLs
   const htmlSnippet = publicToken
-    ? `<a href="${verificationUrl}" target="_blank" rel="noopener noreferrer">\n  <img src="${backendOrigin}/badges/${publicToken}.svg?style=${style}" alt="SiteSecura Verified" width="${style === "compact" ? "130" : "200"}" height="${style === "compact" ? "28" : "34"}" />\n</a>`
+    ? `<a href="${verificationUrl}" target="_blank" rel="noopener noreferrer">\n  <img src="${canonicalBadgeUrl}" alt="SiteSecura Verified" width="${style === "compact" ? "130" : "200"}" height="${style === "compact" ? "28" : "34"}" />\n</a>`
     : "";
 
   const markdownSnippet = publicToken
-    ? `[![SiteSecura Verified](${backendOrigin}/badges/${publicToken}.svg?style=${style})](${verificationUrl})`
+    ? `[![SiteSecura Verified](${canonicalBadgeUrl})](${verificationUrl})`
     : "";
 
   const handleCopySnippet = async () => {
