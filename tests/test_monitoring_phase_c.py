@@ -1006,13 +1006,14 @@ def test_scheduler_queries_and_dispatches_due_records():
         sched_res = schedule_monitored_scans_task()
 
     assert sched_res["scheduled_count"] >= 1
-    mock_delay.assert_called_with(str(site_id))
+    assert mock_delay.call_args[0][0] == str(site_id)
+    assert len(mock_delay.call_args[0]) >= 2  # Verifies execution_id is passed to Celery task
 
-    # Verify next_run_at was atomically advanced to prevent re-enqueueing race condition
+    # Verify claim state: execution_state is queued and execution_id assigned
     with TestSyncSessionLocal() as sync_db:
         mon_after = sync_db.execute(select(Monitoring).where(Monitoring.website_id == site_id)).scalar_one()
-        after_dt = mon_after.next_run_at.replace(tzinfo=timezone.utc) if mon_after.next_run_at.tzinfo is None else mon_after.next_run_at
-        assert after_dt > datetime.now(timezone.utc)
+        assert mon_after.execution_state == "queued"
+        assert mon_after.current_execution_id is not None
 
 
 def test_scheduler_ignores_paused_and_future_records():

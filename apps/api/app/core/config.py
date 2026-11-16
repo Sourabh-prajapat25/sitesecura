@@ -17,7 +17,7 @@ class Settings(BaseSettings):
 
     # PostgreSQL Database URL
     DATABASE_URL: str = "postgresql+asyncpg://scanly:scanly_dev_password@localhost:5432/scanly"
-    DATABASE_URL_SYNC: str = "postgresql://scanly:scanly_dev_password@localhost:5432/scanly"
+    DATABASE_URL_SYNC: str = "postgresql+psycopg2://scanly:scanly_dev_password@localhost:5432/scanly"
 
     # Redis & Background Workers
     REDIS_URL: str = "redis://localhost:6379/0"

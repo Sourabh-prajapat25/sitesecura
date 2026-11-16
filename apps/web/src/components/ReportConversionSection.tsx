@@ -6,12 +6,15 @@ import { Sparkles, Check, ArrowRight, ShieldCheck, Activity } from "lucide-react
 import { SubscriptionPlan } from "@/types";
 import { normalizePlan } from "@/lib/entitlements";
 import { UpgradeContextType } from "./UpgradeModal";
+import { savePendingScan } from "@/lib/scanContext";
 
 interface ReportConversionSectionProps {
   plan?: SubscriptionPlan | string | null;
   isAuthenticated: boolean;
   authLoading?: boolean;
   onUpgrade: (context: UpgradeContextType) => void;
+  domain?: string;
+  scanId?: string;
 }
 
 /**
@@ -27,6 +30,8 @@ export function ReportConversionSection({
   isAuthenticated,
   authLoading = false,
   onUpgrade,
+  domain,
+  scanId,
 }: ReportConversionSectionProps) {
   // Avoid CTA flashing while auth and subscription state are resolving
   if (authLoading) {
@@ -150,7 +155,14 @@ export function ReportConversionSection({
 
         <div className="pt-4 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
           <Link
-            href="/register"
+            href={
+              domain
+                ? `/register?domain=${encodeURIComponent(domain)}${scanId ? `&scan_id=${encodeURIComponent(scanId)}` : ""}`
+                : "/register"
+            }
+            onClick={() => {
+              if (domain) savePendingScan(domain, scanId);
+            }}
             className="px-6 py-3.5 bg-sky-500 hover:bg-sky-400 active:bg-sky-600 text-slate-950 font-extrabold rounded-xl text-sm transition-colors shadow-lg shadow-sky-500/25 flex items-center justify-center gap-2 cursor-pointer text-center"
           >
             <span>Create Free Account</span>

@@ -57,7 +57,7 @@ export const TOOL_PROMPT_ITEMS: ToolPromptItem[] = [
   {
     prompt: "Check DNS records",
     toolName: "DNS Lookup Tool",
-    href: "/tools/dns-lookup",
+    href: "/tools/dns-checker",
     icon: Globe,
     tag: "DNS Records",
   },

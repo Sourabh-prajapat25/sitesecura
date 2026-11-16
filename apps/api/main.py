@@ -142,7 +142,8 @@ def root_health():
 
 
 # Dynamic SiteSecura Verified Badge SVG Root Endpoint (VB-4)
-@app.get("/badges/{public_token}.svg", include_in_schema=False)
+@app.api_route("/badges/{public_token}.svg", methods=["GET", "HEAD"], include_in_schema=False)
+@app.api_route("/badges/{public_token}", methods=["GET", "HEAD"], include_in_schema=False)
 async def get_root_badge_svg(
     public_token: str,
     request: Request,
@@ -150,7 +151,8 @@ async def get_root_badge_svg(
     db: AsyncSession = Depends(get_db),
 ):
     """Dynamic vector SVG badge endpoint at root path for public embed codes."""
-    return await serve_badge_svg_response(public_token=public_token, style=style, db=db, request=request)
+    clean_token = public_token.replace(".svg", "").strip()
+    return await serve_badge_svg_response(public_token=clean_token, style=style, db=db, request=request)
 
 
 

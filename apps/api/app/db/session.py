@@ -27,8 +27,12 @@ AsyncSessionLocal = async_sessionmaker(
 )
 
 # Sync Engine (for Celery background workers and CLI scripts)
+sync_db_url = settings.DATABASE_URL_SYNC
+if sync_db_url.startswith("postgresql://"):
+    sync_db_url = sync_db_url.replace("postgresql://", "postgresql+psycopg2://", 1)
+
 sync_engine = create_engine(
-    settings.DATABASE_URL_SYNC,
+    sync_db_url,
     echo=False,
     future=True,
     pool_pre_ping=True,

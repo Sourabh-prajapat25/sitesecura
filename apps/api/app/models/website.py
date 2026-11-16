@@ -4,7 +4,7 @@ Scanly API - Website & Monitoring Database Models
 import uuid
 from typing import List, Optional
 from datetime import datetime
-from sqlalchemy import String, Boolean, ForeignKey, DateTime, Index, Text
+from sqlalchemy import String, Boolean, ForeignKey, DateTime, Index, Text, Integer
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.base import Base, TimestampMixin
@@ -51,6 +51,15 @@ class Monitoring(Base, TimestampMixin):
     last_success_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     last_failure_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     last_error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    execution_state: Mapped[str] = mapped_column(String(50), default="idle", nullable=False, index=True)  # idle, queued, running, completed, failed, retry_pending
+    last_dispatched_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_scan_started_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    current_execution_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True), nullable=True, index=True)
+    retry_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+
+    __table_args__ = (
+        Index("ix_monitoring_due_lookup", "enabled", "status", "next_run_at"),
+    )
 
     @property
     def is_active(self) -> bool:

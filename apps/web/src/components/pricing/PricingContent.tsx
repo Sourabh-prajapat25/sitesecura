@@ -39,6 +39,7 @@ import {
   PRICING_PAGE_FAQS,
   PlanPricingItem,
 } from "@/lib/constants";
+import { FEATURE_SLUG_BY_NAME } from "@/data/featuresData";
 import { RazorpayCheckoutModal } from "@/components/pricing/RazorpayCheckoutModal";
 
 export function PricingContent() {
@@ -267,7 +268,7 @@ export function PricingContent() {
                   role="tab"
                   aria-selected={currency === "inr"}
                   onClick={() => setCurrency("inr")}
-                  className={`px-3.5 py-1 rounded-full text-xs font-bold transition-all cursor-pointer ${
+                  className={`min-h-[44px] sm:min-h-0 px-4 py-2 sm:py-1 rounded-full text-xs font-bold transition-all flex items-center justify-center cursor-pointer ${
                     currency === "inr" ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"
                   }`}
                 >
@@ -278,7 +279,7 @@ export function PricingContent() {
                   role="tab"
                   aria-selected={currency === "usd"}
                   onClick={() => setCurrency("usd")}
-                  className={`px-3.5 py-1 rounded-full text-xs font-bold transition-all cursor-pointer ${
+                  className={`min-h-[44px] sm:min-h-0 px-4 py-2 sm:py-1 rounded-full text-xs font-bold transition-all flex items-center justify-center cursor-pointer ${
                     currency === "usd" ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"
                   }`}
                 >
@@ -298,7 +299,7 @@ export function PricingContent() {
                 role="tab"
                 aria-selected={billingInterval === "month"}
                 onClick={() => setBillingInterval("month")}
-                className={`px-5 py-2 rounded-full text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+                className={`min-h-[44px] px-5 py-2.5 sm:py-2 rounded-full text-xs sm:text-sm font-bold transition-all flex items-center justify-center cursor-pointer ${
                   billingInterval === "month"
                     ? "bg-white text-slate-900 shadow-sm"
                     : "text-slate-600 hover:text-slate-900"
@@ -313,7 +314,7 @@ export function PricingContent() {
                 role="tab"
                 aria-selected={billingInterval === "year"}
                 onClick={() => setBillingInterval("year")}
-                className={`px-5 py-2 rounded-full text-xs sm:text-sm font-bold transition-all flex items-center gap-2 cursor-pointer ${
+                className={`min-h-[44px] px-5 py-2.5 sm:py-2 rounded-full text-xs sm:text-sm font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${
                   billingInterval === "year"
                     ? "bg-white text-slate-900 shadow-sm"
                     : "text-slate-600 hover:text-slate-900"
@@ -626,9 +627,14 @@ export function PricingContent() {
         </div>
 
         {/* Responsive Table Container */}
-        <div className="border border-slate-200 rounded-2xl overflow-hidden bg-white shadow-sm">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse min-w-[760px]">
+        <div className="space-y-2">
+          <div className="flex items-center justify-between text-xs text-slate-500 font-medium sm:hidden px-1">
+            <span>Scrollable Feature Matrix</span>
+            <span className="text-sky-600 font-semibold">← Swipe to compare all 4 plans →</span>
+          </div>
+          <div className="border border-slate-200 rounded-2xl overflow-hidden bg-white shadow-sm">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse min-w-[760px]">
               {/* Table Header */}
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50/80 sticky top-0 z-10">
@@ -674,13 +680,24 @@ export function PricingContent() {
                         {/* Feature Name & Tooltip */}
                         <td className="py-3.5 px-5 font-medium text-slate-900">
                           <div className="flex items-center gap-1.5">
-                            <span>{feature.name}</span>
+                            {FEATURE_SLUG_BY_NAME[feature.name] ? (
+                              <Link
+                                href={`/features/${FEATURE_SLUG_BY_NAME[feature.name]}`}
+                                className="text-slate-900 hover:text-sky-600 transition-colors inline-flex items-center gap-1 group/feat focus:outline-none focus-visible:ring-1 focus-visible:ring-sky-500 rounded"
+                                title={`Learn more about ${feature.name}`}
+                              >
+                                <span className="group-hover/feat:underline decoration-sky-400 underline-offset-2">{feature.name}</span>
+                                <ExternalLink className="w-3 h-3 text-slate-400 group-hover/feat:text-sky-500 shrink-0 opacity-40 group-hover/feat:opacity-100 transition-opacity" />
+                              </Link>
+                            ) : (
+                              <span>{feature.name}</span>
+                            )}
                             {feature.tooltip && (
                               <div className="relative inline-block group">
                                 <button
                                   type="button"
                                   aria-label={`More info about ${feature.name}`}
-                                  className="text-slate-400 hover:text-slate-600 focus:outline-none p-0.5"
+                                  className="text-slate-400 hover:text-slate-600 focus:outline-none p-1 min-w-[24px] min-h-[24px] flex items-center justify-center rounded"
                                   onClick={() =>
                                     setActiveTooltip(
                                       activeTooltip === feature.name ? null : feature.name
@@ -755,6 +772,7 @@ export function PricingContent() {
               </tbody>
             </table>
           </div>
+        </div>
         </div>
       </section>
 

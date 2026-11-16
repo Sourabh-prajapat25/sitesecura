@@ -6,6 +6,7 @@ import os
 import sys
 import uuid
 import logging
+from typing import Optional, Any
 from datetime import datetime, timezone, timedelta
 
 # Ensure project root and apps/api directory are on python path
@@ -28,6 +29,7 @@ from app.models.website import Website, Monitoring
 from app.models.billing import Subscription
 from app.core.permissions import PLAN_CAPABILITIES, normalize_plan_name
 from app.core.config import settings
+from app.core.clock import get_current_time
 from app.services.entitlement_service import refund_scan_quota_sync
 from app.services.audit_service import record_audit_event_sync
 
@@ -45,7 +47,7 @@ def _mark_scan_failed_safe(db, scan_id: uuid.UUID, error_message: str):
         if scan and scan.status != "completed":
             scan.status = "failed"
             scan.error_message = error_message
-            scan.completed_at = datetime.now(timezone.utc)
+            scan.completed_at = get_current_time()
             if scan.organization_id:
                 try:
                     refund_scan_quota_sync(db, scan.organization_id, scan=scan)
@@ -160,14 +162,49 @@ def deep_scan_website_task(self, scan_id_str: str):
         db.close()
 
 
-@celery_app.task(name="app.tasks.worker.run_monitoring_scan_task", bind=True, max_retries=2, default_retry_delay=30)
-def run_monitoring_scan_task(self, website_id_str: str):
-    """Celery worker task to execute scheduled monitoring scan with retry safety."""
+@celery_app.task(name="app.tasks.worker.run_monitoring_scan_task", bind=True, max_retries=2, default_retry_delay=30, ignore_result=True)
+def run_monitoring_scan_task(self, website_id_str: str, execution_id_str: str = None, simulated_now_str: Optional[str] = None):
+    """Celery worker task to execute scheduled monitoring scan with retry safety and execution tracking."""
     website_id = uuid.UUID(website_id_str)
     db = get_sync_db()
     try:
-        logger.info(f"Executing scheduled monitoring scan for website {website_id}")
-        scan = run_monitored_website_scan(website_id, db)
+        execution_id = uuid.UUID(execution_id_str) if execution_id_str else None
+
+        # Production Safety Guard: Reject simulated_now if running in production
+        if os.getenv("ENVIRONMENT", "development").lower() == "production":
+            simulated_now = None
+        else:
+            simulated_now = datetime.fromisoformat(simulated_now_str) if simulated_now_str else None
+            if simulated_now is None:
+                simulated_now = get_current_time()
+
+        # Pre-start Fencing & Idempotency Validation
+        if execution_id:
+            mon = db.execute(select(Monitoring).where(Monitoring.website_id == website_id)).scalar_one_or_none()
+            if not mon:
+                logger.warning(f"FENCING_REJECT: Monitoring record not found for website {website_id}.")
+                return {"status": "dropped", "reason": "monitoring_record_missing"}
+
+            # Idempotency check: Check if a Scan with this execution_id already completed
+            existing_scan = db.execute(select(Scan).where(Scan.id == execution_id)).scalar_one_or_none()
+            if existing_scan and existing_scan.status in ("completed", "failed"):
+                logger.info(f"FENCING_IDEMPOTENT: Execution {execution_id} already finished with status '{existing_scan.status}'.")
+                return {"status": "already_completed", "scan_id": str(existing_scan.id)}
+
+            # Fencing check: Does the database current_execution_id still match?
+            if mon.current_execution_id and mon.current_execution_id != execution_id:
+                logger.warning(
+                    f"FENCING_REJECT_PRE_START: Task execution_id {execution_id} for website {website_id} "
+                    f"does not match database current_execution_id {mon.current_execution_id}. "
+                    f"This task was superseded by a newer execution. Dropping."
+                )
+                return {"status": "fenced_out", "reason": "superseded_by_newer_execution"}
+        else:
+            mon_lookup = db.execute(select(Monitoring.current_execution_id).where(Monitoring.website_id == website_id)).scalar_one_or_none()
+            execution_id = mon_lookup
+
+        logger.info(f"Executing scheduled monitoring scan for website {website_id} (execution_id: {execution_id})")
+        scan = run_monitored_website_scan(website_id, db, execution_id=execution_id, simulated_now=simulated_now)
         if not scan:
             return {"status": "failed", "website_id": str(website_id), "error": "MONITORING_SCAN_EXECUTION_FAILED"}
         if scan.status == "failed":
@@ -180,6 +217,21 @@ def run_monitoring_scan_task(self, website_id_str: str):
         }
     except SoftTimeLimitExceeded:
         logger.error(f"Task run_monitoring_scan_task exceeded soft time limit (120s) for website {website_id}")
+        now = get_current_time(simulated_now)
+        try:
+            mon_stmt = select(Monitoring).where(Monitoring.website_id == website_id)
+            mon = db.execute(mon_stmt).scalar_one_or_none()
+            if mon:
+                mon.last_run_at = now
+                mon.last_failure_at = now
+                mon.last_error = "Monitoring scan timed out (exceeded worker soft time limit)."
+                mon.status = "failing"
+                mon.execution_state = "failed"
+                mon.current_execution_id = None
+                mon.next_run_at = now + timedelta(hours=6)
+                db.commit()
+        except Exception as mon_err:
+            logger.error(f"Failed to record timeout failure for website {website_id}: {mon_err}")
         return {"status": "failed", "website_id": str(website_id), "error": "SOFT_TIME_LIMIT_EXCEEDED"}
     except MaxRetriesExceededError:
         logger.critical(f"Task run_monitoring_scan_task max retries exceeded for website {website_id}")
@@ -195,54 +247,171 @@ def run_monitoring_scan_task(self, website_id_str: str):
 
 
 @celery_app.task(name="app.tasks.worker.schedule_monitored_scans_task")
-def schedule_monitored_scans_task():
+def schedule_monitored_scans_task(
+    batch_size: Optional[int] = None,
+    post_claim_hook: Optional[Any] = None,
+    simulated_now: Optional[datetime] = None,
+):
     """
-    Periodic Celery Beat task: finds all active websites due for monitoring scan.
-    Verifies:
-    1. Website is active and monitoring is enabled.
-    2. Monitoring config is active.
-    3. Organization subscription is active and plan has monitoring entitlement.
-    4. next_run_at <= now (or is null).
-    Atomically advances next_run_at to prevent duplicate scheduling on subsequent ticks.
+    Periodic Celery Beat monitoring dispatcher:
+    1. Discovers active websites with enabled monitoring due for execution (next_run_at <= now or null).
+    2. Uses SELECT ... FOR UPDATE SKIP LOCKED to prevent duplicate scheduling across concurrent dispatcher instances.
+    3. Verifies subscription eligibility and website active status.
+    4. Atomically claims records by assigning current_execution_id, last_dispatched_at, execution_state='queued'.
+    5. Dispatches run_monitoring_scan_task to worker queue with execution_id.
+    6. If dispatch fails (e.g. Redis outage), reverts claim to 'idle' without advancing next_run_at,
+       ensuring the scheduled run is NOT lost and will be picked up on the next cycle.
     """
+    logger.info("MONITORING_DISPATCHER_STARTED: Querying due monitoring records...")
     db = get_sync_db()
     try:
-        now = datetime.now(timezone.utc)
-        stmt = (
-            select(Website, Monitoring, Subscription)
-            .join(Monitoring, Monitoring.website_id == Website.id)
+        now = get_current_time(simulated_now)
+        stale_cutoff = now - timedelta(minutes=15)
+        stale_dispatch_cutoff = now - timedelta(minutes=5)
+
+        # Check if database dialect supports FOR UPDATE SKIP LOCKED
+        supports_skip_locked = (
+            db.bind is not None
+            and hasattr(db.bind.dialect, "name")
+            and db.bind.dialect.name == "postgresql"
+        )
+
+        query = (
+            select(Monitoring, Website, Subscription)
+            .join(Website, Website.id == Monitoring.website_id)
             .outerjoin(Subscription, Subscription.organization_id == Website.organization_id)
             .where(
                 Website.status == "active",
                 Website.monitoring_enabled == True,
                 Monitoring.enabled == True,
                 Monitoring.status != "paused",
-                or_(Monitoring.next_run_at <= now, Monitoring.next_run_at == None),
+                or_(
+                    and_(
+                        or_(Monitoring.next_run_at <= now, Monitoring.next_run_at == None),
+                        Monitoring.execution_state.in_(["idle", "completed", "failed", "retry_pending"]),
+                    ),
+                    # Stale execution recovery / self-healing: stuck in queued/running > 5m without worker picking it up
+                    and_(
+                        Monitoring.execution_state.in_(["queued", "running"]),
+                        or_(
+                            and_(Monitoring.last_scan_started_at != None, Monitoring.last_scan_started_at <= stale_cutoff),
+                            and_(Monitoring.last_dispatched_at != None, Monitoring.last_dispatched_at <= stale_dispatch_cutoff),
+                        ),
+                    ),
+                ),
             )
         )
-        results = db.execute(stmt).all()
-        logger.info(f"Found {len(results)} candidate monitoring records due for execution.")
 
+        if supports_skip_locked:
+            query = query.with_for_update(of=Monitoring, skip_locked=True)
+
+        if batch_size:
+            query = query.limit(batch_size)
+
+        results = db.execute(query).all()
+        logger.info(f"MONITORING_DUE_WEBSITES_FOUND: count={len(results)}")
+
+        # Phase 1: Atomically claim all eligible records within the SKIP LOCKED transaction
+        claimed_items = []
+        for mon, website, sub in results:
+            try:
+                # 1. Validate subscription entitlement
+                plan = normalize_plan_name(sub.plan) if (sub and sub.status in ("active", "trialing")) else "free"
+                cfg = PLAN_CAPABILITIES.get(plan, PLAN_CAPABILITIES["free"])
+
+                if not cfg.get("monitoring_allowed", False):
+                    logger.info(f"Skipping website {website.domain}: plan '{plan}' lacks monitoring entitlement.")
+                    mon.status = "paused"
+                    mon.execution_state = "idle"
+                    mon.current_execution_id = None
+                    continue
+
+                # 2. Check if there's already an active scan running for this website
+                running_scan_stmt = select(Scan.id).where(
+                    Scan.website_id == website.id,
+                    Scan.status.in_(["running"]),
+                ).limit(1)
+                active_running_scan = db.execute(running_scan_stmt).scalar_one_or_none()
+                if active_running_scan:
+                    logger.warning(
+                        f"Skipping dispatch for {website.domain}: Scan {active_running_scan} is currently running."
+                    )
+                    continue
+
+                # 3. Atomically claim execution record
+                # Note: next_run_at is intentionally NOT advanced here.
+                # It is authoritatively advanced ONLY upon successful scan completion in monitoring_service,
+                # preventing dual-advancement (14-day anomaly) and preventing premature advancement on failed/crashed tasks.
+                execution_id = uuid.uuid4()
+                mon.current_execution_id = execution_id
+                mon.last_dispatched_at = now
+                mon.execution_state = "queued"
+
+                claimed_items.append({
+                    "website_id": website.id,
+                    "website_domain": website.domain,
+                    "monitoring_id": mon.id,
+                    "execution_id": execution_id,
+                })
+
+                logger.info(
+                    f"MONITORING_EXECUTION_CLAIMED: website_id={website.id} domain={website.domain} "
+                    f"execution_id={execution_id} monitoring_id={mon.id}"
+                )
+            except Exception as item_err:
+                logger.error(f"Error claiming monitoring record for website {website.id}: {item_err}", exc_info=True)
+
+        if post_claim_hook:
+            try:
+                post_claim_hook()
+            except Exception as hook_err:
+                logger.error(f"post_claim_hook raised exception: {hook_err}")
+                raise
+
+        # Commit all claims atomically before releasing the SKIP LOCKED row locks
+        db.commit()
+
+        # Phase 2: Enqueue Celery tasks for all successfully claimed records
         enqueued_count = 0
-        for website, mon, sub in results:
-            plan = normalize_plan_name(sub.plan) if (sub and sub.status in ("active", "trialing")) else "free"
-            cfg = PLAN_CAPABILITIES.get(plan, PLAN_CAPABILITIES["free"])
+        for item in claimed_items:
+            website_id = item["website_id"]
+            execution_id = item["execution_id"]
+            domain = item["website_domain"]
+            mon_id = item["monitoring_id"]
 
-            if not cfg.get("monitoring_allowed", False):
-                logger.info(f"Skipping website {website.domain}: plan '{plan}' lacks monitoring entitlement.")
-                continue
+            try:
+                if simulated_now:
+                    run_monitoring_scan_task.apply_async(
+                        args=[str(website_id), str(execution_id)],
+                        kwargs={"simulated_now_str": simulated_now.isoformat()},
+                    )
+                else:
+                    run_monitoring_scan_task.delay(str(website_id), str(execution_id))
+                enqueued_count += 1
+                logger.info(
+                    f"MONITORING_TASK_ENQUEUED: website_id={website_id} domain={domain} execution_id={execution_id}"
+                )
+            except Exception as redis_err:
+                # Redis temporary failure! Revert claim so next tick recovers it
+                logger.error(
+                    f"MONITORING_DISPATCH_FAILED: Failed to enqueue {domain} to Redis: {redis_err}. Reverting claim."
+                )
+                try:
+                    revert_stmt = select(Monitoring).where(Monitoring.id == mon_id)
+                    mon_rec = db.execute(revert_stmt).scalar_one_or_none()
+                    if mon_rec and mon_rec.current_execution_id == execution_id:
+                        mon_rec.execution_state = "idle"
+                        mon_rec.current_execution_id = None
+                        db.commit()
+                except Exception as rev_err:
+                    logger.error(f"Failed to revert claim for {domain}: {rev_err}")
+                    try:
+                        db.rollback()
+                    except Exception:
+                        pass
 
-            # Atomically advance next_run_at to lock this schedule tick
-            interval_days = 1 if mon.frequency == "daily" else 7
-            mon.next_run_at = now + timedelta(days=interval_days)
-            db.commit()
-
-            # Enqueue worker task
-            run_monitoring_scan_task.delay(str(website.id))
-            enqueued_count += 1
-
-        logger.info(f"Successfully enqueued {enqueued_count} monitoring scans.")
-        return {"scheduled_count": enqueued_count}
+        logger.info(f"MONITORING_DISPATCHER_COMPLETED: Dispatched {enqueued_count} tasks.")
+        return {"scheduled_count": enqueued_count, "claimed_items": claimed_items}
     finally:
         db.close()
 
@@ -351,7 +520,7 @@ def reconcile_active_subscriptions_task():
 
 
 @celery_app.task(name="app.tasks.worker.recover_stale_scans_task")
-def recover_stale_scans_task(stale_threshold_minutes: int = 15):
+def recover_stale_scans_task(stale_threshold_minutes: int = 15, simulated_now: Optional[datetime] = None):
     """
     Periodic Celery Beat watchdog task:
     Identifies scans stuck in 'queued' or 'running' status longer than stale_threshold_minutes (default 15m).
@@ -359,7 +528,7 @@ def recover_stale_scans_task(stale_threshold_minutes: int = 15):
     """
     db = get_sync_db()
     try:
-        now = datetime.now(timezone.utc)
+        now = get_current_time(simulated_now)
         cutoff = now - timedelta(minutes=stale_threshold_minutes)
 
         stmt = select(Scan).where(
@@ -394,10 +563,82 @@ def recover_stale_scans_task(stale_threshold_minutes: int = 15):
                 entity_id=str(scan.id),
                 metadata={"domain": scan.domain, "recovered_by": "watchdog", "stale_minutes": stale_threshold_minutes},
             )
+
+            # Synchronize linked Monitoring record if applicable
+            if scan.website_id:
+                try:
+                    mon_stmt = select(Monitoring).where(Monitoring.website_id == scan.website_id)
+                    mon = db.execute(mon_stmt).scalar_one_or_none()
+                    if mon and (mon.current_execution_id == scan.id or mon.execution_state in ("queued", "running")):
+                        mon.execution_state = "failed"
+                        mon.status = "failing"
+                        mon.last_error = scan.error_message
+                        mon.last_failure_at = now
+                        mon.current_execution_id = None
+                        mon.retry_count = (mon.retry_count or 0) + 1
+                        mon.next_run_at = now + timedelta(minutes=15)
+                except Exception as mon_err:
+                    logger.warning(f"Watchdog monitoring sync error for scan {scan.id}: {mon_err}")
+
             recovered_count += 1
 
+        handled_website_ids = {scan.website_id for scan in stale_scans if scan.website_id}
+
+        # 2. Explicitly recover orphaned Monitoring records stuck in 'queued' or 'running'
+        # without an active Scan row (e.g. dispatcher crashed before Redis enqueue, or worker lost task)
+        stale_mon_cutoff = now - timedelta(minutes=stale_threshold_minutes)
+        stale_mon_stmt = select(Monitoring).where(
+            Monitoring.enabled == True,
+            Monitoring.execution_state.in_(["queued", "running"]),
+            or_(
+                and_(
+                    Monitoring.execution_state == "queued",
+                    Monitoring.last_dispatched_at <= stale_mon_cutoff,
+                ),
+                and_(
+                    Monitoring.execution_state == "running",
+                    or_(
+                        Monitoring.last_scan_started_at <= stale_mon_cutoff,
+                        and_(
+                            Monitoring.last_scan_started_at == None,
+                            Monitoring.last_dispatched_at <= stale_mon_cutoff,
+                        ),
+                    ),
+                ),
+            ),
+        )
+        if handled_website_ids:
+            stale_mon_stmt = stale_mon_stmt.where(Monitoring.website_id.not_in(handled_website_ids))
+
+        stale_mon_records = db.execute(stale_mon_stmt).scalars().all()
+        for mon in stale_mon_records:
+            has_live_scan = False
+            if mon.current_execution_id:
+                live_scan = db.execute(
+                    select(Scan.id).where(
+                        Scan.id == mon.current_execution_id,
+                        Scan.status.in_(["queued", "running"]),
+                    )
+                ).scalar_one_or_none()
+                if live_scan:
+                    has_live_scan = True
+
+            if not has_live_scan:
+                logger.warning(
+                    f"Watchdog recovering orphaned monitoring record {mon.id} for website {mon.website_id} "
+                    f"(execution_state: {mon.execution_state}, dispatched_at: {mon.last_dispatched_at}). Resetting."
+                )
+                mon.execution_state = "failed"
+                mon.status = "failing"
+                mon.last_error = f"Monitoring execution timed out in {mon.execution_state} state (recovered by watchdog)."
+                mon.last_failure_at = now
+                mon.retry_count = (mon.retry_count or 0) + 1
+                mon.current_execution_id = None
+                mon.next_run_at = now + timedelta(minutes=15)
+                recovered_count += 1
+
         db.commit()
-        logger.info(f"Stale scan recovery watchdog completed: {recovered_count} scans recovered.")
+        logger.info(f"Stale scan recovery watchdog completed: {recovered_count} total recoveries.")
         return {"recovered_count": recovered_count}
     finally:
         db.close()

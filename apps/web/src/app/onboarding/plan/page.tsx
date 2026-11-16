@@ -35,6 +35,8 @@ function OnboardingPlanContent() {
   const paramPlan = searchParams.get("plan")?.toLowerCase();
   const paramInterval = searchParams.get("interval")?.toLowerCase();
   const paramCurrency = searchParams.get("currency")?.toLowerCase();
+  const domainParam = searchParams.get("domain");
+  const scanIdParam = searchParams.get("scan_id");
 
   const [currency, setCurrency] = useState<"inr" | "usd">(
     paramCurrency === "usd" ? "usd" : "inr"
@@ -76,7 +78,10 @@ function OnboardingPlanContent() {
       try {
         await api.activateFreePlan();
         await refreshProfile();
-        router.push("/dashboard");
+        const targetUrl = domainParam
+          ? `/dashboard?domain=${encodeURIComponent(domainParam)}${scanIdParam ? `&scan_id=${encodeURIComponent(scanIdParam)}` : ""}`
+          : "/dashboard";
+        router.push(targetUrl);
       } catch (err: any) {
         setErrorMessage(
           err.message || "Failed to activate Free plan. Please try again or contact support."

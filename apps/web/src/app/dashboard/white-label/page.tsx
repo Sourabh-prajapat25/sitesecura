@@ -22,6 +22,7 @@ import { api, resolveAssetUrl } from "@/lib/api";
 import { Organization, UserProfile } from "@/types";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { canAccessWhiteLabel } from "@/lib/entitlements";
+import { useToast } from "@/components/ui/Toast";
 
 const COLOR_PRESETS = [
   { name: "SiteSecura Blue", hex: "#0284c7" },
@@ -34,6 +35,7 @@ const COLOR_PRESETS = [
 
 export default function WhiteLabelPage() {
   const { isAuthenticated, loading: authLoading, plan } = useAuth();
+  const { toast } = useToast();
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [org, setOrg] = useState<Organization | null>(null);
   const [brandName, setBrandName] = useState("");
@@ -90,9 +92,10 @@ export default function WhiteLabelPage() {
       });
       setOrg(updated);
       setSaveSuccess(true);
+      toast.success("Settings Saved", "Custom branding settings updated successfully.");
       setTimeout(() => setSaveSuccess(false), 4000);
     } catch (err: any) {
-      alert(err.message || "Failed to update branding settings.");
+      toast.error("Save Failed", err.message || "Failed to update branding settings.");
     } finally {
       setSaving(false);
     }

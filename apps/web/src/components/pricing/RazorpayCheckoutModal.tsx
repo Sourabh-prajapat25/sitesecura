@@ -173,7 +173,7 @@ export function RazorpayCheckoutModal({
               type="button"
               onClick={onClose}
               disabled={loading}
-              className="flex-1 px-4 py-2 rounded-xl text-xs font-semibold border border-slate-700 hover:bg-slate-800 text-slate-300 transition-colors"
+              className="flex-1 min-h-[44px] px-4 py-2.5 rounded-xl text-xs font-semibold border border-slate-700 hover:bg-slate-800 text-slate-300 transition-colors flex items-center justify-center"
             >
               Cancel
             </button>
@@ -181,7 +181,7 @@ export function RazorpayCheckoutModal({
               type="button"
               onClick={handleSimulatePayment}
               disabled={loading}
-              className="flex-1 px-4 py-2 rounded-xl text-xs font-semibold bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-600 hover:to-indigo-700 text-white shadow-md shadow-sky-500/20 transition-all flex items-center justify-center gap-1.5"
+              className="flex-1 min-h-[44px] px-4 py-2.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-600 hover:to-indigo-700 text-white shadow-md shadow-sky-500/20 transition-all flex items-center justify-center gap-1.5"
             >
               {loading ? (
                 <>

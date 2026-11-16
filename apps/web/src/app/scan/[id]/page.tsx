@@ -38,6 +38,9 @@ import { LockedFindingCard } from "@/components/LockedFindingCard";
 import { ReportConversionSection } from "@/components/ReportConversionSection";
 import { SeverityBadge } from "@/components/SeverityBadge";
 import { UpgradeModal, UpgradeContextType } from "@/components/UpgradeModal";
+import { ScanningView } from "@/components/scan/ScanningView";
+import { GuestConversionModal } from "@/components/scan/GuestConversionModal";
+import { useToast } from "@/components/ui/Toast";
 import { api } from "@/lib/api";
 import { Scan, ScanCheck, RiskLevel } from "@/types";
 import { useAuth } from "@/components/auth/AuthProvider";
@@ -122,33 +125,61 @@ export default function ScanResultPage() {
   const scanId = params.id as string;
   const router = useRouter();
   const { isAuthenticated, plan, loading: authLoading } = useAuth();
+  const { toast } = useToast();
 
   const [scan, setScan] = useState<Scan | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [isScanningAgain, setIsScanningAgain] = useState(false);
+  const [guestModalOpen, setGuestModalOpen] = useState(false);
   const [scoreExplainerOpen, setScoreExplainerOpen] = useState(false);
 
   // Upgrade Modal State
   const [upgradeModalOpen, setUpgradeModalOpen] = useState(false);
   const [upgradeModalContext, setUpgradeModalContext] = useState<UpgradeContextType>("general");
 
-  // Truthful scanning progress stages
-  const [progressStage, setProgressStage] = useState("Starting scan...");
-
   const openUpgrade = (context: UpgradeContextType) => {
     setUpgradeModalContext(context);
     setUpgradeModalOpen(true);
   };
 
+  // Scan Again Handler — initiates a fresh real scan on the existing domain
+  const handleScanAgain = async () => {
+    if (isScanningAgain || downloadingPdf || !scan) return;
+    const targetDomain = scan.normalized_domain || scan.domain;
+    if (!targetDomain) return;
+
+    setIsScanningAgain(true);
+    toast.info("Starting New Scan", `Initiating fresh security assessment for ${targetDomain}...`);
+
+    try {
+      const newScan = await api.startScan(targetDomain, scan.website_id);
+      if (newScan && newScan.id) {
+        toast.success("Scan Initiated", "Navigating to live assessment...");
+        router.push(`/scan/${newScan.id}`);
+      } else {
+        throw new Error("Unable to create new scan job. Please try again.");
+      }
+    } catch (err: any) {
+      toast.error(
+        "Scan Request Failed",
+        err.message || "Failed to initiate new scan. Please try again in a moment."
+      );
+      setIsScanningAgain(false);
+    }
+  };
+
   const handleExportPdf = async () => {
-    if (!scan) return;
+    if (!scan || downloadingPdf || isScanningAgain) return;
     if (isAuthenticated && canDownloadPdf(plan)) {
       setDownloadingPdf(true);
+      toast.info("Generating Report", "Compiling executive PDF security report...");
       try {
         await api.downloadScanPdf(scan.id, scan.normalized_domain);
+        toast.success("Report Downloaded", "PDF report has been saved to your downloads.");
       } catch (err: any) {
-        alert(err.message || "Failed to download PDF report.");
+        toast.error("Download Failed", err.message || "Failed to download PDF report.");
       } finally {
         setDownloadingPdf(false);
       }
@@ -159,7 +190,6 @@ export default function ScanResultPage() {
 
   useEffect(() => {
     let intervalId: any = null;
-    let pollCount = 0;
 
     const loadScanData = async () => {
       try {
@@ -168,17 +198,6 @@ export default function ScanResultPage() {
         if (data.status === "completed" || data.status === "failed") {
           setLoading(false);
           if (intervalId) clearInterval(intervalId);
-        } else {
-          pollCount += 1;
-          if (pollCount <= 1) {
-            setProgressStage("Starting scan...");
-          } else if (pollCount === 2) {
-            setProgressStage("Running defensive security checks...");
-          } else if (pollCount === 3) {
-            setProgressStage("Analyzing response headers & certificates...");
-          } else {
-            setProgressStage("Finalizing security report...");
-          }
         }
       } catch (err: any) {
         setError(err.message || "Failed to load scan data. Please verify the domain and try again.");
@@ -195,21 +214,60 @@ export default function ScanResultPage() {
     };
   }, [scanId]);
 
+  // Guest-to-registered user conversion modal trigger (Part E)
+  useEffect(() => {
+    // 1. Must wait until Firebase authentication initialization completes
+    if (authLoading) return;
+    // 2. Must be genuinely unauthenticated guest
+    if (isAuthenticated) return;
+    // 3. Must have a fully completed scan
+    if (!scan || scan.status !== "completed") return;
+
+    // 4. Session persistence check: never re-prompt if already shown/dismissed in this browser session
+    try {
+      const dismissed = sessionStorage.getItem(`sitesecura_guest_modal_dismissed_${scan.id}`);
+      if (dismissed) return;
+    } catch {
+      // Storage unavailable or disabled
+    }
+
+    // 5. Unobtrusive 2.5s delay so visitor views their score and initial assessment first
+    const timer = setTimeout(() => {
+      setGuestModalOpen(true);
+    }, 2500);
+
+    return () => clearTimeout(timer);
+  }, [authLoading, isAuthenticated, scan?.id, scan?.status]);
+
+  const handleCloseGuestModal = () => {
+    setGuestModalOpen(false);
+    try {
+      if (scan?.id) {
+        sessionStorage.setItem(`sitesecura_guest_modal_dismissed_${scan.id}`, "true");
+      }
+    } catch {
+      // Ignore
+    }
+  };
+
   // Derived canonical scan metrics
   const checks = useMemo(() => scan?.checks || [], [scan]);
   const totalCount = checks.length > 0 ? checks.length : scan?.total_checks_count || 13;
   const passedChecks = useMemo(() => checks.filter((c) => c.status === "pass"), [checks]);
-  const passedCount = passedChecks.length;
+  const passedCount = checks.length > 0 ? passedChecks.length : (scan?.passed_checks_count ?? 0);
 
   const issueChecks = useMemo(() => {
     return checks.filter((c) => {
       const st = (c.status || "").toLowerCase();
       const sev = (c.severity || "").toLowerCase();
+      const impact = c.score_impact ?? 0;
+      if (st === "pass") return false;
       return (
         st === "critical" ||
         st === "high" ||
         st === "warning" ||
         st === "fail" ||
+        impact < 0 ||
         sev === "critical" ||
         sev === "high" ||
         sev === "medium" ||
@@ -225,7 +283,7 @@ export default function ScanResultPage() {
       return st !== "pass" && !issueChecks.includes(c);
     });
   }, [checks, issueChecks]);
-  const infoCount = totalCount - passedCount - issueCount;
+  const infoCount = Math.max(0, totalCount - passedCount - issueCount);
 
   // Top 3 actionable recommendations prioritized by severity and impact
   const topActionableChecks = useMemo(() => {
@@ -261,14 +319,14 @@ export default function ScanResultPage() {
     if (scan?.unlocked_findings && scan.unlocked_findings.length > 0) {
       return scan.unlocked_findings;
     }
-    return checks.slice(0, 3);
+    return checks.filter((c) => !c.is_locked);
   }, [isPaidUser, scan, checks]);
 
   const lockedFindings = useMemo(() => {
     if (isPaidUser || scan?.is_premium_locked === false) {
       return [];
     }
-    return checks.slice(3);
+    return checks.filter((c) => c.is_locked);
   }, [isPaidUser, scan, checks]);
 
   // 6 Core Defensive Security Overview Categories
@@ -407,38 +465,17 @@ export default function ScanResultPage() {
     }
   };
 
-  // 1. Loading & Scanning State
+  // 1. Loading & Scanning State (Part A)
   if (loading || (scan && scan.status !== "completed" && scan.status !== "failed")) {
     return (
-      <div className="flex flex-col min-h-screen bg-slate-50">
+      <div className="flex flex-col min-h-screen bg-slate-50/70">
         <Navbar />
-        <main className="flex-1 flex flex-col items-center justify-center p-6 text-center">
-          <div className="max-w-md w-full bg-white rounded-3xl p-8 sm:p-10 border border-slate-200 shadow-xl space-y-6">
-            <div className="relative w-20 h-20 mx-auto">
-              <div className="w-20 h-20 border-4 border-sky-100 border-t-sky-600 rounded-full animate-spin" />
-              <Shield className="w-8 h-8 text-sky-600 absolute inset-0 m-auto" />
-            </div>
-
-            <div className="space-y-1.5">
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sky-50 text-sky-700 text-xs font-semibold border border-sky-200">
-                <div className="w-2 h-2 rounded-full bg-sky-500 animate-ping" />
-                <span>Active Security Assessment</span>
-              </div>
-              <h2 className="text-2xl font-extrabold text-slate-900">Scanning Website</h2>
-              <p className="text-sm font-mono text-slate-600 bg-slate-100 px-3 py-1 rounded-md max-w-xs mx-auto truncate">
-                {scan?.domain || "Resolving target..."}
-              </p>
-            </div>
-
-            {/* Truthful Progress Stage Box */}
-            <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700">
-              {progressStage}
-            </div>
-
-            <p className="text-xs text-slate-400 leading-relaxed max-w-xs mx-auto">
-              Running passive defensive checks across SSL certificates, DNS records, HTTP security headers, and cookie attributes.
-            </p>
-          </div>
+        <main className="flex-1 flex flex-col items-center justify-center p-4 sm:p-6 text-center">
+          <ScanningView
+            scan={scan}
+            scanId={scanId}
+            onCancel={() => router.push("/#scan-hero")}
+          />
         </main>
         <Footer />
       </div>
@@ -447,16 +484,21 @@ export default function ScanResultPage() {
 
   // 2. Error / Failed State
   if (error || (scan && scan.status === "failed")) {
+    const errorDomain = scan?.normalized_domain || scan?.domain || "Target domain";
     return (
-      <div className="flex flex-col min-h-screen bg-slate-50">
+      <div className="flex flex-col min-h-screen bg-slate-50/70">
         <Navbar />
-        <main className="flex-1 max-w-2xl mx-auto px-4 py-16 text-center flex flex-col justify-center">
-          <div className="bg-white rounded-3xl p-8 sm:p-10 border border-red-200 shadow-xl space-y-6">
-            <div className="w-14 h-14 rounded-2xl bg-red-50 text-red-600 flex items-center justify-center mx-auto border border-red-100">
+        <main className="flex-1 max-w-2xl w-full mx-auto px-4 py-12 sm:py-16 text-center flex flex-col justify-center">
+          <div className="bg-white rounded-3xl p-6 sm:p-10 border border-slate-200 shadow-xl space-y-6">
+            <div className="w-14 h-14 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center mx-auto border border-amber-200 shadow-2xs">
               <AlertTriangle className="w-7 h-7" />
             </div>
             <div className="space-y-2">
-              <h2 className="text-2xl font-bold text-slate-900">Scan Notice</h2>
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-mono font-semibold">
+                <Globe className="w-3.5 h-3.5 text-slate-400" />
+                <span>{errorDomain}</span>
+              </div>
+              <h2 className="text-2xl font-bold text-slate-900">Scan Assessment Notice</h2>
               <p className="text-sm text-slate-600 max-w-md mx-auto leading-relaxed">
                 {scan?.error_message ||
                   error ||
@@ -464,11 +506,30 @@ export default function ScanResultPage() {
               </p>
             </div>
             <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={handleScanAgain}
+                disabled={isScanningAgain}
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 bg-sky-600 hover:bg-sky-700 text-white text-sm font-bold rounded-xl shadow-md transition-colors disabled:opacity-60 cursor-pointer"
+              >
+                {isScanningAgain ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin text-white" />
+                    <span>Retrying Scan...</span>
+                  </>
+                ) : (
+                  <>
+                    <RefreshCw className="w-4 h-4 text-white" />
+                    <span>Try Scan Again</span>
+                  </>
+                )}
+              </button>
+
               <Link
                 href="/#scan-hero"
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 bg-sky-600 hover:bg-sky-700 text-white text-sm font-bold rounded-xl shadow-md transition-colors"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-semibold rounded-xl transition-colors"
               >
-                Scan Another Domain
+                <span>Scan Another Domain</span>
                 <ArrowRight className="w-4 h-4" />
               </Link>
             </div>
@@ -532,21 +593,32 @@ export default function ScanResultPage() {
               </div>
             </div>
 
-            {/* Clean, Entitlement-Aware Header Actions */}
-            <div className="flex flex-col xs:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 w-full md:w-auto shrink-0">
-              <Link
-                href="/#scan-hero"
-                className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold text-xs transition-colors shadow-2xs text-center"
+            {/* Clean, Entitlement-Aware Header Actions (Horizontal on desktop, stacked on mobile) */}
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full lg:w-auto shrink-0">
+              <button
+                type="button"
+                onClick={handleScanAgain}
+                disabled={isScanningAgain || downloadingPdf}
+                className="inline-flex items-center justify-center gap-2 min-h-[44px] h-11 px-4 py-2.5 rounded-xl border border-slate-200 hover:border-slate-300 hover:bg-slate-50 active:bg-slate-100 text-slate-700 font-semibold text-xs transition-colors shadow-2xs text-center disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap"
               >
-                <RefreshCw className="w-3.5 h-3.5 text-slate-500" />
-                <span>Scan Again</span>
-              </Link>
+                {isScanningAgain ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-500" />
+                    <span>Scanning...</span>
+                  </>
+                ) : (
+                  <>
+                    <RefreshCw className="w-3.5 h-3.5 text-slate-500" />
+                    <span>Scan Again</span>
+                  </>
+                )}
+              </button>
 
               <button
                 type="button"
                 onClick={handleExportPdf}
-                disabled={downloadingPdf}
-                className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold text-xs transition-colors disabled:opacity-50 shadow-2xs text-center cursor-pointer"
+                disabled={downloadingPdf || isScanningAgain}
+                className="inline-flex items-center justify-center gap-2 min-h-[44px] h-11 px-4 py-2.5 rounded-xl border border-slate-200 hover:border-slate-300 hover:bg-slate-50 active:bg-slate-100 text-slate-700 font-semibold text-xs transition-colors disabled:opacity-60 disabled:cursor-not-allowed shadow-2xs text-center cursor-pointer whitespace-nowrap"
               >
                 {downloadingPdf ? (
                   <>
@@ -561,11 +633,11 @@ export default function ScanResultPage() {
                 )}
               </button>
 
-              {/* Authenticated Dashboard Actions */}
+              {/* Authenticated Dashboard Action */}
               {isAuthenticated && (
                 <Link
                   href={scan?.website_id ? `/dashboard/websites/${scan.website_id}` : "/dashboard"}
-                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs transition-colors shadow-2xs text-center"
+                  className="inline-flex items-center justify-center gap-2 min-h-[44px] h-11 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 active:bg-slate-950 text-white font-semibold text-xs transition-colors shadow-2xs text-center whitespace-nowrap"
                 >
                   <span>Dashboard</span>
                   <ArrowRight className="w-3.5 h-3.5" />
@@ -837,7 +909,7 @@ export default function ScanResultPage() {
         <section
           id="security-checklist"
           aria-labelledby="checklist-title"
-          className="bg-white rounded-3xl p-5 sm:p-8 border border-slate-200 shadow-xs space-y-6"
+          className="bg-white rounded-3xl p-5 sm:p-8 border border-slate-200 shadow-xs space-y-6 scroll-mt-24"
         >
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
             <div>
@@ -1017,6 +1089,8 @@ export default function ScanResultPage() {
           isAuthenticated={isAuthenticated}
           authLoading={authLoading}
           onUpgrade={openUpgrade}
+          domain={targetDomain}
+          scanId={scan?.id}
         />
       </main>
 
@@ -1027,6 +1101,14 @@ export default function ScanResultPage() {
         isOpen={upgradeModalOpen}
         onClose={() => setUpgradeModalOpen(false)}
         contextType={upgradeModalContext}
+      />
+
+      {/* Guest-to-Registered User Conversion Modal (Part E) */}
+      <GuestConversionModal
+        isOpen={guestModalOpen}
+        onClose={handleCloseGuestModal}
+        scanId={scan?.id || scanId}
+        domain={targetDomain}
       />
     </div>
   );

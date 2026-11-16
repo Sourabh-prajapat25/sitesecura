@@ -24,6 +24,7 @@ import {
   Mail,
   Zap,
   FileCheck,
+  BookOpen,
 } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
@@ -38,14 +39,14 @@ export const metadata: Metadata = {
     absolute: "HTTP Status Checker & Redirect Chain Tracer | SiteSecura",
   },
   description:
-    "Check HTTP response status codes and trace complete redirect chains hop-by-hop with SiteSecura. Inspect 301, 302, 307, 308 redirects, SSL downgrade risks, and response headers for free.",
+    "Check HTTP status codes and trace complete redirect chains hop-by-hop. Inspect 301, 302, 307, 308 redirects, SSL downgrade risks, and safe response headers.",
   alternates: {
     canonical: `${getSiteUrl()}/tools/http-status-checker`,
   },
   openGraph: {
     title: "HTTP Status Checker & Redirect Chain Tracer | SiteSecura",
     description:
-      "Check HTTP status codes and trace redirect chains hop-by-hop. Inspect status 301, 302, 307, 308, 404, SSL downgrade issues, and response headers for free.",
+      "Check HTTP status codes and trace complete redirect chains hop-by-hop. Inspect 301, 302, 307, 308 redirects, SSL downgrade risks, and safe response headers.",
     url: `${getSiteUrl()}/tools/http-status-checker`,
     siteName: "SiteSecura",
     locale: "en_US",
@@ -55,7 +56,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "HTTP Status Checker & Redirect Chain Tracer | SiteSecura",
     description:
-      "Inspect HTTP status codes, trace complete redirect chains hop-by-hop, detect 301/302 redirects, SSL downgrade vulnerabilities, and response latency for any public URL.",
+      "Check HTTP status codes and trace complete redirect chains hop-by-hop. Inspect 301, 302, 307, 308 redirects, SSL downgrade risks, and safe response headers.",
   },
 };
 
@@ -97,10 +98,22 @@ export default function HttpStatusCheckerPage() {
     applicationCategory: "SecurityApplication",
     operatingSystem: "All",
     browserRequirements: "Requires JavaScript. Requires HTML5.",
+    featureList: [
+      "Hop-by-hop HTTP status code and redirection chain tracing",
+      "Detection of 301, 302, 307, and 308 redirect status codes",
+      "SSL/HTTPS downgrade and protocol leak vulnerability detection",
+      "Redirect loop and excessive latency hop diagnostics",
+      "Response header auditing (Server, HSTS, Location, Content-Type)",
+    ],
     offers: {
       "@type": "Offer",
       price: "0",
       priceCurrency: "USD",
+    },
+    publisher: {
+      "@type": "Organization",
+      name: "SiteSecura",
+      url: siteUrl,
     },
   };
 
@@ -219,10 +232,82 @@ export default function HttpStatusCheckerPage() {
     },
   ];
 
+  const relevantSolutions = [
+    {
+      title: "Solutions for Developers & DevOps",
+      href: "/solutions/developers",
+      category: "Engineers & DevOps",
+      description: "Detect broken redirect chains, eliminate hop-by-hop crawl latency, and prevent accidental SSL downgrades in CI/CD pipelines.",
+    },
+    {
+      title: "Solutions for E-Commerce Websites",
+      href: "/solutions/ecommerce",
+      category: "Online Retail",
+      description: "Ensure customer checkout flows never drop TLS encryption, preserve organic search rankings, and fix redirect loops.",
+    },
+    {
+      title: "Solutions for Web & Digital Agencies",
+      href: "/solutions/agencies",
+      category: "Agencies & Consultancies",
+      description: "Audit client website domain migrations, verify canonical redirections, and trace multi-hop domain redirects across client portfolios.",
+    },
+  ];
+
+  const relatedGuides = [
+    {
+      title: "HTTP Security Headers Explained: A Complete Implementation Guide",
+      href: "/docs/security-checks/http-security-headers",
+      category: "Documentation",
+    },
+    {
+      title: "Understanding SiteSecura Security Scores & Finding Severities",
+      href: "/docs/getting-started/understanding-security-scores",
+      category: "Platform Guide",
+    },
+    {
+      title: "SSL Certificate Errors Explained: Causes and Step-by-Step Fixes",
+      href: "/blog/ssl-certificate-errors-explained-causes-and-fixes",
+      category: "Security Guide",
+    },
+  ];
+
+  const relatedGlossaryTerms = [
+    {
+      term: "HTTP",
+      slug: "http",
+      definition: "Hypertext Transfer Protocol; the foundational cleartext stateless application protocol used for transmitting data across the World Wide Web.",
+    },
+    {
+      term: "HTTPS",
+      slug: "https",
+      definition: "HTTP layered over Transport Layer Security (TLS) providing bidirectional encryption, data integrity, and server authentication.",
+    },
+    {
+      term: "Reverse Proxy",
+      slug: "reverse-proxy",
+      definition: "An intermediate server deployed in front of origin web applications to handle SSL termination, load balancing, and traffic routing.",
+    },
+    {
+      term: "CDN (Content Delivery Network)",
+      slug: "cdn",
+      definition: "A geographically distributed network of proxy edge servers providing content caching, DDoS protection, and SSL acceleration.",
+    },
+    {
+      term: "Configuration Drift",
+      slug: "configuration-drift",
+      definition: "The gradual divergence of system configurations from their documented baseline due to uncoordinated changes or emergency hotfixes.",
+    },
+    {
+      term: "Attack Surface",
+      slug: "attack-surface",
+      definition: "The total sum of points where an unauthorized user can try to enter data to, extract data from, or compromise an application environment.",
+    },
+  ];
+
   const siblingTools = [
     {
       name: "DNS Lookup Tool",
-      slug: "dns-lookup",
+      slug: "dns-checker",
       badge: "DNS Records",
       description: "Inspect A, AAAA, CNAME, MX, NS, TXT, SOA, and CAA records without launching a full perimeter scan.",
       icon: Network,
@@ -480,8 +565,163 @@ export default function HttpStatusCheckerPage() {
           </div>
         </section>
 
+        {/* Relevant Solutions for Teams */}
+        <section aria-labelledby="solutions-heading" className="py-14 sm:py-16 bg-white border-b border-slate-200/80">
+          <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6 text-left">
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-50 text-sky-700 border border-sky-200">
+                  <ShieldCheck className="w-3.5 h-3.5 text-sky-600" />
+                  <span>Tailored Solutions</span>
+                </div>
+                <h2 id="solutions-heading" className="text-2xl font-bold text-slate-900 tracking-tight mt-1">
+                  Tailored Redirection & Architecture Solutions
+                </h2>
+                <p className="text-sm text-slate-600 mt-1">
+                  How SiteSecura helps engineers, stores, and digital agencies maintain secure URL routing.
+                </p>
+              </div>
+              <Link
+                href="/pricing"
+                className="hidden sm:inline-flex items-center gap-1 text-xs font-bold text-sky-600 hover:text-sky-700"
+              >
+                <span>View plans</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {relevantSolutions.map((sol, idx) => (
+                <Link
+                  key={idx}
+                  href={sol.href}
+                  className="group bg-[#F7F9FC] rounded-2xl p-6 border border-slate-200/90 shadow-xs hover:border-sky-300 hover:shadow-md transition-all flex flex-col justify-between space-y-4"
+                >
+                  <div className="space-y-2">
+                    <span className="text-[11px] font-semibold text-sky-700 bg-sky-50 px-2.5 py-0.5 rounded-full border border-sky-200">
+                      {sol.category}
+                    </span>
+                    <h3 className="text-base font-bold text-slate-900 group-hover:text-sky-600 transition-colors">
+                      {sol.title}
+                    </h3>
+                    <p className="text-xs text-slate-600 leading-relaxed">
+                      {sol.description}
+                    </p>
+                  </div>
+                  <div className="pt-3 border-t border-slate-200 flex items-center justify-between text-xs font-semibold text-sky-600 group-hover:text-sky-700">
+                    <span>Explore Solution</span>
+                    <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* Related Security Guides */}
+        <section aria-labelledby="guides-heading" className="py-14 sm:py-16 bg-[#F7F9FC] border-b border-slate-200/80">
+          <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6 text-left">
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                  <FileCode className="w-3.5 h-3.5 text-indigo-600" />
+                  <span>Technical Knowledge</span>
+                </div>
+                <h2 id="guides-heading" className="text-2xl font-bold text-slate-900 tracking-tight mt-1">
+                  Related Technical Documentation & Guides
+                </h2>
+                <p className="text-sm text-slate-600 mt-1">
+                  Explore deep dives on HTTP protocol configuration, SSL certificates, and security headers.
+                </p>
+              </div>
+              <Link
+                href="/blog"
+                className="hidden sm:inline-flex items-center gap-1 text-xs font-bold text-sky-600 hover:text-sky-700"
+              >
+                <span>View all articles</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {relatedGuides.map((guide, idx) => (
+                <Link
+                  key={idx}
+                  href={guide.href}
+                  className="group bg-white rounded-2xl p-6 border border-slate-200/90 shadow-xs hover:border-sky-300 hover:shadow-md transition-all flex flex-col justify-between space-y-4"
+                >
+                  <div className="space-y-2">
+                    <span className="text-[11px] font-semibold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md">
+                      {guide.category}
+                    </span>
+                    <h3 className="text-base font-bold text-slate-900 group-hover:text-sky-600 transition-colors line-clamp-2">
+                      {guide.title}
+                    </h3>
+                  </div>
+                  <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-sky-600 group-hover:text-sky-700">
+                    <span>Read Guide</span>
+                    <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* Related Cybersecurity Glossary Concepts */}
+        <section aria-labelledby="glossary-heading" className="py-14 sm:py-16 bg-white border-b border-slate-200/80">
+          <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6 text-left">
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                  <BookOpen className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Security Terminology</span>
+                </div>
+                <h2 id="glossary-heading" className="text-2xl font-bold text-slate-900 tracking-tight mt-1">
+                  Related Cybersecurity Glossary Definitions
+                </h2>
+                <p className="text-sm text-slate-600 mt-1">
+                  Plain-English explanations of key network protocols, proxy architectures, and web standards.
+                </p>
+              </div>
+              <Link
+                href="/glossary"
+                className="hidden sm:inline-flex items-center gap-1 text-xs font-bold text-sky-600 hover:text-sky-700"
+              >
+                <span>Browse glossary</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+              {relatedGlossaryTerms.map((g, idx) => (
+                <Link
+                  key={idx}
+                  href={`/glossary#${g.slug}`}
+                  className="group bg-[#F7F9FC] rounded-2xl p-5 border border-slate-200/90 shadow-xs hover:border-sky-300 hover:shadow-md transition-all flex flex-col justify-between space-y-3"
+                >
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-sm font-bold text-slate-900 group-hover:text-sky-600 transition-colors">
+                        {g.term}
+                      </h3>
+                      <ArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-sky-600 transition-colors" />
+                    </div>
+                    <p className="text-xs text-slate-600 leading-relaxed line-clamp-3">
+                      {g.definition}
+                    </p>
+                  </div>
+                  <div className="pt-2 text-[11px] font-semibold text-sky-600 group-hover:text-sky-700">
+                    Read full definition &rarr;
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </div>
+        </section>
+
         {/* FAQ Section */}
-        <section className="py-14 sm:py-16 border-b border-slate-200/80 bg-white">
+        <section className="py-14 sm:py-16 border-b border-slate-200/80 bg-[#F7F9FC]">
           <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
             <div className="text-center max-w-2xl mx-auto space-y-2">
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-bold">
@@ -501,7 +741,7 @@ export default function HttpStatusCheckerPage() {
         </section>
 
         {/* Sibling Tools Section */}
-        <section className="py-14 sm:py-16 border-b border-slate-200/80 bg-[#F7F9FC]">
+        <section className="py-14 sm:py-16 border-b border-slate-200/80 bg-white">
           <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
             <div className="text-center max-w-2xl mx-auto space-y-2">
               <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
@@ -522,14 +762,14 @@ export default function HttpStatusCheckerPage() {
                   <Link
                     key={tool.slug}
                     href={`/tools/${tool.slug}`}
-                    className="bg-white rounded-3xl p-6 border border-slate-200/90 shadow-xs hover:shadow-md hover:border-sky-300 transition-all flex flex-col justify-between space-y-4 group text-left"
+                    className="bg-slate-50/70 rounded-3xl p-6 border border-slate-200/90 shadow-xs hover:shadow-md hover:border-sky-300 transition-all flex flex-col justify-between space-y-4 group text-left"
                   >
                     <div className="space-y-3">
                       <div className="flex items-center justify-between">
-                        <div className="w-10 h-10 rounded-2xl bg-sky-50 text-sky-600 flex items-center justify-center group-hover:bg-sky-600 group-hover:text-white transition-colors">
+                        <div className="w-10 h-10 rounded-2xl bg-white text-sky-600 flex items-center justify-center group-hover:bg-sky-600 group-hover:text-white transition-colors shadow-2xs">
                           <IconComp className="w-5 h-5" />
                         </div>
-                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700">
+                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-white text-slate-700 border border-slate-200">
                           {tool.badge}
                         </span>
                       </div>

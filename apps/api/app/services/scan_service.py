@@ -10,6 +10,7 @@ from typing import Optional, List, Dict, Any
 from sqlalchemy import select, desc, delete
 from sqlalchemy.orm import Session
 from app.core.config import settings
+from app.core.clock import get_current_time
 from app.models.scan import Scan, ScanCheck, Report
 from app.models.website import Website
 from app.models.user import Organization, User
@@ -51,7 +52,7 @@ def execute_scan_job(scan_id: uuid.UUID, sync_db: Session) -> Scan:
 
     scan.status = "running"
     if not scan.started_at:
-        scan.started_at = datetime.now(timezone.utc)
+        scan.started_at = get_current_time()
     sync_db.commit()
 
     try:
@@ -65,6 +66,15 @@ def execute_scan_job(scan_id: uuid.UUID, sync_db: Session) -> Scan:
             pool_timeout=settings.SCANNER_POOL_TIMEOUT,
             total_timeout=settings.SCANNER_TIMEOUT_SECONDS,
         )
+        # Support artificial delay for test failure injection (e.g. worker kill mid-scan)
+        scan_delay = os.getenv("MONITORING_TEST_SCAN_DELAY")
+        if scan_delay:
+            try:
+                import time
+                time.sleep(float(scan_delay))
+            except (ValueError, TypeError):
+                pass
+
         # Run real scanner engine with safe network configuration
         scan_res: ScanResult = run_security_scan(
             scan.domain,
@@ -81,7 +91,7 @@ def execute_scan_job(scan_id: uuid.UUID, sync_db: Session) -> Scan:
         scan.passed_checks_count = scan_res.passed_checks_count
         scan.total_checks_count = scan_res.total_checks_count
         scan.scan_duration_ms = scan_res.scan_duration_ms
-        scan.completed_at = scan_res.completed_at
+        scan.completed_at = get_current_time()
         scan.error_message = scan_res.error_message
 
         # Idempotency guard: Purge any partial/existing checks for this scan_id to prevent duplicates on retry
@@ -164,7 +174,7 @@ def execute_scan_job(scan_id: uuid.UUID, sync_db: Session) -> Scan:
         if scan and scan.status != "completed":
             scan.status = "failed"
             scan.error_message = str(e)
-            scan.completed_at = datetime.now(timezone.utc)
+            scan.completed_at = get_current_time()
             if scan.organization_id:
                 try:
                     from app.services.entitlement_service import refund_scan_quota_sync
@@ -205,7 +215,7 @@ def execute_deep_scan_job(scan_id: uuid.UUID, sync_db: Session) -> Optional[Scan
 
     scan.status = "running"
     if not scan.started_at:
-        scan.started_at = datetime.now(timezone.utc)
+        scan.started_at = get_current_time()
     sync_db.commit()
 
     try:
@@ -322,7 +332,7 @@ def execute_deep_scan_job(scan_id: uuid.UUID, sync_db: Session) -> Optional[Scan
         if scan and scan.status != "completed":
             scan.status = "failed"
             scan.error_message = str(e)
-            scan.completed_at = datetime.now(timezone.utc)
+            scan.completed_at = get_current_time()
             if scan.organization_id:
                 try:
                     from app.services.entitlement_service import refund_scan_quota_sync

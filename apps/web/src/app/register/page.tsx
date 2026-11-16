@@ -1,9 +1,9 @@
 "use client";
 
-import React, { useState, useEffect, Suspense } from "react";
+import React, { useState, useEffect, useMemo, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { User as UserIcon, Mail, CheckCircle2, Loader2 } from "lucide-react";
+import { User as UserIcon, Mail, CheckCircle2, Loader2, Shield } from "lucide-react";
 import {
   signUpWithEmail,
   signInWithGoogle,
@@ -12,12 +12,23 @@ import {
 } from "@/lib/auth";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { api } from "@/lib/api";
+import { sanitizeDomain, savePendingScan } from "@/lib/scanContext";
 import { AuthSplitLayout } from "@/components/auth/AuthSplitLayout";
 import { PasswordInput } from "@/components/auth/PasswordInput";
 import { PasswordStrengthIndicator } from "@/components/auth/PasswordStrengthIndicator";
 import { AuthSocialButton } from "@/components/auth/AuthSocialButton";
 import { AuthErrorAlert } from "@/components/auth/AuthErrorAlert";
 import { AuthPageFooter } from "@/components/auth/AuthPageFooter";
+
+function sanitizeRedirect(target?: string | null): string | null {
+  if (!target) return null;
+  const trimmed = target.trim();
+  // Strictly enforce internal relative path starting with single '/'
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//") && !trimmed.includes("\\")) {
+    return trimmed;
+  }
+  return null;
+}
 
 function RegisterForm() {
   const router = useRouter();
@@ -26,11 +37,27 @@ function RegisterForm() {
 
   const planParam = searchParams.get("plan");
   const intervalParam = searchParams.get("interval");
-  const planQuery = planParam
-    ? `?plan=${encodeURIComponent(planParam)}${
-        intervalParam ? `&interval=${encodeURIComponent(intervalParam)}` : ""
-      }`
-    : "";
+  const domainParam = searchParams.get("domain");
+  const scanIdParam = searchParams.get("scan_id");
+  const redirectParam = sanitizeRedirect(searchParams.get("redirect"));
+  const cleanDomain = sanitizeDomain(domainParam);
+
+  useEffect(() => {
+    if (cleanDomain) {
+      savePendingScan(cleanDomain, scanIdParam);
+    }
+  }, [cleanDomain, scanIdParam]);
+
+  const targetQuery = useMemo(() => {
+    const params = new URLSearchParams();
+    if (planParam) params.set("plan", planParam);
+    if (intervalParam) params.set("interval", intervalParam);
+    if (cleanDomain) params.set("domain", cleanDomain);
+    if (scanIdParam) params.set("scan_id", scanIdParam);
+    if (redirectParam) params.set("redirect", redirectParam);
+    const str = params.toString();
+    return str ? `?${str}` : "";
+  }, [planParam, intervalParam, cleanDomain, scanIdParam, redirectParam]);
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -40,20 +67,22 @@ function RegisterForm() {
   const [socialLoading, setSocialLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // If already authenticated and verified, redirect to onboarding or dashboard
+  // If already authenticated and verified, redirect to onboarding, intended redirect, or dashboard
   useEffect(() => {
     if (!authLoading && isAuthenticated) {
       if (isEmailVerified) {
         if (onboardingStatus === "pending_plan_selection" || planParam) {
-          router.push(`/onboarding/plan${planQuery}`);
+          router.push(`/onboarding/plan${targetQuery}`);
+        } else if (redirectParam) {
+          router.push(redirectParam);
         } else {
-          router.push("/dashboard");
+          router.push(`/dashboard${targetQuery}`);
         }
       } else {
-        router.push(`/verify-email${planQuery}`);
+        router.push(`/verify-email${targetQuery}`);
       }
     }
-  }, [isAuthenticated, isEmailVerified, onboardingStatus, authLoading, router, planQuery, planParam]);
+  }, [isAuthenticated, isEmailVerified, onboardingStatus, authLoading, router, targetQuery, planParam, redirectParam]);
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -110,7 +139,7 @@ function RegisterForm() {
       }
 
       // 4. Direct user to dedicated verification screen preserving plan selection intent
-      router.push(`/verify-email${planQuery}`);
+      router.push(`/verify-email${targetQuery}`);
     } catch (err: any) {
       setError(getAuthErrorMessage(err));
       setLoading(false);
@@ -137,7 +166,7 @@ function RegisterForm() {
       try {
         const syncRes = await api.syncUser();
         if (syncRes.onboarding_status === "pending_plan_selection" || planParam) {
-          router.push(`/onboarding/plan${planQuery}`);
+          router.push(`/onboarding/plan${targetQuery}`);
           return;
         }
       } catch (syncErr) {
@@ -151,9 +180,11 @@ function RegisterForm() {
 
       // If user had selected a plan, direct to onboarding with preselected plan
       if (planParam) {
-        router.push(`/onboarding/plan${planQuery}`);
+        router.push(`/onboarding/plan${targetQuery}`);
+      } else if (redirectParam) {
+        router.push(redirectParam);
       } else {
-        router.push("/dashboard");
+        router.push(`/dashboard${targetQuery}`);
       }
     } catch (err: any) {
       setError(getAuthErrorMessage(err));
@@ -165,8 +196,22 @@ function RegisterForm() {
     <AuthSplitLayout
       heading="Create your SiteSecura account"
       subheading="Get started with continuous security scoring, SSL and header monitoring, and actionable vulnerability remediation."
-      badgeText={planParam ? `Selected Plan: ${planParam.toUpperCase()}` : "Start Free • No Credit Card Required"}
+      badgeText={
+        cleanDomain
+          ? `Auditing ${cleanDomain}`
+          : planParam
+          ? `Selected Plan: ${planParam.toUpperCase()}`
+          : "Start Free • No Credit Card Required"
+      }
     >
+      {cleanDomain && (
+        <div className="mb-5 p-3.5 bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800 rounded-xl flex items-center gap-3 text-xs text-sky-900 dark:text-sky-200">
+          <Shield className="w-4 h-4 text-sky-600 shrink-0" />
+          <div>
+            Your scan for <strong className="font-semibold">{cleanDomain}</strong> has been saved. Complete signup to claim your report and dashboard.
+          </div>
+        </div>
+      )}
       {/* Social Google Signup */}
       <AuthSocialButton
         onClick={handleGoogleRegister}
@@ -318,7 +363,7 @@ function RegisterForm() {
       </div>
 
       {/* Footer */}
-      <AuthPageFooter mode="register" />
+      <AuthPageFooter mode="register" redirect={redirectParam} />
     </AuthSplitLayout>
   );
 }

@@ -22,6 +22,7 @@ import {
   RefreshCw,
   FileCode,
   Zap,
+  BookOpen,
 } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
@@ -33,17 +34,17 @@ import { SECURITY_TXT_FAQS } from "@/components/tools/security-txt/faqData";
 
 export const metadata: Metadata = {
   title: {
-    absolute: "security.txt Validator & RFC 9116 Compliance Checker | SiteSecura",
+    absolute: "security.txt Validator — RFC 9116 Checker | SiteSecura",
   },
   description:
-    "Validate your website security.txt file against RFC 9116 standards. Check mandatory Contact and Expires directives, verify PGP keys, test safe disclosure paths, and detect syntax errors for free.",
+    "Validate website security.txt files against RFC 9116 standards. Check mandatory Contact and Expires directives, verify PGP keys, and detect syntax errors.",
   alternates: {
     canonical: `${getSiteUrl()}/tools/security-txt-validator`,
   },
   openGraph: {
-    title: "security.txt Validator & RFC 9116 Compliance Checker | SiteSecura",
+    title: "security.txt Validator — RFC 9116 Checker | SiteSecura",
     description:
-      "Inspect and validate your website security.txt disclosure file against RFC 9116 standards. Test mandatory Contact and Expires directives, URL formatting, and OpenPGP signatures for free.",
+      "Validate website security.txt files against RFC 9116 standards. Check mandatory Contact and Expires directives, verify PGP keys, and detect syntax errors.",
     url: `${getSiteUrl()}/tools/security-txt-validator`,
     siteName: "SiteSecura",
     locale: "en_US",
@@ -51,9 +52,9 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "security.txt Validator & RFC 9116 Compliance Checker | SiteSecura",
+    title: "security.txt Validator — RFC 9116 Checker | SiteSecura",
     description:
-      "Validate security disclosure files against RFC 9116. Inspect Contact, Expires, Encryption, and Canonical directives, detect expiration issues, and verify PGP armor over secure HTTPS.",
+      "Validate website security.txt files against RFC 9116 standards. Check mandatory Contact and Expires directives, verify PGP keys, and detect syntax errors.",
   },
 };
 
@@ -95,10 +96,22 @@ export default function SecurityTxtValidatorPage() {
     applicationCategory: "SecurityApplication",
     operatingSystem: "All",
     browserRequirements: "Requires JavaScript. Requires HTML5.",
+    featureList: [
+      "RFC 9116 directive syntax validation and parser checks",
+      "Mandatory Contact and Expires directive verification",
+      "OpenPGP public key URI and armor inspection",
+      "Primary /.well-known/ URI and legacy root path detection",
+      "HTTPS transport validation and Content-Type header auditing",
+    ],
     offers: {
       "@type": "Offer",
       price: "0",
       priceCurrency: "USD",
+    },
+    publisher: {
+      "@type": "Organization",
+      name: "SiteSecura",
+      url: siteUrl,
     },
   };
 
@@ -215,10 +228,82 @@ export default function SecurityTxtValidatorPage() {
     },
   ];
 
+  const relevantSolutions = [
+    {
+      title: "Solutions for Developers & DevOps",
+      href: "/solutions/developers",
+      category: "Engineers & DevOps",
+      description: "Automate RFC 9116 security.txt validation, secure CI/CD build pipelines, and prevent deployment configuration drift.",
+    },
+    {
+      title: "Solutions for SaaS & Tech Startups",
+      href: "/solutions/saas-startups",
+      category: "SaaS Platforms",
+      description: "Establish compliant vulnerability disclosure paths, protect cloud-hosted applications, and satisfy enterprise vendor risk assessments.",
+    },
+    {
+      title: "Solutions for Web & Digital Agencies",
+      href: "/solutions/agencies",
+      category: "Agencies & Consultancies",
+      description: "Audit security disclosure across client portfolios and generate white-label security posture reports.",
+    },
+  ];
+
+  const relatedGuides = [
+    {
+      title: "HTTP Security Headers Explained: A Complete Implementation Guide",
+      href: "/docs/security-checks/http-security-headers",
+      category: "Documentation",
+    },
+    {
+      title: "Understanding SiteSecura Security Scores & Finding Severities",
+      href: "/docs/getting-started/understanding-security-scores",
+      category: "Platform Guide",
+    },
+    {
+      title: "Content Security Policy (CSP) Guide for Developers",
+      href: "/blog/content-security-policy-csp-guide-for-developers",
+      category: "Developer Guide",
+    },
+  ];
+
+  const relatedGlossaryTerms = [
+    {
+      term: "Vulnerability",
+      slug: "vulnerability",
+      definition: "A flaw, misconfiguration, or weakness in system security procedures, design, or implementation that could be exploited by an adversary.",
+    },
+    {
+      term: "Remediation",
+      slug: "remediation",
+      definition: "The operational process of patching vulnerabilities, fixing configuration drift, or removing security risks from an infrastructure asset.",
+    },
+    {
+      term: "Security Finding",
+      slug: "security-finding",
+      definition: "An identified risk, configuration defect, or compliance variance discovered during automated scanning or manual security review.",
+    },
+    {
+      term: "Attack Surface",
+      slug: "attack-surface",
+      definition: "The total sum of points where an unauthorized user can try to enter data to, extract data from, or compromise an application environment.",
+    },
+    {
+      term: "Passive Security Scanning",
+      slug: "passive-security-scanning",
+      definition: "Security inspection without actively injecting payloads or attempting exploitation, analyzing public metadata and configurations safely.",
+    },
+    {
+      term: "Configuration Drift",
+      slug: "configuration-drift",
+      definition: "The gradual divergence of system configurations from their documented baseline due to uncoordinated changes or emergency hotfixes.",
+    },
+  ];
+
   const siblingTools = [
     {
       name: "DNS Lookup Tool",
-      slug: "dns-lookup",
+      slug: "dns-checker",
       badge: "DNS Records",
       description: "Inspect A, AAAA, CNAME, MX, NS, TXT, SOA, and CAA records without launching a full perimeter scan.",
       icon: Network,
@@ -583,8 +668,163 @@ Hiring: https://example.com/careers/security`}</pre>
           </div>
         </section>
 
+        {/* Section 6: Tailored Solutions for Teams */}
+        <section aria-labelledby="solutions-heading" className="py-14 sm:py-16 bg-[#F7F9FC] border-b border-slate-200/80">
+          <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6 text-left">
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-50 text-sky-700 border border-sky-200">
+                  <ShieldCheck className="w-3.5 h-3.5 text-sky-600" />
+                  <span>Tailored Solutions</span>
+                </div>
+                <h2 id="solutions-heading" className="text-2xl font-bold text-slate-900 tracking-tight mt-1">
+                  Tailored Security Solutions for Your Organization
+                </h2>
+                <p className="text-sm text-slate-600 mt-1">
+                  How SiteSecura helps security engineers, agencies, and businesses manage vulnerability disclosure.
+                </p>
+              </div>
+              <Link
+                href="/pricing"
+                className="hidden sm:inline-flex items-center gap-1 text-xs font-bold text-sky-600 hover:text-sky-700"
+              >
+                <span>View plans</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {relevantSolutions.map((sol, idx) => (
+                <Link
+                  key={idx}
+                  href={sol.href}
+                  className="group bg-white rounded-2xl p-6 border border-slate-200/90 shadow-xs hover:border-sky-300 hover:shadow-md transition-all flex flex-col justify-between space-y-4"
+                >
+                  <div className="space-y-2">
+                    <span className="text-[11px] font-semibold text-sky-700 bg-sky-50 px-2.5 py-0.5 rounded-full border border-sky-200">
+                      {sol.category}
+                    </span>
+                    <h3 className="text-base font-bold text-slate-900 group-hover:text-sky-600 transition-colors">
+                      {sol.title}
+                    </h3>
+                    <p className="text-xs text-slate-600 leading-relaxed">
+                      {sol.description}
+                    </p>
+                  </div>
+                  <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-sky-600 group-hover:text-sky-700">
+                    <span>Explore Solution</span>
+                    <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* Section 7: Related Security Guides & Articles */}
+        <section aria-labelledby="guides-heading" className="py-14 sm:py-16 bg-white border-b border-slate-200/80">
+          <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6 text-left">
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                  <FileCode className="w-3.5 h-3.5 text-indigo-600" />
+                  <span>Technical Knowledge</span>
+                </div>
+                <h2 id="guides-heading" className="text-2xl font-bold text-slate-900 tracking-tight mt-1">
+                  Related Security Architecture Guides
+                </h2>
+                <p className="text-sm text-slate-600 mt-1">
+                  Learn defensive policy engineering and vulnerability disclosure protocols.
+                </p>
+              </div>
+              <Link
+                href="/blog"
+                className="hidden sm:inline-flex items-center gap-1 text-xs font-bold text-sky-600 hover:text-sky-700"
+              >
+                <span>View all articles</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {relatedGuides.map((guide, idx) => (
+                <Link
+                  key={idx}
+                  href={guide.href}
+                  className="group bg-white rounded-2xl p-6 border border-slate-200/90 shadow-xs hover:border-sky-300 hover:shadow-md transition-all flex flex-col justify-between space-y-4"
+                >
+                  <div className="space-y-2">
+                    <span className="text-[11px] font-semibold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md">
+                      {guide.category}
+                    </span>
+                    <h3 className="text-base font-bold text-slate-900 group-hover:text-sky-600 transition-colors line-clamp-2">
+                      {guide.title}
+                    </h3>
+                  </div>
+                  <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-sky-600 group-hover:text-sky-700">
+                    <span>Read Guide</span>
+                    <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* Section 8: Related Cybersecurity Glossary Concepts */}
+        <section aria-labelledby="glossary-heading" className="py-14 sm:py-16 bg-[#F7F9FC] border-b border-slate-200/80">
+          <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6 text-left">
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                  <BookOpen className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Security Terminology</span>
+                </div>
+                <h2 id="glossary-heading" className="text-2xl font-bold text-slate-900 tracking-tight mt-1">
+                  Related Cybersecurity Glossary Definitions
+                </h2>
+                <p className="text-sm text-slate-600 mt-1">
+                  Plain-English explanations of key defensive protocols, attack vectors, and standards.
+                </p>
+              </div>
+              <Link
+                href="/glossary"
+                className="hidden sm:inline-flex items-center gap-1 text-xs font-bold text-sky-600 hover:text-sky-700"
+              >
+                <span>Browse glossary</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+              {relatedGlossaryTerms.map((g, idx) => (
+                <Link
+                  key={idx}
+                  href={`/glossary#${g.slug}`}
+                  className="group bg-white rounded-2xl p-5 border border-slate-200/90 shadow-xs hover:border-sky-300 hover:shadow-md transition-all flex flex-col justify-between space-y-3"
+                >
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-sm font-bold text-slate-900 group-hover:text-sky-600 transition-colors">
+                        {g.term}
+                      </h3>
+                      <ArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-sky-600 transition-colors" />
+                    </div>
+                    <p className="text-xs text-slate-600 leading-relaxed line-clamp-3">
+                      {g.definition}
+                    </p>
+                  </div>
+                  <div className="pt-2 text-[11px] font-semibold text-sky-600 group-hover:text-sky-700">
+                    Read full definition &rarr;
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </div>
+        </section>
+
         {/* FAQ Accordion Section */}
-        <section className="py-14 sm:py-16 border-b border-slate-200/80 bg-[#F7F9FC]">
+        <section className="py-14 sm:py-16 border-b border-slate-200/80 bg-white">
           <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
             <div className="text-center max-w-2xl mx-auto space-y-2">
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-200 text-slate-700 text-xs font-bold">
@@ -604,7 +844,7 @@ Hiring: https://example.com/careers/security`}</pre>
         </section>
 
         {/* Sibling Tools Section */}
-        <section className="py-14 sm:py-16 border-b border-slate-200/80 bg-white">
+        <section className="py-14 sm:py-16 border-b border-slate-200/80 bg-[#F7F9FC]">
           <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
             <div className="text-center max-w-2xl mx-auto space-y-2">
               <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
@@ -625,11 +865,11 @@ Hiring: https://example.com/careers/security`}</pre>
                   <Link
                     key={tool.slug}
                     href={`/tools/${tool.slug}`}
-                    className="bg-slate-50/70 rounded-3xl p-6 border border-slate-200/90 shadow-xs hover:shadow-md hover:border-sky-300 transition-all flex flex-col justify-between space-y-4 group text-left"
+                    className="bg-white rounded-3xl p-6 border border-slate-200/90 shadow-xs hover:shadow-md hover:border-sky-300 transition-all flex flex-col justify-between space-y-4 group text-left"
                   >
                     <div className="space-y-3">
                       <div className="flex items-center justify-between">
-                        <div className="w-10 h-10 rounded-2xl bg-white text-sky-600 flex items-center justify-center shadow-xs group-hover:scale-105 transition-transform">
+                        <div className="w-10 h-10 rounded-2xl bg-sky-50 text-sky-600 flex items-center justify-center shadow-xs group-hover:scale-105 transition-transform">
                           <IconComp className="w-5 h-5" />
                         </div>
                         <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-white text-slate-700 border border-slate-200">

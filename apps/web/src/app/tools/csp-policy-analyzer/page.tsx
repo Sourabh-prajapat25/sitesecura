@@ -19,6 +19,7 @@ import {
   FileCheck,
   Globe,
   SlidersHorizontal,
+  BookOpen,
 } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
@@ -30,17 +31,17 @@ import { CSP_POLICY_FAQS } from "@/components/tools/csp-policy/faqData";
 
 export const metadata: Metadata = {
   title: {
-    absolute: "CSP Policy Analyzer | W3C Level 3 Content Security Policy Validator | SiteSecura",
+    absolute: "CSP Policy Analyzer & W3C Level 3 Validator | SiteSecura",
   },
   description:
-    "Free online Content Security Policy (CSP) analyzer and validator. Audit W3C CSP Level 3 directives, resolve fallback hierarchies, detect 'unsafe-inline' and 'unsafe-eval' bypasses, verify 'strict-dynamic' nonces, and score policy resistance.",
+    "Free online CSP analyzer and W3C Level 3 validator. Audit directives, resolve fallback hierarchies, detect unsafe-inline bypasses, and score policy resistance.",
   alternates: {
     canonical: `${getSiteUrl()}/tools/csp-policy-analyzer`,
   },
   openGraph: {
-    title: "CSP Policy Analyzer | W3C Level 3 Content Security Policy Validator | SiteSecura",
+    title: "CSP Policy Analyzer & W3C Level 3 Validator | SiteSecura",
     description:
-      "Analyze your Content-Security-Policy header or inspect live HTTPS website headers. Evaluates directive fallbacks, XSS injection resistance, unquoted keywords, and modern 'strict-dynamic' nonce configurations.",
+      "Free online CSP analyzer and W3C Level 3 validator. Audit directives, resolve fallback hierarchies, detect unsafe-inline bypasses, and score policy resistance.",
     url: `${getSiteUrl()}/tools/csp-policy-analyzer`,
     siteName: "SiteSecura",
     locale: "en_US",
@@ -48,7 +49,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "CSP Policy Analyzer | W3C Level 3 Content Security Policy Validator | SiteSecura",
+    title: "CSP Policy Analyzer & W3C Level 3 Validator | SiteSecura",
     description:
       "Audit Content Security Policy syntax, resolve default-src fallback inheritance, evaluate script-src injection protection, and score CSP security resistance.",
   },
@@ -92,12 +93,26 @@ export default function CspPolicyAnalyzerPage() {
     applicationCategory: "SecurityApplication",
     operatingSystem: "All",
     browserRequirements: "Requires JavaScript. Requires HTML5.",
+    featureList: [
+      "Mode A: Offline Raw CSP String Parsing with Zero External Network Calls",
+      "Mode B: Live HTTPS Website Header Inspection with Strict SSRF Defense",
+      "W3C CSP Level 3 Directive Grammar Parsing across 24 Directives",
+      "Effective Directive Fallback Hierarchy Tree Resolution",
+      "Dangerous Token Detection ('unsafe-inline', 'unsafe-eval', unquoted keywords)",
+      "Missing Essential Directives (default-src, script-src, object-src, base-uri)",
+      "Deterministic 0-100 CSP Configuration Quality Score",
+    ],
     offers: {
       "@type": "Offer",
       price: "0",
       priceCurrency: "USD",
     },
     author: {
+      "@type": "Organization",
+      name: "SiteSecura",
+      url: siteUrl,
+    },
+    publisher: {
       "@type": "Organization",
       name: "SiteSecura",
       url: siteUrl,
@@ -204,6 +219,87 @@ export default function CspPolicyAnalyzerPage() {
       fallsBackTo: "None (Never inherits)",
       inherits: false,
       description: "Controls which sites can embed this page in <iframe>. Never inherits from default-src.",
+    },
+  ];
+
+  const relatedGuides = [
+    {
+      title: "Content Security Policy (CSP) Guide for Developers",
+      href: "/blog/content-security-policy-csp-guide-for-developers",
+      category: "Web Security",
+    },
+    {
+      title: "Content Security Policy (CSP) Directives & XSS Mitigation",
+      href: "/docs/security-checks/content-security-policy",
+      category: "Technical Docs",
+    },
+    {
+      title: "Defensive HTTP Security Headers Configuration Guide",
+      href: "/docs/security-checks/http-security-headers",
+      category: "Technical Docs",
+    },
+  ];
+
+  const relevantSolutions = [
+    {
+      title: "Developers & DevOps",
+      href: "/solutions/developers",
+      badge: "CSP CI/CD Integration",
+      description:
+        "Test and validate Content-Security-Policy rules in staging pipelines to stop XSS vulnerabilities before merging.",
+    },
+    {
+      title: "SaaS & High-Growth Startups",
+      href: "/solutions/saas-startups",
+      badge: "AppSec Compliance",
+      description:
+        "Harden customer session tokens and prevent third-party script compromise on authenticated web applications.",
+    },
+    {
+      title: "Digital Agencies",
+      href: "/solutions/agencies",
+      badge: "Client Web Hardening",
+      description:
+        "Standardize strict CSP rules across client web properties without breaking marketing tags or analytics trackers.",
+    },
+  ];
+
+  const relatedGlossaryTerms = [
+    {
+      term: "Content Security Policy (CSP)",
+      slug: "content-security-policy",
+      definition:
+        "A defensive HTTP header that restricts resources browsers are allowed to load, mitigating XSS attacks.",
+    },
+    {
+      term: "Cross-Site Scripting (XSS)",
+      slug: "xss",
+      definition:
+        "A vulnerability allowing attackers to inject malicious scripts into trusted websites viewed by other users.",
+    },
+    {
+      term: "Browser Security",
+      slug: "browser-security",
+      definition:
+        "The application of defensive headers, cookie flags, and sandboxing to protect client web sessions.",
+    },
+    {
+      term: "Cross-Origin Resource Sharing (CORS)",
+      slug: "cors",
+      definition:
+        "An HTTP-header-based mechanism allowing servers to indicate origins permitted to read remote data.",
+    },
+    {
+      term: "Clickjacking",
+      slug: "clickjacking",
+      definition:
+        "A malicious UI redress technique tricking users into clicking invisible embedded elements.",
+    },
+    {
+      term: "Vulnerability",
+      slug: "vulnerability",
+      definition:
+        "A flaw, misconfiguration, or weakness in a web protocol or server that can be exploited by an adversary.",
     },
   ];
 
@@ -536,8 +632,163 @@ export default function CspPolicyAnalyzerPage() {
           </div>
         </section>
 
+        {/* Section 6: Tailored Solutions */}
+        <section aria-labelledby="solutions-heading" className="py-14 sm:py-16 bg-[#F7F9FC] border-b border-slate-200/80">
+          <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6 text-left">
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                  <Layers className="w-3.5 h-3.5 text-indigo-600" />
+                  <span>Tailored Solutions</span>
+                </div>
+                <h2 id="solutions-heading" className="text-2xl font-bold text-slate-900 tracking-tight mt-1">
+                  Security Solutions for Your Workflow
+                </h2>
+                <p className="text-sm text-slate-600 mt-1">
+                  Connect CSP policy testing with automated perimeter scanning and continuous monitoring.
+                </p>
+              </div>
+              <Link
+                href="/solutions/developers"
+                className="hidden sm:inline-flex items-center gap-1 text-xs font-bold text-indigo-600 hover:text-indigo-700"
+              >
+                <span>View all solutions</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {relevantSolutions.map((sol, idx) => (
+                <Link
+                  key={idx}
+                  href={sol.href}
+                  className="group bg-white rounded-2xl p-6 border border-slate-200/90 shadow-xs hover:border-indigo-300 hover:shadow-md transition-all flex flex-col justify-between space-y-4"
+                >
+                  <div className="space-y-3">
+                    <span className="text-[11px] font-bold text-indigo-700 bg-indigo-50 px-2.5 py-0.5 rounded-full border border-indigo-200/80">
+                      {sol.badge}
+                    </span>
+                    <h3 className="text-base font-bold text-slate-900 group-hover:text-indigo-600 transition-colors">
+                      {sol.title}
+                    </h3>
+                    <p className="text-xs text-slate-600 leading-relaxed">
+                      {sol.description}
+                    </p>
+                  </div>
+                  <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-indigo-600 group-hover:text-indigo-700">
+                    <span>Explore Solution</span>
+                    <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* Section 7: Recommended Technical Guides */}
+        <section aria-labelledby="guides-heading" className="py-14 sm:py-16 bg-white border-b border-slate-200/80">
+          <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6 text-left">
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-50 text-sky-700 border border-sky-200">
+                  <FileCode className="w-3.5 h-3.5 text-sky-600" />
+                  <span>Technical Documentation</span>
+                </div>
+                <h2 id="guides-heading" className="text-2xl font-bold text-slate-900 tracking-tight mt-1">
+                  Recommended CSP &amp; Security Guides
+                </h2>
+                <p className="text-sm text-slate-600 mt-1">
+                  Learn defensive policy engineering and modern browser isolation standards.
+                </p>
+              </div>
+              <Link
+                href="/blog"
+                className="hidden sm:inline-flex items-center gap-1 text-xs font-bold text-sky-600 hover:text-sky-700"
+              >
+                <span>View all articles</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {relatedGuides.map((guide, idx) => (
+                <Link
+                  key={idx}
+                  href={guide.href}
+                  className="group bg-white rounded-2xl p-6 border border-slate-200/90 shadow-xs hover:border-sky-300 hover:shadow-md transition-all flex flex-col justify-between space-y-4"
+                >
+                  <div className="space-y-2">
+                    <span className="text-[11px] font-semibold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md">
+                      {guide.category}
+                    </span>
+                    <h3 className="text-base font-bold text-slate-900 group-hover:text-sky-600 transition-colors line-clamp-2">
+                      {guide.title}
+                    </h3>
+                  </div>
+                  <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-sky-600 group-hover:text-sky-700">
+                    <span>Read Guide</span>
+                    <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* Section 8: Related Cybersecurity Glossary Concepts */}
+        <section aria-labelledby="glossary-heading" className="py-14 sm:py-16 bg-[#F7F9FC] border-b border-slate-200/80">
+          <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6 text-left">
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                  <BookOpen className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Security Terminology</span>
+                </div>
+                <h2 id="glossary-heading" className="text-2xl font-bold text-slate-900 tracking-tight mt-1">
+                  Related Cybersecurity Glossary Definitions
+                </h2>
+                <p className="text-sm text-slate-600 mt-1">
+                  Plain-English explanations of key defensive protocols, attack vectors, and standards.
+                </p>
+              </div>
+              <Link
+                href="/glossary"
+                className="hidden sm:inline-flex items-center gap-1 text-xs font-bold text-sky-600 hover:text-sky-700"
+              >
+                <span>Browse glossary</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+              {relatedGlossaryTerms.map((g, idx) => (
+                <Link
+                  key={idx}
+                  href={`/glossary#${g.slug}`}
+                  className="group bg-white rounded-2xl p-5 border border-slate-200/90 shadow-xs hover:border-sky-300 hover:shadow-md transition-all flex flex-col justify-between space-y-3"
+                >
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-sm font-bold text-slate-900 group-hover:text-sky-600 transition-colors">
+                        {g.term}
+                      </h3>
+                      <ArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-sky-600 transition-colors" />
+                    </div>
+                    <p className="text-xs text-slate-600 leading-relaxed line-clamp-3">
+                      {g.definition}
+                    </p>
+                  </div>
+                  <div className="pt-2 text-[11px] font-semibold text-sky-600 group-hover:text-sky-700">
+                    Read full definition &rarr;
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </div>
+        </section>
+
         {/* FAQ Accordion Section */}
-        <section className="py-14 sm:py-16 bg-[#F7F9FC] border-b border-slate-200/80">
+        <section className="py-14 sm:py-16 bg-white border-b border-slate-200/80">
           <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6 text-left">
             <div className="space-y-2">
               <h2 className="text-2xl sm:text-3xl font-bold text-slate-950 tracking-tight">
@@ -555,7 +806,7 @@ export default function CspPolicyAnalyzerPage() {
         </section>
 
         {/* Cross-Link Sibling Tools Section */}
-        <section className="py-14 sm:py-16 bg-white border-b border-slate-200/80 text-left">
+        <section className="py-14 sm:py-16 bg-[#F7F9FC] border-b border-slate-200/80 text-left">
           <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
             <div className="space-y-2">
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-bold">
@@ -570,7 +821,7 @@ export default function CspPolicyAnalyzerPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 pt-2">
               <Link
                 href="/tools/security-headers-checker"
-                className="p-4 rounded-2xl border border-slate-200 hover:border-indigo-300 hover:bg-slate-50/60 transition-all space-y-1.5 group"
+                className="p-4 rounded-2xl border border-slate-200 hover:border-indigo-300 hover:bg-slate-50/60 transition-all space-y-1.5 group bg-white shadow-xs"
               >
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-slate-900 group-hover:text-indigo-600">
@@ -585,7 +836,7 @@ export default function CspPolicyAnalyzerPage() {
 
               <Link
                 href="/tools/security-txt-validator"
-                className="p-4 rounded-2xl border border-slate-200 hover:border-indigo-300 hover:bg-slate-50/60 transition-all space-y-1.5 group"
+                className="p-4 rounded-2xl border border-slate-200 hover:border-indigo-300 hover:bg-slate-50/60 transition-all space-y-1.5 group bg-white shadow-xs"
               >
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-slate-900 group-hover:text-indigo-600">
@@ -600,7 +851,7 @@ export default function CspPolicyAnalyzerPage() {
 
               <Link
                 href="/tools/robots-sitemap-checker"
-                className="p-4 rounded-2xl border border-slate-200 hover:border-indigo-300 hover:bg-slate-50/60 transition-all space-y-1.5 group"
+                className="p-4 rounded-2xl border border-slate-200 hover:border-indigo-300 hover:bg-slate-50/60 transition-all space-y-1.5 group bg-white shadow-xs"
               >
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-slate-900 group-hover:text-indigo-600">
@@ -635,7 +886,7 @@ export default function CspPolicyAnalyzerPage() {
 
             <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
               <Link
-                href="/"
+                href="/tools/website-security-checker"
                 className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white font-bold text-sm transition-colors shadow-sm"
               >
                 <span>Launch Free Security Scan</span>

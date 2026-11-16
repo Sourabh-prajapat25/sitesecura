@@ -21,6 +21,7 @@ import {
   Search,
   FileCheck,
   Zap,
+  BookOpen,
 } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
@@ -32,17 +33,17 @@ import { ROBOTS_SITEMAP_FAQS } from "@/components/tools/robots-sitemap/faqData";
 
 export const metadata: Metadata = {
   title: {
-    absolute: "Robots.txt & Sitemap Checker | RFC 9309 & XML Validator | SiteSecura",
+    absolute: "Robots.txt & Sitemap Checker — RFC 9309 | SiteSecura",
   },
   description:
-    "Free online robots.txt and XML sitemap validator. Inspect crawler directives against RFC 9309, test paths with longest-match rule simulator, validate XML sitemap syntax, and check indexing boundaries.",
+    "Free online robots.txt and XML sitemap validator. Test crawler directives under RFC 9309, simulate path access, and validate XML sitemap structure safely.",
   alternates: {
     canonical: `${getSiteUrl()}/tools/robots-sitemap-checker`,
   },
   openGraph: {
-    title: "Robots.txt & Sitemap Checker | RFC 9309 & XML Validator | SiteSecura",
+    title: "Robots.txt & Sitemap Checker — RFC 9309 | SiteSecura",
     description:
-      "Inspect robots.txt directives and validate XML sitemaps against official RFC 9309 and Sitemaps.org standards. Simulate crawler access rules with real-time longest-match evaluation for free.",
+      "Free online robots.txt and XML sitemap validator. Test crawler directives under RFC 9309, simulate path access, and validate XML sitemap structure safely.",
     url: `${getSiteUrl()}/tools/robots-sitemap-checker`,
     siteName: "SiteSecura",
     locale: "en_US",
@@ -50,9 +51,9 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Robots.txt & Sitemap Checker | RFC 9309 & XML Validator | SiteSecura",
+    title: "Robots.txt & Sitemap Checker — RFC 9309 | SiteSecura",
     description:
-      "Validate robots.txt directives under RFC 9309, simulate user-agent crawl access, and inspect XML sitemaps and sitemap indexes safely over HTTPS.",
+      "Validate robots.txt directives under RFC 9309, simulate path access, and inspect XML sitemaps safely over HTTPS.",
   },
 };
 
@@ -94,12 +95,26 @@ export default function RobotsSitemapCheckerPage() {
     applicationCategory: "SecurityApplication",
     operatingSystem: "All",
     browserRequirements: "Requires JavaScript. Requires HTML5.",
+    featureList: [
+      "Safe HTTPS robots.txt Fetching with Socket IP Pinning & SSRF Defenses",
+      "RFC 9309 Directives (User-agent, Allow, Disallow, Crawl-delay, Sitemap)",
+      "Wildcard Pattern (*) and End-Anchor ($) Rule Parsing",
+      "Interactive Real-Time RFC 9309 Path Access Testing Simulator",
+      "Discovered XML Sitemap Hierarchy and Status Code Verification",
+      "Recursive <sitemapindex> Processing up to Depth 3 with Same-Host Policy",
+      "Anti-Pattern Diagnostics (UTF-8 BOM, Blocking noindex URLs, Size Limits)",
+    ],
     offers: {
       "@type": "Offer",
       price: "0",
       priceCurrency: "USD",
     },
     author: {
+      "@type": "Organization",
+      name: "SiteSecura",
+      url: siteUrl,
+    },
+    publisher: {
       "@type": "Organization",
       name: "SiteSecura",
       url: siteUrl,
@@ -155,6 +170,87 @@ export default function RobotsSitemapCheckerPage() {
       code: "SITEMAP_EXTERNAL_ORIGIN",
       desc: "Declaring sitemap URLs located on an external domain without cross-submission proof. These are skipped under safe-origin security policies.",
       fix: "Host sitemaps on the same domain and protocol as the website.",
+    },
+  ];
+
+  const relatedGuides = [
+    {
+      title: "Defensive HTTP Security Headers Configuration Guide",
+      href: "/docs/security-checks/http-security-headers",
+      category: "Technical Docs",
+    },
+    {
+      title: "Understanding SiteSecura Security Scores & Severity Grades",
+      href: "/docs/getting-started/understanding-security-scores",
+      category: "Technical Docs",
+    },
+    {
+      title: "Content Security Policy (CSP) Guide for Developers",
+      href: "/blog/content-security-policy-csp-guide-for-developers",
+      category: "Web Security",
+    },
+  ];
+
+  const relevantSolutions = [
+    {
+      title: "Developers & DevOps",
+      href: "/solutions/developers",
+      badge: "Crawl Governance",
+      description:
+        "Verify robots.txt directives in staging to ensure development environments are never accidentally exposed or crawled by bots.",
+    },
+    {
+      title: "E-commerce & Stores",
+      href: "/solutions/ecommerce",
+      badge: "Sitemap Index Validation",
+      description:
+        "Audit large sitemap index trees across thousands of product categories, ensuring all URLs are valid and reachable.",
+    },
+    {
+      title: "Digital Agencies",
+      href: "/solutions/agencies",
+      badge: "Client Technical SEO",
+      description:
+        "Validate robots exclusion rules and discovered XML sitemaps across client portfolio sites during redesigns and launches.",
+    },
+  ];
+
+  const relatedGlossaryTerms = [
+    {
+      term: "Website Security",
+      slug: "website-security",
+      definition:
+        "The collective practices, configurations, and defensive controls applied to protect web properties from unauthorized access.",
+    },
+    {
+      term: "Attack Surface",
+      slug: "attack-surface",
+      definition:
+        "The sum total of all publicly accessible endpoints, subdomains, and services through which an attacker could enter a system.",
+    },
+    {
+      term: "Security Audit",
+      slug: "security-audit",
+      definition:
+        "A systematic review and verification of a website's security controls, configurations, and endpoints against standards.",
+    },
+    {
+      term: "Configuration Drift",
+      slug: "configuration-drift",
+      definition:
+        "The unintended divergence of server or application settings from an established secure baseline over time.",
+    },
+    {
+      term: "Passive Security Scanning",
+      slug: "passive-security-scanning",
+      definition:
+        "An evaluation methodology inspecting publicly accessible server responses and certificates without intrusive exploits.",
+    },
+    {
+      term: "Remediation",
+      slug: "remediation",
+      definition:
+        "The actionable process of correcting discovered vulnerabilities, misconfigurations, and outdated files on servers.",
     },
   ];
 
@@ -482,8 +578,163 @@ export default function RobotsSitemapCheckerPage() {
           </div>
         </section>
 
+        {/* Section 6: Tailored Solutions */}
+        <section aria-labelledby="solutions-heading" className="py-14 sm:py-16 bg-[#F7F9FC] border-b border-slate-200/80">
+          <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6 text-left">
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-50 text-sky-700 border border-sky-200">
+                  <Layers className="w-3.5 h-3.5 text-sky-600" />
+                  <span>Tailored Solutions</span>
+                </div>
+                <h2 id="solutions-heading" className="text-2xl font-bold text-slate-900 tracking-tight mt-1">
+                  Crawl Governance Solutions for Your Team
+                </h2>
+                <p className="text-sm text-slate-600 mt-1">
+                  Connect robots.txt diagnostics with automated perimeter monitoring and technical SEO audits.
+                </p>
+              </div>
+              <Link
+                href="/solutions/developers"
+                className="hidden sm:inline-flex items-center gap-1 text-xs font-bold text-sky-600 hover:text-sky-700"
+              >
+                <span>View all solutions</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {relevantSolutions.map((sol, idx) => (
+                <Link
+                  key={idx}
+                  href={sol.href}
+                  className="group bg-white rounded-2xl p-6 border border-slate-200/90 shadow-xs hover:border-sky-300 hover:shadow-md transition-all flex flex-col justify-between space-y-4"
+                >
+                  <div className="space-y-3">
+                    <span className="text-[11px] font-bold text-sky-700 bg-sky-50 px-2.5 py-0.5 rounded-full border border-sky-200/80">
+                      {sol.badge}
+                    </span>
+                    <h3 className="text-base font-bold text-slate-900 group-hover:text-sky-600 transition-colors">
+                      {sol.title}
+                    </h3>
+                    <p className="text-xs text-slate-600 leading-relaxed">
+                      {sol.description}
+                    </p>
+                  </div>
+                  <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-sky-600 group-hover:text-sky-700">
+                    <span>Explore Solution</span>
+                    <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* Section 7: Recommended Technical Guides */}
+        <section aria-labelledby="guides-heading" className="py-14 sm:py-16 bg-white border-b border-slate-200/80">
+          <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6 text-left">
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-50 text-sky-700 border border-sky-200">
+                  <FileCode className="w-3.5 h-3.5 text-sky-600" />
+                  <span>Technical Documentation</span>
+                </div>
+                <h2 id="guides-heading" className="text-2xl font-bold text-slate-900 tracking-tight mt-1">
+                  Recommended Technical Guides
+                </h2>
+                <p className="text-sm text-slate-600 mt-1">
+                  Learn crawlability best practices, perimeter defense, and scoring models.
+                </p>
+              </div>
+              <Link
+                href="/blog"
+                className="hidden sm:inline-flex items-center gap-1 text-xs font-bold text-sky-600 hover:text-sky-700"
+              >
+                <span>View all articles</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {relatedGuides.map((guide, idx) => (
+                <Link
+                  key={idx}
+                  href={guide.href}
+                  className="group bg-white rounded-2xl p-6 border border-slate-200/90 shadow-xs hover:border-sky-300 hover:shadow-md transition-all flex flex-col justify-between space-y-4"
+                >
+                  <div className="space-y-2">
+                    <span className="text-[11px] font-semibold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md">
+                      {guide.category}
+                    </span>
+                    <h3 className="text-base font-bold text-slate-900 group-hover:text-sky-600 transition-colors line-clamp-2">
+                      {guide.title}
+                    </h3>
+                  </div>
+                  <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-sky-600 group-hover:text-sky-700">
+                    <span>Read Guide</span>
+                    <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* Section 8: Related Cybersecurity Glossary Concepts */}
+        <section aria-labelledby="glossary-heading" className="py-14 sm:py-16 bg-[#F7F9FC] border-b border-slate-200/80">
+          <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6 text-left">
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                  <BookOpen className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Security Terminology</span>
+                </div>
+                <h2 id="glossary-heading" className="text-2xl font-bold text-slate-900 tracking-tight mt-1">
+                  Related Cybersecurity Glossary Definitions
+                </h2>
+                <p className="text-sm text-slate-600 mt-1">
+                  Plain-English explanations of key perimeter defense concepts and standards.
+                </p>
+              </div>
+              <Link
+                href="/glossary"
+                className="hidden sm:inline-flex items-center gap-1 text-xs font-bold text-sky-600 hover:text-sky-700"
+              >
+                <span>Browse glossary</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+              {relatedGlossaryTerms.map((g, idx) => (
+                <Link
+                  key={idx}
+                  href={`/glossary#${g.slug}`}
+                  className="group bg-white rounded-2xl p-5 border border-slate-200/90 shadow-xs hover:border-sky-300 hover:shadow-md transition-all flex flex-col justify-between space-y-3"
+                >
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-sm font-bold text-slate-900 group-hover:text-sky-600 transition-colors">
+                        {g.term}
+                      </h3>
+                      <ArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-sky-600 transition-colors" />
+                    </div>
+                    <p className="text-xs text-slate-600 leading-relaxed line-clamp-3">
+                      {g.definition}
+                    </p>
+                  </div>
+                  <div className="pt-2 text-[11px] font-semibold text-sky-600 group-hover:text-sky-700">
+                    Read full definition &rarr;
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </div>
+        </section>
+
         {/* Educational Content Section 6: FAQ Accordion */}
-        <section className="py-14 sm:py-16 border-b border-slate-200/80 bg-[#F7F9FC]">
+        <section className="py-14 sm:py-16 border-b border-slate-200/80 bg-white">
           <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8 text-left">
             <div className="space-y-3">
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-bold">
@@ -503,7 +754,7 @@ export default function RobotsSitemapCheckerPage() {
         </section>
 
         {/* Related Free Cybersecurity Tools */}
-        <section className="py-14 sm:py-16 border-b border-slate-200/80 bg-white">
+        <section className="py-14 sm:py-16 border-b border-slate-200/80 bg-[#F7F9FC]">
           <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8 text-left">
             <div className="space-y-2">
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-bold">
@@ -521,7 +772,7 @@ export default function RobotsSitemapCheckerPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               <Link
                 href="/tools/security-txt-validator"
-                className="group p-5 rounded-2xl bg-slate-50 border border-slate-200 hover:border-sky-300 hover:bg-sky-50/30 transition-all space-y-2"
+                className="group p-5 rounded-2xl bg-white border border-slate-200/90 hover:border-sky-300 hover:shadow-xs transition-all space-y-2"
               >
                 <div className="w-8 h-8 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center">
                   <FileCheck className="w-4 h-4" />
@@ -536,7 +787,7 @@ export default function RobotsSitemapCheckerPage() {
 
               <Link
                 href="/tools/http-status-checker"
-                className="group p-5 rounded-2xl bg-slate-50 border border-slate-200 hover:border-sky-300 hover:bg-sky-50/30 transition-all space-y-2"
+                className="group p-5 rounded-2xl bg-white border border-slate-200/90 hover:border-sky-300 hover:shadow-xs transition-all space-y-2"
               >
                 <div className="w-8 h-8 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center">
                   <RefreshCw className="w-4 h-4" />
@@ -550,8 +801,8 @@ export default function RobotsSitemapCheckerPage() {
               </Link>
 
               <Link
-                href="/tools/dns-lookup"
-                className="group p-5 rounded-2xl bg-slate-50 border border-slate-200 hover:border-sky-300 hover:bg-sky-50/30 transition-all space-y-2"
+                href="/tools/dns-checker"
+                className="group p-5 rounded-2xl bg-white border border-slate-200/90 hover:border-sky-300 hover:shadow-xs transition-all space-y-2"
               >
                 <div className="w-8 h-8 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center">
                   <Network className="w-4 h-4" />
@@ -566,7 +817,7 @@ export default function RobotsSitemapCheckerPage() {
 
               <Link
                 href="/tools/ssl-checker"
-                className="group p-5 rounded-2xl bg-slate-50 border border-slate-200 hover:border-sky-300 hover:bg-sky-50/30 transition-all space-y-2"
+                className="group p-5 rounded-2xl bg-white border border-slate-200/90 hover:border-sky-300 hover:shadow-xs transition-all space-y-2"
               >
                 <div className="w-8 h-8 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center">
                   <Lock className="w-4 h-4" />
@@ -581,7 +832,7 @@ export default function RobotsSitemapCheckerPage() {
 
               <Link
                 href="/tools/security-headers-checker"
-                className="group p-5 rounded-2xl bg-slate-50 border border-slate-200 hover:border-sky-300 hover:bg-sky-50/30 transition-all space-y-2"
+                className="group p-5 rounded-2xl bg-white border border-slate-200/90 hover:border-sky-300 hover:shadow-xs transition-all space-y-2"
               >
                 <div className="w-8 h-8 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center">
                   <ShieldCheck className="w-4 h-4" />
@@ -596,7 +847,7 @@ export default function RobotsSitemapCheckerPage() {
 
               <Link
                 href="/tools/website-security-checker"
-                className="group p-5 rounded-2xl bg-slate-50 border border-slate-200 hover:border-sky-300 hover:bg-sky-50/30 transition-all space-y-2"
+                className="group p-5 rounded-2xl bg-white border border-slate-200/90 hover:border-sky-300 hover:shadow-xs transition-all space-y-2"
               >
                 <div className="w-8 h-8 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center">
                   <Shield className="w-4 h-4" />

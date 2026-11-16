@@ -18,6 +18,7 @@ import {
   ChevronDown,
   ChevronUp,
   Globe,
+  BookOpen,
 } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
@@ -38,6 +39,20 @@ export interface RelatedGuideItem {
   slug: string;
   category: string;
   readingTimeMinutes?: number;
+  href?: string;
+}
+
+export interface RelatedGlossaryItem {
+  term: string;
+  slug: string;
+  definition: string;
+}
+
+export interface RelevantSolutionItem {
+  title: string;
+  href: string;
+  badge: string;
+  description: string;
 }
 
 export interface SiblingToolItem {
@@ -45,7 +60,8 @@ export interface SiblingToolItem {
   slug: string;
   badge: string;
   description: string;
-  iconName: "scanner" | "ssl" | "headers" | "email" | "dns";
+  iconName?: "scanner" | "ssl" | "headers" | "email" | "dns" | string;
+  href?: string;
 }
 
 export interface ToolLandingPageLayoutProps {
@@ -69,6 +85,8 @@ export interface ToolLandingPageLayoutProps {
   faqs: ToolFaqItem[];
   siblingTools: SiblingToolItem[];
   relatedGuides?: RelatedGuideItem[];
+  relatedGlossaryTerms?: RelatedGlossaryItem[];
+  relevantSolutions?: RelevantSolutionItem[];
 }
 
 export function ToolLandingPageLayout({
@@ -87,6 +105,8 @@ export function ToolLandingPageLayout({
   faqs,
   siblingTools,
   relatedGuides = [],
+  relatedGlossaryTerms = [],
+  relevantSolutions = [],
 }: ToolLandingPageLayoutProps) {
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
 
@@ -304,12 +324,14 @@ export function ToolLandingPageLayout({
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                {relatedGuides.map((guide, idx) => (
-                  <Link
-                    key={idx}
-                    href={`/blog/${guide.slug}`}
-                    className="group bg-white rounded-2xl p-6 border border-slate-200/90 shadow-xs hover:border-sky-300 hover:shadow-md transition-all flex flex-col justify-between space-y-4"
-                  >
+                {relatedGuides.map((guide, idx) => {
+                  const guideUrl = guide.href || (guide.slug.startsWith("/") ? guide.slug : `/blog/${guide.slug}`);
+                  return (
+                    <Link
+                      key={idx}
+                      href={guideUrl}
+                      className="group bg-white rounded-2xl p-6 border border-slate-200/90 shadow-xs hover:border-sky-300 hover:shadow-md transition-all flex flex-col justify-between space-y-4"
+                    >
                     <div className="space-y-2">
                       <span className="text-[11px] font-semibold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md">
                         {guide.category}
@@ -321,6 +343,112 @@ export function ToolLandingPageLayout({
                     <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-sky-600 group-hover:text-sky-700">
                       <span>Read Guide</span>
                       <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                    </div>
+                  </Link>
+                );
+              })}
+              </div>
+            </section>
+          )}
+
+          {/* Section 6b: Relevant Audience Solutions */}
+          {relevantSolutions.length > 0 && (
+            <section aria-labelledby="solutions-heading" className="space-y-6">
+              <div className="flex items-center justify-between">
+                <div>
+                  <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-50 text-sky-700 border border-sky-200">
+                    <Layers className="w-3.5 h-3.5 text-sky-600" />
+                    <span>Tailored Solutions</span>
+                  </div>
+                  <h2 id="solutions-heading" className="text-2xl font-bold text-slate-900 tracking-tight mt-1">
+                    Security Solutions for Your Workflow
+                  </h2>
+                  <p className="text-sm text-slate-600 mt-1">
+                    Explore automated perimeter scanning and continuous monitoring designed for your organization.
+                  </p>
+                </div>
+                <Link
+                  href="/solutions/developers"
+                  className="hidden sm:inline-flex items-center gap-1 text-xs font-bold text-sky-600 hover:text-sky-700"
+                >
+                  <span>Explore solutions</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </Link>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                {relevantSolutions.map((sol, idx) => (
+                  <Link
+                    key={idx}
+                    href={sol.href}
+                    className="group bg-white rounded-2xl p-6 border border-slate-200/90 shadow-xs hover:border-sky-300 hover:shadow-md transition-all flex flex-col justify-between space-y-4"
+                  >
+                    <div className="space-y-3">
+                      <span className="text-[11px] font-bold text-sky-700 bg-sky-50 px-2.5 py-0.5 rounded-full border border-sky-200/80">
+                        {sol.badge}
+                      </span>
+                      <h3 className="text-base font-bold text-slate-900 group-hover:text-sky-600 transition-colors">
+                        {sol.title}
+                      </h3>
+                      <p className="text-xs text-slate-600 leading-relaxed">
+                        {sol.description}
+                      </p>
+                    </div>
+                    <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-sky-600 group-hover:text-sky-700">
+                      <span>View Solution</span>
+                      <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* Section 6c: Related Cybersecurity Glossary Concepts */}
+          {relatedGlossaryTerms.length > 0 && (
+            <section aria-labelledby="glossary-heading" className="space-y-6">
+              <div className="flex items-center justify-between">
+                <div>
+                  <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                    <BookOpen className="w-3.5 h-3.5 text-emerald-600" />
+                    <span>Security Terminology</span>
+                  </div>
+                  <h2 id="glossary-heading" className="text-2xl font-bold text-slate-900 tracking-tight mt-1">
+                    Related Cybersecurity Glossary Concepts
+                  </h2>
+                  <p className="text-sm text-slate-600 mt-1">
+                    Plain-English explanations of key defensive protocols, attack vectors, and standards.
+                  </p>
+                </div>
+                <Link
+                  href="/glossary"
+                  className="hidden sm:inline-flex items-center gap-1 text-xs font-bold text-sky-600 hover:text-sky-700"
+                >
+                  <span>Browse all glossary terms</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </Link>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                {relatedGlossaryTerms.map((g, idx) => (
+                  <Link
+                    key={idx}
+                    href={`/glossary#${g.slug}`}
+                    className="group bg-white rounded-2xl p-5 border border-slate-200/90 shadow-xs hover:border-sky-300 hover:shadow-md transition-all flex flex-col justify-between space-y-3"
+                  >
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <h3 className="text-sm font-bold text-slate-900 group-hover:text-sky-600 transition-colors">
+                          {g.term}
+                        </h3>
+                        <ArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-sky-600 transition-colors" />
+                      </div>
+                      <p className="text-xs text-slate-600 leading-relaxed line-clamp-3">
+                        {g.definition}
+                      </p>
+                    </div>
+                    <div className="pt-2 text-[11px] font-semibold text-sky-600 group-hover:text-sky-700">
+                      Read full definition &rarr;
                     </div>
                   </Link>
                 ))}
@@ -341,7 +469,7 @@ export function ToolLandingPageLayout({
 
             <div className={`grid grid-cols-1 gap-6 ${siblingTools.length >= 4 ? "sm:grid-cols-2 lg:grid-cols-4" : "md:grid-cols-3"}`}>
               {siblingTools.map((sibling, idx) => {
-                const getSiblingIcon = (iconName: string) => {
+                const getSiblingIcon = (iconName?: string) => {
                   switch (iconName) {
                     case "ssl":
                       return Lock;
@@ -356,10 +484,11 @@ export function ToolLandingPageLayout({
                   }
                 };
                 const Icon = getSiblingIcon(sibling.iconName);
+                const toolUrl = sibling.href || (sibling.slug.startsWith("/") ? sibling.slug : `/tools/${sibling.slug}`);
                 return (
                   <Link
                     key={idx}
-                    href={`/tools/${sibling.slug}`}
+                    href={toolUrl}
                     className="group bg-white rounded-2xl p-6 border border-slate-200/90 shadow-xs hover:border-sky-300 hover:shadow-md transition-all flex flex-col justify-between space-y-4"
                   >
                     <div className="space-y-3">

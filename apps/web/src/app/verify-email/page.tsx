@@ -32,11 +32,15 @@ function VerifyEmailContent() {
 
   const planParam = searchParams.get("plan");
   const intervalParam = searchParams.get("interval");
-  const planQuery = planParam
-    ? `?plan=${encodeURIComponent(planParam)}${
-        intervalParam ? `&interval=${encodeURIComponent(intervalParam)}` : ""
-      }`
-    : "";
+  const domainParam = searchParams.get("domain");
+  const scanIdParam = searchParams.get("scan_id");
+
+  const queryParams = new URLSearchParams();
+  if (planParam) queryParams.set("plan", planParam);
+  if (intervalParam) queryParams.set("interval", intervalParam);
+  if (domainParam) queryParams.set("domain", domainParam);
+  if (scanIdParam) queryParams.set("scan_id", scanIdParam);
+  const planQuery = queryParams.toString() ? `?${queryParams.toString()}` : "";
 
   const [resendCooldown, setResendCooldown] = useState<number>(0);
   const [resendLoading, setResendLoading] = useState<boolean>(false);

@@ -82,14 +82,14 @@ export function ToolScannerLauncher({
               autoCapitalize="none"
               autoCorrect="off"
               spellCheck="false"
-              className="w-full py-2.5 pr-3 text-sm sm:text-base text-slate-900 placeholder:text-slate-400 bg-transparent focus:outline-none disabled:opacity-50"
+              className="w-full py-2.5 pr-3 text-base text-slate-900 placeholder:text-slate-400 bg-transparent focus:outline-none disabled:opacity-50"
             />
           </div>
 
           <button
             type="submit"
             disabled={isSubmitting}
-            className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl font-bold text-sm text-white bg-sky-600 hover:bg-sky-500 active:bg-sky-700 shadow-md shadow-sky-600/20 disabled:opacity-60 disabled:cursor-not-allowed transition-all whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-2"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl font-bold text-sm text-white bg-sky-600 hover:bg-sky-500 active:bg-sky-700 shadow-md shadow-sky-600/20 disabled:opacity-60 disabled:cursor-not-allowed transition-all whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-2"
           >
             {isSubmitting ? (
               <>

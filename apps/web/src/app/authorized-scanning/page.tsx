@@ -12,6 +12,9 @@ export const metadata: Metadata = {
     index: true,
     follow: true,
   },
+  alternates: {
+    canonical: "/authorized-scanning",
+  },
 };
 
 const TOC: TocItem[] = [

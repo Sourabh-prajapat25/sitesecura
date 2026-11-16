@@ -4,6 +4,7 @@ Manages recurring scheduled website scans, integrates the existing secure scanne
 compares results with previous completed scans, deduplicates alerts by fingerprint,
 and dispatches email notifications.
 """
+import os
 import uuid
 import logging
 import hashlib
@@ -13,6 +14,7 @@ from sqlalchemy import select, desc
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.core.clock import get_current_time
 from app.models.website import Website, Monitoring
 from app.models.scan import Scan, ScanCheck
 from app.models.alert import Alert
@@ -81,7 +83,7 @@ def create_alert_if_not_duplicate(
         message=message,
         status="unread",
         fingerprint=fingerprint,
-        sent_at=datetime.now(timezone.utc),
+        sent_at=get_current_time(),
     )
     db.add(alert)
     db.commit()
@@ -97,29 +99,84 @@ def create_alert_if_not_duplicate(
     return alert, True
 
 
-def run_monitored_website_scan(website_id: uuid.UUID, sync_db: Optional[Session] = None) -> Optional[Scan]:
+def calculate_next_scheduled_run(
+    current_scheduled: Optional[datetime],
+    frequency: str,
+    reference_time: Optional[datetime] = None,
+) -> datetime:
     """
-    Executes a scheduled monitoring scan for a website:
+    Calculates the next scheduled run timestamp:
+    - If frequency is 'daily', interval is 1 day.
+    - If frequency is 'weekly', interval is 7 days.
+    - Preserves schedule alignment relative to current_scheduled without drift.
+    - If current_scheduled is None or severely in the past, advances cleanly to upcoming cycle.
+    - Supports MONITORING_TEST_INTERVAL_SECONDS for local end-to-end testing simulation.
+    """
+    if reference_time is None:
+        reference_time = get_current_time()
+    elif reference_time.tzinfo is None:
+        reference_time = reference_time.replace(tzinfo=timezone.utc)
+
+    # Support testing interval override via env var (e.g. 60 seconds)
+    test_interval_sec = os.getenv("MONITORING_TEST_INTERVAL_SECONDS")
+    if test_interval_sec:
+        try:
+            delta = timedelta(seconds=float(test_interval_sec))
+            return reference_time + delta
+        except (ValueError, TypeError):
+            pass
+
+    interval_days = 1 if frequency == "daily" else 7
+    delta = timedelta(days=interval_days)
+
+    if not current_scheduled:
+        return reference_time + delta
+
+    base = current_scheduled if current_scheduled.tzinfo is not None else current_scheduled.replace(tzinfo=timezone.utc)
+    next_time = base + delta
+
+    # If next_time is still in the past, advance in O(1) steps until future relative to reference_time
+    if next_time <= reference_time:
+        overdue_sec = (reference_time - base).total_seconds()
+        delta_sec = delta.total_seconds()
+        steps = int(overdue_sec // delta_sec) + 1
+        next_time = base + timedelta(seconds=steps * delta_sec)
+
+    return next_time
+
+
+def run_monitored_website_scan(
+    website_id: uuid.UUID,
+    sync_db: Optional[Session] = None,
+    execution_id: Optional[uuid.UUID] = None,
+    simulated_now: Optional[datetime] = None,
+) -> Optional[Scan]:
+    """
+    Executes a scheduled monitoring scan for a website with idempotent tracking:
     1. Validates website and active monitoring configuration.
     2. Re-verifies organization subscription entitlement (Pro/Agency/Basic).
     3. Atomically checks and consumes monthly scan quota.
-    4. Finds previous completed scan for comparison.
-    5. Queues and runs real scanner engine via execute_scan_job.
-    6. Updates Monitoring schedule (last_run_at, next_run_at, last_success_at).
-    7. Runs comparison engine and dispatches deduplicated alerts & emails.
+    4. Guards against concurrent duplicate executions.
+    5. Sets execution_state='running', tracks start timestamp.
+    6. Finds previous completed scan for baseline/diff comparison.
+    7. Runs real scanner engine via execute_scan_job.
+    8. On success: sets execution_state='completed', status='active', advances next_run_at authoritatively.
+    9. On failure: sets execution_state='retry_pending' or 'failed', status='failing', logs error, schedules retry.
+    10. Dispatches deduplicated change alerts & notifications without breaking scan persistence.
     """
+    now = get_current_time(simulated_now)
     stmt = select(Website).where(Website.id == website_id)
     website = sync_db.execute(stmt).scalar_one_or_none()
 
     if not website or not website.monitoring_enabled:
-        logger.info(f"Skipping monitoring scan for {website_id}: website not found or monitoring disabled.")
+        logger.info(f"MONITORING_DISABLED: Skipping scan for {website_id}: website not found or monitoring disabled.")
         return None
 
     # Load Monitoring record
     mon_stmt = select(Monitoring).where(Monitoring.website_id == website.id)
     mon = sync_db.execute(mon_stmt).scalar_one_or_none()
     if not mon or not mon.enabled:
-        logger.info(f"Skipping monitoring scan for {website_id}: monitoring configuration inactive.")
+        logger.info(f"MONITORING_DISABLED: Skipping scan for {website_id}: monitoring configuration inactive.")
         return None
 
     # Re-verify organization subscription plan entitlement
@@ -134,6 +191,8 @@ def run_monitored_website_scan(website_id: uuid.UUID, sync_db: Optional[Session]
             f"Pausing scheduled execution."
         )
         mon.status = "paused"
+        mon.execution_state = "idle"
+        mon.current_execution_id = None
         sync_db.commit()
         record_audit_event_sync(
             db=sync_db,
@@ -152,7 +211,9 @@ def run_monitored_website_scan(website_id: uuid.UUID, sync_db: Optional[Session]
             f"Organization {website.organization_id} exceeded monthly scan quota. Postponing monitoring scan for {website.domain}."
         )
         # Postpone next_run_at by 24 hours without corrupting state
-        mon.next_run_at = datetime.now(timezone.utc) + timedelta(days=1)
+        mon.execution_state = "idle"
+        mon.current_execution_id = None
+        mon.next_run_at = get_current_time(simulated_now) + timedelta(days=1)
         sync_db.commit()
         record_audit_event_sync(
             db=sync_db,
@@ -164,6 +225,26 @@ def run_monitored_website_scan(website_id: uuid.UUID, sync_db: Optional[Session]
         )
         return None
 
+    # Check for existing completed scan with this execution_id (idempotency guard)
+    target_scan_id = execution_id or uuid.uuid4()
+    existing_scan_stmt = select(Scan).where(Scan.id == target_scan_id)
+    existing_scan = sync_db.execute(existing_scan_stmt).scalar_one_or_none()
+    if existing_scan and existing_scan.status == "completed":
+        logger.info(f"MONITORING_ALREADY_COMPLETED: Execution {target_scan_id} already completed for {website.domain}.")
+        return existing_scan
+
+    # Update Monitoring record to RUNNING state
+    mon.execution_state = "running"
+    mon.last_scan_started_at = now
+    mon.current_execution_id = target_scan_id
+    sync_db.commit()
+
+    logger.info(
+        f"MONITORING_TASK_STARTED: monitoring_id={mon.id} website_id={website.id} "
+        f"scan_id={target_scan_id} execution_id={target_scan_id} domain={website.domain} "
+        f"timestamp={now.isoformat()}"
+    )
+
     # Find previous completed scan for comparison
     prev_stmt = (
         select(Scan)
@@ -171,24 +252,28 @@ def run_monitored_website_scan(website_id: uuid.UUID, sync_db: Optional[Session]
             Scan.website_id == website.id,
             Scan.status == "completed",
             Scan.organization_id == website.organization_id,
+            Scan.id != target_scan_id,
         )
         .order_by(desc(Scan.completed_at))
         .limit(1)
     )
     prev_scan = sync_db.execute(prev_stmt).scalar_one_or_none()
 
-    # Create new monitoring scan record
-    new_scan = Scan(
-        id=uuid.uuid4(),
-        organization_id=website.organization_id,
-        website_id=website.id,
-        domain=website.domain,
-        normalized_domain=website.normalized_domain,
-        status="queued",
-        scan_type="monitoring",
-    )
-    sync_db.add(new_scan)
-    sync_db.commit()
+    # Create new monitoring scan record if not already created
+    if not existing_scan:
+        new_scan = Scan(
+            id=target_scan_id,
+            organization_id=website.organization_id,
+            website_id=website.id,
+            domain=website.domain,
+            normalized_domain=website.normalized_domain,
+            status="queued",
+            scan_type="monitoring",
+        )
+        sync_db.add(new_scan)
+        sync_db.commit()
+    else:
+        new_scan = existing_scan
 
     record_audit_event_sync(
         db=sync_db,
@@ -202,17 +287,42 @@ def run_monitored_website_scan(website_id: uuid.UUID, sync_db: Optional[Session]
     # Execute scan using existing real scanner engine
     completed_scan = execute_scan_job(new_scan.id, sync_db)
 
-    now = datetime.now(timezone.utc)
-    interval_days = 1 if mon.frequency == "daily" else 7
+    now_completed = get_current_time(simulated_now)
+
+    # Post-scan Fencing Token Validation:
+    # Verify that while the scanner was running, no newer execution superseded this one!
+    sync_db.refresh(mon)
+    if execution_id and mon.current_execution_id and mon.current_execution_id != execution_id:
+        logger.warning(
+            f"FENCING_REJECT_POST_SCAN: Scan {completed_scan.id if completed_scan else target_scan_id} finished for {website.domain}, "
+            f"but database current_execution_id changed to {mon.current_execution_id}. "
+            f"Suppressing monitoring state and schedule updates to protect newer execution."
+        )
+        return completed_scan
 
     if completed_scan and completed_scan.status == "completed":
-        mon.last_run_at = now
-        mon.last_success_at = now
+        mon.last_run_at = now_completed
+        mon.last_success_at = now_completed
         mon.last_scan_id = completed_scan.id
-        mon.next_run_at = now + timedelta(days=interval_days)
-        mon.last_error = None
+        mon.execution_state = "completed"
         mon.status = "active"
+        mon.last_error = None
+        mon.retry_count = 0
+        mon.current_execution_id = None
+
+        # Authoritatively advance next_run_at ONLY upon successful completion
+        mon.next_run_at = calculate_next_scheduled_run(mon.next_run_at, mon.frequency, now_completed)
         sync_db.commit()
+
+        logger.info(
+            f"MONITORING_SCAN_COMPLETED: monitoring_id={mon.id} website_id={website.id} "
+            f"scan_id={completed_scan.id} execution_id={target_scan_id} domain={website.domain} "
+            f"score={completed_scan.score} next_run_at={mon.next_run_at.isoformat()} timestamp={now_completed.isoformat()}"
+        )
+        logger.info(
+            f"MONITORING_NEXT_RUN_UPDATED: monitoring_id={mon.id} website_id={website.id} "
+            f"next_run_at={mon.next_run_at.isoformat()} frequency={mon.frequency}"
+        )
 
         record_audit_event_sync(
             db=sync_db,
@@ -223,18 +333,46 @@ def run_monitored_website_scan(website_id: uuid.UUID, sync_db: Optional[Session]
             metadata={"score": completed_scan.score, "domain": website.domain},
         )
 
-        # Run comparison and dispatch alerts
+        # Run comparison and dispatch alerts (isolated from scan persistence)
         try:
             check_and_dispatch_alerts(website, prev_scan, completed_scan, sync_db)
         except Exception as alert_err:
             logger.error(f"Error dispatching monitoring alerts for {website.domain}: {alert_err}", exc_info=True)
     else:
-        mon.last_run_at = now
-        mon.last_failure_at = now
-        mon.last_error = completed_scan.error_message if completed_scan else "Scan execution failed"
+        error_msg = completed_scan.error_message if (completed_scan and completed_scan.error_message) else "Scan execution failed"
+        mon.last_run_at = now_completed
+        mon.last_failure_at = now_completed
+        mon.last_error = error_msg
         mon.status = "error"
-        # Retry in 6 hours on error
-        mon.next_run_at = now + timedelta(hours=6)
+        mon.retry_count = (mon.retry_count or 0) + 1
+        mon.current_execution_id = None
+
+        # Bounded exponential retry backoff: 1st retry: 15m, 2nd retry: 30m, 3rd+: 6h
+        if mon.retry_count <= 2:
+            retry_delay = timedelta(minutes=15 * (2 ** (mon.retry_count - 1)))
+            # In test mode, respect shortened intervals
+            test_sec = os.getenv("MONITORING_TEST_INTERVAL_SECONDS")
+            if test_sec:
+                try:
+                    retry_delay = timedelta(seconds=float(test_sec))
+                except (ValueError, TypeError):
+                    pass
+            mon.execution_state = "retry_pending"
+            mon.next_run_at = now_completed + retry_delay
+            logger.warning(
+                f"MONITORING_RETRY_SCHEDULED: monitoring_id={mon.id} website_id={website.id} "
+                f"domain={website.domain} attempt={mon.retry_count}/3 retry_at={mon.next_run_at.isoformat()} "
+                f"error={error_msg}"
+            )
+        else:
+            mon.execution_state = "failed"
+            mon.next_run_at = now_completed + timedelta(hours=6)
+            logger.error(
+                f"MONITORING_SCAN_FAILED: monitoring_id={mon.id} website_id={website.id} "
+                f"domain={website.domain} retries exhausted. next_recovery={mon.next_run_at.isoformat()} "
+                f"error={error_msg}"
+            )
+
         sync_db.commit()
 
         record_audit_event_sync(
@@ -243,7 +381,7 @@ def run_monitored_website_scan(website_id: uuid.UUID, sync_db: Optional[Session]
             entity_type="SCAN",
             organization_id=website.organization_id,
             entity_id=str(new_scan.id),
-            metadata={"error": mon.last_error, "domain": website.domain},
+            metadata={"error": mon.last_error, "domain": website.domain, "retry_count": mon.retry_count},
         )
 
     return completed_scan

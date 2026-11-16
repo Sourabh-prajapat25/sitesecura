@@ -32,9 +32,14 @@ export function CspDirectiveTable({ directives, effectiveDirectives }: CspDirect
   }
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-2xs">
-      <div className="overflow-x-auto">
-        <table className="w-full text-left text-xs">
+    <div className="space-y-2">
+      <div className="flex items-center justify-between text-xs text-slate-500 font-medium sm:hidden px-1">
+        <span>Parsed Directive Table</span>
+        <span className="text-sky-600 font-semibold">← Swipe table to inspect details →</span>
+      </div>
+      <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-2xs">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
           <thead className="bg-slate-50 border-b border-slate-200 text-slate-700 font-bold uppercase tracking-wider text-[11px]">
             <tr>
               <th className="px-4 py-3 min-w-[140px]">Directive</th>
@@ -164,6 +169,7 @@ export function CspDirectiveTable({ directives, effectiveDirectives }: CspDirect
           </tbody>
         </table>
       </div>
+    </div>
     </div>
   );
 }

@@ -258,7 +258,7 @@ export const DOC_TOOLS: DocTool[] = [
     id: "tool-dns",
     title: "DNS Lookup Tool",
     description: "Query real-time DNS records (A, AAAA, CNAME, MX, NS, TXT, SOA, CAA) with bounded timeouts.",
-    href: "/tools/dns-lookup",
+    href: "/tools/dns-checker",
     badge: "DNS Records",
     icon: Globe,
   },

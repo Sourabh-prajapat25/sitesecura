@@ -1,7 +1,15 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { AuthProvider } from "@/components/auth/AuthProvider";
 import { ThemeProvider } from "@/components/theme/ThemeProvider";
+import { ToastProvider } from "@/components/ui/Toast";
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  maximumScale: 5,
+  themeColor: "#0B1220",
+};
 
 export const metadata: Metadata = {
   metadataBase: new URL(
@@ -28,9 +36,6 @@ export const metadata: Metadata = {
     "website security report",
   ],
   authors: [{ name: "SiteSecura" }],
-  alternates: {
-    canonical: "/",
-  },
   openGraph: {
     title: "Website Security Scanner & Monitoring | SiteSecura",
     description:
@@ -75,7 +80,9 @@ export default function RootLayout({
       </head>
       <body className="min-h-screen flex flex-col antialiased text-slate-900 bg-slate-50 dark:text-slate-100 dark:bg-[#0B1220] transition-colors duration-150">
         <ThemeProvider>
-          <AuthProvider>{children}</AuthProvider>
+          <AuthProvider>
+            <ToastProvider>{children}</ToastProvider>
+          </AuthProvider>
         </ThemeProvider>
       </body>
     </html>

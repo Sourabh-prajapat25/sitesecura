@@ -7,6 +7,7 @@ import {
   Plus,
   Search,
   Upload,
+  Download,
   Play,
   Trash2,
   ExternalLink,
@@ -14,21 +15,29 @@ import {
   Activity,
   CheckCircle2,
   X,
+  Lock,
+  Loader2,
 } from "lucide-react";
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { PageHeader } from "@/components/EmptyState";
 import { SeverityBadge } from "@/components/SeverityBadge";
-import { api, API_BASE } from "@/lib/api";
+import { BulkImportModal } from "@/components/dashboard/BulkImportModal";
+import { UpgradeModal } from "@/components/UpgradeModal";
+import { useToast } from "@/components/ui/Toast";
+import { api } from "@/lib/api";
 import { Website } from "@/types";
 import { useAuth } from "@/components/auth/AuthProvider";
 
 export default function WebsitesPage() {
-  const { isAuthenticated, loading: authLoading } = useAuth();
+  const { isAuthenticated, loading: authLoading, plan } = useAuth();
+  const { toast } = useToast();
   const [websites, setWebsites] = useState<Website[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+  const [isUpgradeModalOpen, setIsUpgradeModalOpen] = useState(false);
+  const [exportingCsv, setExportingCsv] = useState(false);
 
   // Form states
   const [newDomain, setNewDomain] = useState("");
@@ -37,10 +46,7 @@ export default function WebsitesPage() {
   const [submitting, setSubmitting] = useState(false);
   const [modalError, setModalError] = useState<string | null>(null);
 
-  // Bulk import states
-  const [importFile, setImportFile] = useState<File | null>(null);
-  const [importing, setImporting] = useState(false);
-  const [importResults, setImportResults] = useState<any | null>(null);
+  const isBulkAllowed = plan === "pro" || plan === "agency" || plan === "admin";
 
   const loadWebsites = async () => {
     try {
@@ -75,20 +81,25 @@ export default function WebsitesPage() {
       setIsAddModalOpen(false);
       setNewDomain("");
       setNewName("");
+      toast.success("Website Added", `${site.domain} registered and scan queued.`);
       loadWebsites();
     } catch (err: any) {
-      setModalError(err.message || "Failed to create website.");
+      const msg = err.message || "Failed to create website.";
+      setModalError(msg);
+      toast.error("Unable to Add Website", msg);
     } finally {
       setSubmitting(false);
     }
   };
 
   const handleScanNow = async (siteId: string) => {
+    toast.info("Scan Initiated", "Triggering on-demand security scan...");
     try {
       await api.triggerWebsiteScan(siteId);
+      toast.success("Scan Queued", "Security check added to scanner pipeline.");
       loadWebsites();
     } catch (err: any) {
-      alert(err.message || "Failed to trigger scan.");
+      toast.error("Scan Failed", err.message || "Failed to trigger scan.");
     }
   };
 
@@ -96,34 +107,51 @@ export default function WebsitesPage() {
     if (!confirm(`Are you sure you want to delete ${domain}? All past scan records will be removed.`)) return;
     try {
       await api.deleteWebsite(siteId);
+      toast.success("Website Deleted", `${domain} removed from your dashboard.`);
       loadWebsites();
     } catch (err: any) {
-      alert(err.message || "Failed to delete website.");
+      toast.error("Delete Failed", err.message || "Failed to delete website.");
     }
   };
 
-  const handleBulkImport = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!importFile) return;
-    setImporting(true);
-    try {
-      const formData = new FormData();
-      formData.append("file", importFile);
-      const token = localStorage.getItem("scanly_dev_token");
+  const handleOpenImport = () => {
+    if (!isBulkAllowed) {
+      setIsUpgradeModalOpen(true);
+      toast.warning(
+        "Agency & Pro Feature",
+        "Bulk CSV website import is available on Pro and Agency plans."
+      );
+      return;
+    }
+    setIsImportModalOpen(true);
+  };
 
-      const res = await fetch(`${API_BASE}/websites/bulk-import`, {
-        method: "POST",
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-        body: formData,
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data?.error?.message || "Import failed");
-      setImportResults(data);
-      loadWebsites();
+  const handleExportCsv = async () => {
+    if (!isBulkAllowed) {
+      setIsUpgradeModalOpen(true);
+      toast.warning(
+        "Agency & Pro Feature",
+        "Portfolio CSV export is available on Pro and Agency plans."
+      );
+      return;
+    }
+    setExportingCsv(true);
+    toast.info("Generating Export", "Exporting your registered website portfolio...");
+    try {
+      const blob = await api.exportWebsitesCsv();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `sitesecura-websites-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      window.URL.revokeObjectURL(url);
+      document.body.removeChild(a);
+      toast.success("Portfolio Exported", "CSV downloaded to your device.");
     } catch (err: any) {
-      alert(err.message || "Bulk import failed.");
+      toast.error("Export Failed", err.message || "Failed to export websites.");
     } finally {
-      setImporting(false);
+      setExportingCsv(false);
     }
   };
 
@@ -140,17 +168,34 @@ export default function WebsitesPage() {
           title="Websites & Domains"
           description="Manage registered domain targets, trigger on-demand security scans, and manage continuous monitoring."
           action={
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2.5">
               <button
-                onClick={() => setIsImportModalOpen(true)}
-                className="inline-flex items-center gap-2 px-3.5 py-2 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-semibold text-xs rounded-xl shadow-sm transition-colors"
+                type="button"
+                onClick={handleExportCsv}
+                disabled={exportingCsv}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-semibold text-xs rounded-xl shadow-xs transition-colors cursor-pointer disabled:opacity-50"
               >
-                <Upload className="w-3.5 h-3.5" />
-                <span>Import CSV</span>
+                {exportingCsv ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-500" />
+                ) : (
+                  <Download className="w-3.5 h-3.5 text-slate-500" />
+                )}
+                <span>Export CSV</span>
+                {!isBulkAllowed && <Lock className="w-3 h-3 text-amber-500" />}
               </button>
               <button
+                type="button"
+                onClick={handleOpenImport}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-semibold text-xs rounded-xl shadow-xs transition-colors cursor-pointer"
+              >
+                <Upload className="w-3.5 h-3.5 text-slate-500" />
+                <span>Import CSV</span>
+                {!isBulkAllowed && <Lock className="w-3 h-3 text-amber-500" />}
+              </button>
+              <button
+                type="button"
                 onClick={() => setIsAddModalOpen(true)}
-                className="inline-flex items-center gap-2 px-4 py-2 bg-sky-600 hover:bg-sky-700 text-white font-semibold text-xs rounded-xl shadow-sm transition-colors"
+                className="inline-flex items-center gap-1.5 px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white font-semibold text-xs rounded-xl shadow-xs transition-colors cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
                 <span>Add Website</span>
@@ -393,74 +438,21 @@ export default function WebsitesPage() {
       )}
 
       {/* CSV Bulk Import Modal */}
-      {isImportModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
-          <div className="bg-white dark:bg-[#111C2E] rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100 dark:border-slate-800 relative">
-            <button
-              onClick={() => {
-                setIsImportModalOpen(false);
-                setImportResults(null);
-              }}
-              className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
-            >
-              <X className="w-5 h-5" />
-            </button>
-            <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-1">Bulk CSV Domain Import</h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
-              Upload a CSV file containing columns: <code>domain,name</code>
-            </p>
+      <BulkImportModal
+        isOpen={isImportModalOpen}
+        onClose={() => setIsImportModalOpen(false)}
+        onSuccess={() => {
+          loadWebsites();
+          toast.success("Websites Imported", "Your portfolio has been refreshed with imported domains.");
+        }}
+      />
 
-            {importResults ? (
-              <div className="space-y-4 text-xs">
-                <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700">
-                  <p className="font-bold text-slate-900 dark:text-white mb-1">Import Summary:</p>
-                  <p className="text-emerald-600 dark:text-emerald-400">✓ Imported: {importResults.imported_count}</p>
-                  <p className="text-slate-500 dark:text-slate-400">⚠ Skipped / Duplicate: {importResults.skipped_count}</p>
-                </div>
-                <button
-                  onClick={() => {
-                    setIsImportModalOpen(false);
-                    setImportResults(null);
-                  }}
-                  className="w-full py-2 bg-sky-600 text-white font-semibold rounded-xl"
-                >
-                  Done
-                </button>
-              </div>
-            ) : (
-              <form onSubmit={handleBulkImport} className="space-y-4 text-xs">
-                <div className="border-2 border-dashed border-slate-300 dark:border-slate-700 rounded-xl p-6 text-center">
-                  <Upload className="w-8 h-8 text-slate-400 mx-auto mb-2" />
-                  <input
-                    type="file"
-                    accept=".csv"
-                    required
-                    onChange={(e) => setImportFile(e.target.files?.[0] || null)}
-                    className="text-xs text-slate-600 dark:text-slate-400"
-                  />
-                </div>
-
-                <div className="pt-2 flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setIsImportModalOpen(false)}
-                    className="flex-1 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 font-semibold transition-colors"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={importing || !importFile}
-                    className="flex-1 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-semibold disabled:opacity-50"
-                  >
-                    {importing ? "Importing..." : "Process CSV"}
-                  </button>
-                </div>
-              </form>
-            )}
-          </div>
-        </div>
-      )}
+      {/* Upgrade Context Modal for Plan Gating */}
+      <UpgradeModal
+        isOpen={isUpgradeModalOpen}
+        onClose={() => setIsUpgradeModalOpen(false)}
+        contextType="bulk_import"
+      />
     </DashboardLayout>
   );
 }

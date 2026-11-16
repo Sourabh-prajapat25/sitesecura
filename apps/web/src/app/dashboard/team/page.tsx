@@ -22,6 +22,7 @@ import { api } from "@/lib/api";
 import { UserProfile, Organization } from "@/types";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { canAccessTeam } from "@/lib/entitlements";
+import { useToast } from "@/components/ui/Toast";
 
 interface TeamMember {
   id: string;
@@ -34,6 +35,7 @@ interface TeamMember {
 
 export default function TeamPage() {
   const { isAuthenticated, loading: authLoading, plan } = useAuth();
+  const { toast } = useToast();
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [org, setOrg] = useState<Organization | null>(null);
@@ -104,8 +106,9 @@ export default function TeamPage() {
     try {
       await api.updateTeamMemberRole(memberId, newRole);
       await loadTeam();
+      toast.success("Role Updated", "Team member permissions have been changed.");
     } catch (err: any) {
-      alert(err.message || "Failed to update role.");
+      toast.error("Update Failed", err.message || "Failed to update role.");
     } finally {
       setActionLoadingId(null);
     }
@@ -117,8 +120,9 @@ export default function TeamPage() {
     try {
       await api.removeTeamMember(memberId);
       await loadTeam();
+      toast.success("Member Removed", `${email} has been removed from this organization.`);
     } catch (err: any) {
-      alert(err.message || "Failed to remove member.");
+      toast.error("Removal Failed", err.message || "Failed to remove member.");
     } finally {
       setActionLoadingId(null);
     }

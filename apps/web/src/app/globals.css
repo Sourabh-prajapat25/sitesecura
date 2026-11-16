@@ -50,6 +50,22 @@ body {
   color: hsl(var(--foreground));
   background: hsl(var(--background));
   font-feature-settings: "rlig" 1, "calt" 1;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Touch device target optimization and responsive text resilience */
+@media (max-width: 640px) {
+  /* Prevent iOS automatic zoom on focus while maintaining clean sizing */
+  input[type="text"],
+  input[type="email"],
+  input[type="password"],
+  input[type="search"],
+  input[type="url"],
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
 }
 
 @keyframes pulse-subtle {

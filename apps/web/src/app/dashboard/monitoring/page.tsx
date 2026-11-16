@@ -24,9 +24,11 @@ import { api } from "@/lib/api";
 import { Website } from "@/types";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { canAccessMonitoring } from "@/lib/entitlements";
+import { useToast } from "@/components/ui/Toast";
 
 export default function MonitoringPage() {
   const { isAuthenticated, loading: authLoading, plan } = useAuth();
+  const { toast } = useToast();
   const [websites, setWebsites] = useState<Website[]>([]);
   const [upgradeModalOpen, setUpgradeModalOpen] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -60,12 +62,14 @@ export default function MonitoringPage() {
     try {
       if (website.monitoring_enabled) {
         await api.disableWebsiteMonitoring(website.id);
+        toast.info("Monitoring Paused", `Continuous scanning disabled for ${website.domain}.`);
       } else {
         await api.enableWebsiteMonitoring(website.id, "weekly");
+        toast.success("Monitoring Activated", `Continuous weekly scanning enabled for ${website.domain}.`);
       }
       await loadWebsites();
     } catch (err: any) {
-      alert(err.message || "Failed to update monitoring status.");
+      toast.error("Update Failed", err.message || "Failed to update monitoring status.");
     } finally {
       setActionLoadingId(null);
     }
@@ -80,8 +84,9 @@ export default function MonitoringPage() {
     try {
       await api.updateWebsiteMonitoring(website.id, { frequency: freq });
       await loadWebsites();
+      toast.success("Cadence Updated", `Continuous scan cadence set to ${freq} for ${website.domain}.`);
     } catch (err: any) {
-      alert(err.message || "Failed to update schedule frequency.");
+      toast.error("Update Failed", err.message || "Failed to update schedule frequency.");
     } finally {
       setActionLoadingId(null);
     }
@@ -303,7 +308,8 @@ export default function MonitoringPage() {
                   {websites.map((w) => {
                     const mon = w.monitoring;
                     const isEnabled = w.monitoring_enabled;
-                    const status = mon?.status || (isEnabled ? "active" : "paused");
+                    const rawStatus = mon?.status || (isEnabled ? "active" : "paused");
+                    const status = (rawStatus === "error" || rawStatus === "failing" || mon?.execution_state === "failed") ? "failing" : rawStatus;
                     const frequency = (mon?.frequency || w.monitoring_frequency || "weekly") as "weekly" | "daily";
                     const isUpdating = actionLoadingId === w.id;
 

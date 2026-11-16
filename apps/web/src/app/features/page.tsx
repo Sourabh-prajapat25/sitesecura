@@ -31,6 +31,7 @@ import { RemediationSnippetPreview } from "@/components/features/RemediationSnip
 import { PlanComparisonCards } from "@/components/features/PlanComparisonCards";
 import { FeaturesFaqAccordion } from "@/components/features/FeaturesFaqAccordion";
 import { FEATURES_PAGE_FAQS } from "@/components/features/faqData";
+import { FEATURE_CATEGORIES, FEATURES_DATA } from "@/data/featuresData";
 
 export function generateMetadata(): Metadata {
   const siteUrl = getSiteUrl();
@@ -647,7 +648,7 @@ export default function FeaturesPage() {
 
                 <div className="pt-4 border-t border-slate-200 dark:border-slate-800">
                   <Link
-                    href="/pricing"
+                    href="/features/white-label-branding"
                     className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 rounded"
                   >
                     <span>View agency white-label capabilities</span>
@@ -656,6 +657,90 @@ export default function FeaturesPage() {
                 </div>
               </div>
             </div>
+          </div>
+        </section>
+
+        {/* ========================================================================= */}
+        {/* SECTION E2: INDIVIDUAL FEATURE DIRECTORY (14 FEATURE DETAIL PAGES)       */}
+        {/* ========================================================================= */}
+        <section className="py-20 lg:py-28 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-16">
+          <div className="text-center max-w-3xl mx-auto space-y-4">
+            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-sky-100 dark:bg-sky-950/70 text-sky-800 dark:text-sky-300 text-xs font-bold border border-sky-200 dark:border-sky-800">
+              <Sparkles className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
+              <span>EXPLORE ALL 14 PLATFORM CAPABILITIES</span>
+            </div>
+            <h2 className="text-3xl sm:text-4xl font-extrabold text-slate-900 dark:text-white tracking-tight">
+              Dedicated Feature Guides &amp; Technical Details
+            </h2>
+            <p className="text-slate-600 dark:text-slate-400 text-base sm:text-lg">
+              Click through any feature below to inspect technical architecture, step-by-step workflows, exact plan allowances, and FAQs.
+            </p>
+          </div>
+
+          <div className="space-y-14">
+            {FEATURE_CATEGORIES.map((cat, catIdx) => (
+              <div key={catIdx} className="space-y-6">
+                <div className="border-b border-slate-200 dark:border-slate-800 pb-3 flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+                  <div>
+                    <h3 className="text-xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                      <span className="w-2.5 h-2.5 rounded-full bg-sky-500" />
+                      {cat.title}
+                    </h3>
+                    <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
+                      {cat.description}
+                    </p>
+                  </div>
+                  <span className="text-xs font-mono text-slate-400 dark:text-slate-500">
+                    {cat.featureSlugs.length} Features
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                  {cat.featureSlugs.map((slug) => {
+                    const feat = FEATURES_DATA[slug];
+                    if (!feat) return null;
+                    const recPlan = feat.planAvailability.recommendedPlan;
+                    const planBadgeText =
+                      recPlan === "agency"
+                        ? "Agency Exclusive"
+                        : recPlan === "pro"
+                        ? "Pro & Agency"
+                        : recPlan === "basic"
+                        ? "Basic & Up"
+                        : "All Plans";
+
+                    return (
+                      <Link
+                        key={slug}
+                        href={feat.route}
+                        className="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-xs hover:border-sky-500 dark:hover:border-sky-500/60 hover:shadow-md transition-all flex flex-col justify-between group"
+                      >
+                        <div className="space-y-3">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                              {planBadgeText}
+                            </span>
+                            <span className="text-xs text-slate-400 group-hover:text-sky-500 dark:group-hover:text-sky-400 transition-colors">
+                              Explore &rarr;
+                            </span>
+                          </div>
+                          <h4 className="text-lg font-bold text-slate-900 dark:text-white group-hover:text-sky-600 dark:group-hover:text-sky-400 transition-colors leading-snug">
+                            {feat.name}
+                          </h4>
+                          <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed line-clamp-3">
+                            {feat.tagline}
+                          </p>
+                        </div>
+                        <div className="pt-4 mt-4 border-t border-slate-100 dark:border-slate-800 text-xs font-semibold text-sky-600 dark:text-sky-400 flex items-center justify-between">
+                          <span>View feature details</span>
+                          <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
+                        </div>
+                      </Link>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
           </div>
         </section>
 

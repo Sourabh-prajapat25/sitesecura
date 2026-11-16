@@ -1,29 +1,31 @@
 import React from "react";
 import { Metadata } from "next";
 import { ShieldCheck, Lock, FileCode, Mail } from "lucide-react";
-import { getSiteUrl } from "@/lib/seo";
+import { getSiteUrl, buildFaqPageJsonLd } from "@/lib/seo";
 import { JsonLd } from "@/components/JsonLd";
 import {
   ToolLandingPageLayout,
   ToolCheckItem,
   SiblingToolItem,
   RelatedGuideItem,
+  RelatedGlossaryItem,
+  RelevantSolutionItem,
 } from "@/components/tools/ToolLandingPageLayout";
 import { ToolScannerLauncher } from "@/components/tools/ToolScannerLauncher";
 
 export const metadata: Metadata = {
   title: {
-    absolute: "SPF, DKIM & DMARC Checker | SiteSecura",
+    absolute: "Email Security Checker — SPF, DKIM & DMARC | SiteSecura",
   },
   description:
-    "Review supported domain email-authentication DNS records and learn how SPF, DKIM and DMARC help reduce email spoofing risks.",
+    "Audit domain SPF, DMARC, and MX DNS records to protect against email spoofing, phishing, and delivery drops. Accurate verification with clear DKIM guidance.",
   alternates: {
     canonical: `${getSiteUrl()}/tools/email-security-checker`,
   },
   openGraph: {
-    title: "SPF, DKIM & DMARC Checker | SiteSecura",
+    title: "Email Security Checker — SPF, DKIM & DMARC | SiteSecura",
     description:
-      "Review supported domain email-authentication DNS records and learn how SPF, DKIM and DMARC help reduce email spoofing risks.",
+      "Audit domain SPF, DMARC, and MX DNS records to protect against email spoofing, phishing, and delivery drops. Accurate verification with clear DKIM guidance.",
     url: `${getSiteUrl()}/tools/email-security-checker`,
     siteName: "SiteSecura",
     locale: "en_US",
@@ -31,7 +33,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "SPF, DKIM & DMARC Checker | SiteSecura",
+    title: "Email Security Checker — SPF, DKIM & DMARC | SiteSecura",
     description:
       "Audit SPF, DMARC, and email authentication DNS records with SiteSecura to protect your domain identity.",
   },
@@ -181,33 +183,104 @@ export default function EmailSecurityCheckerPage() {
       iconName: "headers",
     },
     {
-      name: "DNS Lookup Tool",
-      slug: "dns-lookup",
+      name: "DNS Checker",
+      slug: "dns-checker",
       badge: "DNS Utility",
       description:
         "Inspect supported A, AAAA, CNAME, MX, NS, TXT, SOA, and CAA records with real-time resolution and explanations.",
       iconName: "dns",
     },
+    {
+      name: "CSP Policy Analyzer",
+      slug: "csp-policy-analyzer",
+      badge: "CSP Validator",
+      description:
+        "Evaluate Content Security Policy rules against W3C Level 3 standards to protect user sessions.",
+      iconName: "headers",
+    },
   ];
 
   const relatedGuides: RelatedGuideItem[] = [
     {
-      title: "What Is DMARC? A Practical Guide to Email Security",
-      slug: "what-is-dmarc-guide-to-email-security",
-      category: "DNS & Email Security",
-      readingTimeMinutes: 6,
+      title: "DNS Email Authentication: SPF Records & DMARC Enforcement",
+      slug: "/docs/security-checks/dns-and-email-security",
+      category: "Technical Docs",
+      readingTimeMinutes: 8,
     },
     {
-      title: "What Is Website Security? A Complete Beginner's Guide",
-      slug: "what-is-website-security-beginners-guide",
-      category: "Website Security",
+      title: "SPF vs DKIM vs DMARC Comparison & Alignment Guide",
+      slug: "spf-vs-dkim-vs-dmarc-comparison-and-alignment-guide",
+      category: "DNS & Email Security",
+      readingTimeMinutes: 8,
+    },
+    {
+      title: "Understanding SiteSecura Security Scores & Severity Grades",
+      slug: "/docs/getting-started/understanding-security-scores",
+      category: "Technical Docs",
       readingTimeMinutes: 5,
     },
+  ];
+
+  const relevantSolutions: RelevantSolutionItem[] = [
     {
-      title: "How to Check Your Website Security",
-      slug: "how-to-check-your-website-security",
-      category: "Website Security",
-      readingTimeMinutes: 6,
+      title: "Small Businesses",
+      href: "/solutions/small-businesses",
+      badge: "Brand Impersonation Defense",
+      description:
+        "Prevent scammers and spammers from forging emails from your domain to deceive customers and suppliers.",
+    },
+    {
+      title: "E-commerce & Stores",
+      href: "/solutions/ecommerce",
+      badge: "Inbox Delivery Protection",
+      description:
+        "Ensure transaction receipts, shipping notices, and password resets avoid spam filters and reach shopper inboxes.",
+    },
+    {
+      title: "Digital Agencies",
+      href: "/solutions/agencies",
+      badge: "Domain Authentication Auditing",
+      description:
+        "Audit DNS email security records across client marketing platforms like Klaviyo, Mailchimp, and HubSpot.",
+    },
+  ];
+
+  const relatedGlossaryTerms: RelatedGlossaryItem[] = [
+    {
+      term: "SPF (Sender Policy Framework)",
+      slug: "spf",
+      definition:
+        "An email authentication technique indicating to receiving mail servers which IP addresses are authorized to send email.",
+    },
+    {
+      term: "DKIM (DomainKeys Identified Mail)",
+      slug: "dkim",
+      definition:
+        "A cryptographic signature mechanism associating a domain name with an email message, verifying message integrity.",
+    },
+    {
+      term: "DMARC",
+      slug: "dmarc",
+      definition:
+        "An email authentication protocol using SPF and DKIM to instruct receivers how to handle unauthenticated messages.",
+    },
+    {
+      term: "Email Spoofing",
+      slug: "email-spoofing",
+      definition:
+        "The forgery of an email header so that the message appears to have originated from someone or somewhere other than the actual source.",
+    },
+    {
+      term: "SPF Lookup Limit",
+      slug: "spf-lookup-limit",
+      definition:
+        "RFC 7208 restriction capping total DNS queries during SPF evaluation to 10 to prevent denial-of-service loops.",
+    },
+    {
+      term: "Email Deliverability",
+      slug: "email-deliverability",
+      definition:
+        "The measurement of how successfully email campaigns reach customer inboxes rather than getting filtered into spam folders.",
     },
   ];
 
@@ -243,8 +316,17 @@ export default function EmailSecurityCheckerPage() {
     url: `${siteUrl}/tools/email-security-checker`,
     applicationCategory: "SecurityApplication",
     operatingSystem: "All",
+    browserRequirements: "Requires JavaScript. Requires HTML5.",
     description:
       "Review supported DNS email-authentication records (SPF, DMARC, MX) to mitigate domain spoofing risks.",
+    featureList: [
+      "Sender Policy Framework (SPF) DNS TXT Validation",
+      "DMARC Policy Enforcement Level (p=none, quarantine, reject)",
+      "DMARC Aggregate (rua) & Forensic (ruf) Reporting Check",
+      "Mail Exchanger (MX) Records & Host Availability",
+      "DNSSEC Cryptographic Zone Integrity Verification",
+      "Selector-Dependent DKIM Educational Guidance",
+    ],
     offers: {
       "@type": "Offer",
       price: "0",
@@ -256,6 +338,8 @@ export default function EmailSecurityCheckerPage() {
       url: siteUrl,
     },
   };
+
+  const faqSchema = buildFaqPageJsonLd(faqs);
 
   const remediationOverview = (
     <div className="space-y-4">
@@ -305,6 +389,7 @@ export default function EmailSecurityCheckerPage() {
     <>
       <JsonLd data={breadcrumbSchema} />
       <JsonLd data={softwareSchema} />
+      <JsonLd data={faqSchema} />
       <ToolLandingPageLayout
         toolName="SPF, DKIM & DMARC Checker"
         eyebrow="DOMAIN EMAIL AUTHENTICATION AUDIT"
@@ -329,6 +414,8 @@ export default function EmailSecurityCheckerPage() {
         faqs={faqs}
         siblingTools={siblingTools}
         relatedGuides={relatedGuides}
+        relatedGlossaryTerms={relatedGlossaryTerms}
+        relevantSolutions={relevantSolutions}
       />
     </>
   );

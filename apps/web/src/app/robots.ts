@@ -1,15 +1,27 @@
 import { MetadataRoute } from "next";
-import { getSiteUrl } from "@/lib/seo";
 
+/**
+ * Technical SEO Robots Configuration (RFC 9309 Compliant)
+ * - Allows full crawling of public marketing, tools, blog, docs, and resources pages
+ * - Disallows private authenticated areas, internal APIs, scan outputs, and transaction callbacks
+ * - Explicitly permits crawling of /login, /register, etc. so search engines can read the "noindex, follow" metadata tag and drop them from the index
+ * - References canonical sitemap index at https://sitesecura.com/sitemap.xml
+ */
 export default function robots(): MetadataRoute.Robots {
-  const siteUrl = getSiteUrl();
-
   return {
     rules: {
       userAgent: "*",
       allow: "/",
-      disallow: ["/dashboard/", "/admin/", "/api/", "/scan/"],
+      disallow: [
+        "/api/",
+        "/dashboard/",
+        "/admin/",
+        "/scan/",
+        "/auth/",
+        "/billing/",
+        "/verified/",
+      ],
     },
-    sitemap: `${siteUrl}/sitemap.xml`,
+    sitemap: "https://sitesecura.com/sitemap.xml",
   };
 }

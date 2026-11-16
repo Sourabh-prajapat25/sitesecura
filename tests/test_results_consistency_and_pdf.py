@@ -797,10 +797,11 @@ def test_filter_findings_for_viewer_entitlement_contract():
             is_authenticated=(plan != "anonymous"),
         )
         assert len(findings) == 13
-        assert locked_count == 10
+        # 5 issues total; top 3 unlocked, 2 locked; 8 passing checks remain unlocked
+        assert locked_count == 2
         assert is_premium_locked is True
 
-        # First 3 unlocked
+        # First 3 issues unlocked
         for f in findings[:3]:
             assert f["is_locked"] is False
             assert f["evidence"] is not None
@@ -808,14 +809,19 @@ def test_filter_findings_for_viewer_entitlement_contract():
             assert f["why_it_matters"] is not None
             assert f["documentation_url"] is not None
 
-        # Remaining 10 locked and fully sanitized
-        for f in findings[3:]:
+        # Next 2 issues (indices 3 and 4) locked and sanitized
+        for f in findings[3:5]:
             assert f["is_locked"] is True
             assert f["evidence"] is None
             assert f["how_to_fix"] is None
             assert f["why_it_matters"] is None
             assert f["documentation_url"] is None
             assert "requires a SiteSecura upgraded subscription" in f["summary"]
+
+        # Remaining 8 checks (indices 5..12) are passing checks: unlocked, status="pass"
+        for f in findings[5:]:
+            assert f["is_locked"] is False
+            assert f["status"] == "pass"
 
     # 2. Paid tiers test: Basic, Pro, Agency, Admin
     for plan in ("basic", "pro", "agency", "admin"):
@@ -1127,5 +1133,194 @@ def test_pdf_client_parameter_tampering_rejected():
     assert "LOCKED" in decompressed
     assert "Entitlement Tier:" in decompressed
     assert "Free" in decompressed
+
+
+def test_phase1_eight_entitlement_scenarios():
+    """
+    Direct regression test for Phase 1 Scenarios 1 through 8:
+    SCENARIO 1: Public visitor: 13 checks, 10 pass, 3 attention -> 10 pass, 3 attention, 0 locked.
+    SCENARIO 2: Free user: passing checks visible with real titles and status, restricted remediation protected.
+    SCENARIO 3: Basic user: all checks unredacted.
+    SCENARIO 4: Pro user: all checks unredacted.
+    SCENARIO 5: Agency user: all checks unredacted.
+    SCENARIO 6: All checks pass: 0 false warnings, 0 locked checks.
+    SCENARIO 7: All checks fail: top 3 unlocked with remediation, 4+ locked with protected remediation.
+    SCENARIO 8: Mixed statuses: pass, fail, warning, and info counted accurately.
+    """
+    # SCENARIO 1: Public visitor: 13 checks (10 pass, 3 attention)
+    s1_checks = []
+    for i in range(10):
+        s1_checks.append(ScanCheck(
+            id=uuid.uuid4(),
+            check_type=f"pass_check_{i}",
+            name=f"Passing Check {i}",
+            title=f"Valid Configuration #{i}",
+            status="pass",
+            severity="info",
+            summary=f"Passing check {i} summary",
+            score_impact=0,
+            confidence=1.0,
+        ))
+    for i in range(3):
+        s1_checks.append(ScanCheck(
+            id=uuid.uuid4(),
+            check_type=f"issue_check_{i}",
+            name=f"Issue Check {i}",
+            title=f"Security Misconfiguration #{i}",
+            status="warning",
+            severity="medium",
+            summary=f"Issue {i} summary",
+            why_it_matters=f"Why it matters {i}",
+            how_to_fix=f"Remediation steps {i}",
+            evidence=f"Evidence {i}",
+            documentation_url=f"https://docs.sitesecura.com/issue/{i}",
+            score_impact=-5,
+            confidence=1.0,
+        ))
+
+    s1_out, s1_locked, s1_is_locked = filter_findings_for_viewer(s1_checks, plan="anonymous", is_authenticated=False)
+    assert len(s1_out) == 13
+    assert s1_locked == 0
+    assert s1_is_locked is False
+    s1_passes = [c for c in s1_out if c["status"] == "pass"]
+    s1_issues = [c for c in s1_out if c["status"] != "pass"]
+    assert len(s1_passes) == 10
+    assert len(s1_issues) == 3
+    for p in s1_passes:
+        assert p["is_locked"] is False
+        assert "Valid Configuration #" in p["title"]
+    for iss in s1_issues:
+        assert iss["is_locked"] is False
+        assert iss["how_to_fix"] is not None
+
+    # SCENARIO 2: Free user with 5 issues & 8 passes
+    s2_checks = []
+    for i in range(8):
+        s2_checks.append(ScanCheck(
+            id=uuid.uuid4(),
+            check_type=f"pass_check_{i}",
+            name=f"Passing Check {i}",
+            title=f"Passing Control #{i}",
+            status="pass",
+            severity="info",
+            summary=f"Pass summary {i}",
+            score_impact=0,
+            confidence=1.0,
+        ))
+    for i in range(5):
+        s2_checks.append(ScanCheck(
+            id=uuid.uuid4(),
+            check_type=f"fail_check_{i}",
+            name=f"Failing Check {i}",
+            title=f"Vulnerability #{i}",
+            status="fail",
+            severity="high",
+            summary=f"Fail summary {i}",
+            why_it_matters=f"Why fail {i}",
+            how_to_fix=f"Fix instruction {i}",
+            evidence=f"Secret evidence {i}",
+            documentation_url=f"https://docs.sitesecura.com/{i}",
+            score_impact=-10,
+            confidence=1.0,
+        ))
+    s2_out, s2_locked, s2_is_locked = filter_findings_for_viewer(s2_checks, plan="free", is_authenticated=True)
+    assert len(s2_out) == 13
+    assert s2_locked == 2  # 5 issues - 3 unlocked = 2 locked
+    assert s2_is_locked is True
+    s2_unlocked = [c for c in s2_out if not c["is_locked"]]
+    s2_locked_items = [c for c in s2_out if c["is_locked"]]
+    assert len(s2_unlocked) == 11  # 8 passes + 3 unlocked issues
+    assert len(s2_locked_items) == 2
+    for item in s2_locked_items:
+        assert item["status"] == "fail"  # Real status preserved, not fabricated
+        assert item["how_to_fix"] is None  # Sensitive remediation protected
+        assert item["evidence"] is None
+
+    # SCENARIO 3: Basic user
+    s3_out, s3_locked, s3_is_locked = filter_findings_for_viewer(s2_checks, plan="basic", is_authenticated=True)
+    assert s3_locked == 0
+    assert s3_is_locked is False
+    for c in s3_out:
+        assert c["is_locked"] is False
+
+    # SCENARIO 4: Pro user
+    s4_out, s4_locked, s4_is_locked = filter_findings_for_viewer(s2_checks, plan="pro", is_authenticated=True)
+    assert s4_locked == 0
+    assert s4_is_locked is False
+    for c in s4_out:
+        assert c["is_locked"] is False
+
+    # SCENARIO 5: Agency user
+    s5_out, s5_locked, s5_is_locked = filter_findings_for_viewer(s2_checks, plan="agency", is_authenticated=True)
+    assert s5_locked == 0
+    assert s5_is_locked is False
+    for c in s5_out:
+        assert c["is_locked"] is False
+
+    # SCENARIO 6: All checks pass (13 pass, 0 fail)
+    s6_checks = [
+        ScanCheck(
+            id=uuid.uuid4(),
+            check_type=f"check_{i}",
+            name=f"Pass {i}",
+            title=f"All Good #{i}",
+            status="pass",
+            severity="info",
+            summary=f"Summary {i}",
+            score_impact=0,
+            confidence=1.0,
+        )
+        for i in range(13)
+    ]
+    s6_out, s6_locked, s6_is_locked = filter_findings_for_viewer(s6_checks, plan="free", is_authenticated=False)
+    assert len(s6_out) == 13
+    assert s6_locked == 0
+    assert s6_is_locked is False
+    for c in s6_out:
+        assert c["status"] == "pass"
+        assert c["is_locked"] is False
+
+    # SCENARIO 7: All checks fail (10 fail)
+    s7_checks = [
+        ScanCheck(
+            id=uuid.uuid4(),
+            check_type=f"fail_{i}",
+            name=f"Fail {i}",
+            title=f"Critical Defect #{i}",
+            status="critical",
+            severity="critical",
+            summary=f"Defect summary {i}",
+            how_to_fix=f"Fix {i}",
+            evidence=f"Evidence {i}",
+            score_impact=-20,
+            confidence=1.0,
+        )
+        for i in range(10)
+    ]
+    s7_out, s7_locked, s7_is_locked = filter_findings_for_viewer(s7_checks, plan="free", is_authenticated=False)
+    assert len(s7_out) == 10
+    assert s7_locked == 7
+    assert s7_is_locked is True
+    assert len([c for c in s7_out if not c["is_locked"]]) == 3
+    assert len([c for c in s7_out if c["is_locked"]]) == 7
+
+    # SCENARIO 8: Mixed statuses (pass, fail, warning, info)
+    s8_checks = [
+        ScanCheck(id=uuid.uuid4(), check_type="t1", name="P1", title="P1", status="pass", severity="info", summary="p", score_impact=0, confidence=1.0),
+        ScanCheck(id=uuid.uuid4(), check_type="t2", name="P2", title="P2", status="pass", severity="info", summary="p", score_impact=0, confidence=1.0),
+        ScanCheck(id=uuid.uuid4(), check_type="t3", name="F1", title="F1", status="fail", severity="high", summary="f", score_impact=-15, how_to_fix="fix", evidence="ev", confidence=1.0),
+        ScanCheck(id=uuid.uuid4(), check_type="t4", name="W1", title="W1", status="warning", severity="medium", summary="w", score_impact=-5, how_to_fix="fix", evidence="ev", confidence=1.0),
+        ScanCheck(id=uuid.uuid4(), check_type="t5", name="I1", title="I1", status="info", severity="info", summary="i", score_impact=0, confidence=1.0),
+    ]
+    s8_out, s8_locked, s8_is_locked = filter_findings_for_viewer(s8_checks, plan="free", is_authenticated=False)
+    assert len(s8_out) == 5
+    # 2 issues (F1, W1), both unlocked because 2 < 3
+    assert s8_locked == 0
+    assert s8_is_locked is False
+    statuses = [c["status"] for c in s8_out]
+    assert statuses.count("pass") == 2
+    assert statuses.count("fail") == 1
+    assert statuses.count("warning") == 1
+    assert statuses.count("info") == 1
 
 

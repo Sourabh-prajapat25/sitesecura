@@ -233,7 +233,7 @@ export const FINDING_DOCS_CATALOG: Record<string, FindingDocEntry> = {
     anchor: "3-dnssec-dns-security-extensions",
     title: "DNSSEC Domain Protection & Validation",
     label: "DNSSEC Guide",
-    toolHref: "/tools/dns-lookup",
+    toolHref: "/tools/dns-checker",
     toolLabel: "Lookup DNS Records",
   },
   MISSING_CAA: {
@@ -243,7 +243,7 @@ export const FINDING_DOCS_CATALOG: Record<string, FindingDocEntry> = {
     anchor: "3-dnssec-dns-security-extensions",
     title: "Certification Authority Authorization (CAA)",
     label: "CAA DNS Guide",
-    toolHref: "/tools/dns-lookup",
+    toolHref: "/tools/dns-checker",
     toolLabel: "Lookup DNS Records",
   },
 

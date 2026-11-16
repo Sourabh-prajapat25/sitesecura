@@ -1,15 +1,186 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
-import { Menu, X, ArrowRight, User as UserIcon } from "lucide-react";
+import {
+  Menu,
+  X,
+  ArrowRight,
+  User as UserIcon,
+  ChevronDown,
+  Shield,
+  Lock,
+  FileCode,
+  Mail,
+  Search,
+  Globe,
+  FileCheck,
+  Cpu,
+  Layers,
+  Sparkles,
+  BookOpen,
+  Briefcase,
+  Code2,
+  Building2,
+  Rocket,
+  ShoppingCart,
+  CheckCircle2,
+  ExternalLink,
+} from "lucide-react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { BrandLogo } from "@/components/BrandLogo";
 
+interface NavDropdownItem {
+  name: string;
+  href: string;
+  description: string;
+  icon: React.ElementType;
+  badge?: string;
+}
+
+const FREE_TOOLS_ITEMS: NavDropdownItem[] = [
+  {
+    name: "Website Security Checker",
+    href: "/tools/website-security-checker",
+    description: "Full perimeter scan for SSL, headers, DNS & configuration",
+    icon: Shield,
+    badge: "Popular",
+  },
+  {
+    name: "SSL Certificate Checker",
+    href: "/tools/ssl-checker",
+    description: "Verify expiration, certificate chain, issuer & TLS protocols",
+    icon: Lock,
+  },
+  {
+    name: "DNS Checker",
+    href: "/tools/dns-checker",
+    description: "Inspect A, AAAA, MX, TXT, NS, SOA, and CAA records",
+    icon: Globe,
+  },
+  {
+    name: "Security Headers Checker",
+    href: "/tools/security-headers-checker",
+    description: "Inspect HSTS, CSP, X-Frame-Options & defensive headers",
+    icon: FileCode,
+  },
+  {
+    name: "Email Security (SPF & DMARC)",
+    href: "/tools/email-security-checker",
+    description: "Audit domain spoofing protection and email validation records",
+    icon: Mail,
+  },
+  {
+    name: "CSP Policy Analyzer",
+    href: "/tools/csp-policy-analyzer",
+    description: "Analyze Content-Security-Policy against W3C Level 3 rules",
+    icon: Cpu,
+  },
+  {
+    name: "Robots & Sitemap Checker",
+    href: "/tools/robots-sitemap-checker",
+    description: "Validate robots.txt crawl rules and discover XML sitemaps",
+    icon: Search,
+  },
+  {
+    name: "security.txt Validator",
+    href: "/tools/security-txt-validator",
+    description: "Validate RFC 9116 responsible disclosure policy files",
+    icon: FileCheck,
+  },
+  {
+    name: "HTTP Status & Redirects",
+    href: "/tools/http-status-checker",
+    description: "Trace redirect chains, status codes, and SSL downgrades",
+    icon: Layers,
+  },
+];
+
+const SOLUTIONS_ITEMS: NavDropdownItem[] = [
+  {
+    name: "Digital Agencies",
+    href: "/solutions/agencies",
+    description: "Multi-client security management and white-label PDF reports",
+    icon: Briefcase,
+    badge: "Agency",
+  },
+  {
+    name: "Small Businesses",
+    href: "/solutions/small-businesses",
+    description: "Automated website protection with plain-English fix guidance",
+    icon: Building2,
+  },
+  {
+    name: "Developers & DevOps",
+    href: "/solutions/developers",
+    description: "Header configuration snippets and CI-friendly validation",
+    icon: Code2,
+  },
+  {
+    name: "SaaS Startups",
+    href: "/solutions/saas-startups",
+    description: "Baseline compliance readiness and continuous monitoring",
+    icon: Rocket,
+  },
+  {
+    name: "E-Commerce",
+    href: "/solutions/ecommerce",
+    description: "Customer checkout trust, encryption & spoofing prevention",
+    icon: ShoppingCart,
+  },
+];
+
+const RESOURCES_ITEMS: NavDropdownItem[] = [
+  {
+    name: "Cybersecurity Glossary",
+    href: "/glossary",
+    description: "Definitive A–Z dictionary of website security terminology",
+    icon: BookOpen,
+    badge: "65+ Terms",
+  },
+  {
+    name: "Resource Hub & Guides",
+    href: "/resources",
+    description: "Downloadable checklists, templates, and hardening playbooks",
+    icon: Sparkles,
+  },
+  {
+    name: "Documentation",
+    href: "/docs",
+    description: "Comprehensive product guides, API reference & check catalog",
+    icon: BookOpen,
+  },
+  {
+    name: "Security Blog",
+    href: "/blog",
+    description: "Analysis, vulnerability breakdowns, and web security guides",
+    icon: Layers,
+  },
+  {
+    name: "Security Methodology",
+    href: "/security",
+    description: "How our passive scanning and deterministic scoring work",
+    icon: Shield,
+  },
+  {
+    name: "System Status",
+    href: "/status",
+    description: "Real-time scanner nodes and platform availability",
+    icon: CheckCircle2,
+  },
+];
+
 export function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [mobileAccordion, setMobileAccordion] = useState<string | null>(null);
   const [isScrolled, setIsScrolled] = useState(false);
+  const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
+  const dropdownTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const { user } = useAuth();
+
+  const toggleMobileAccordion = (section: string) => {
+    setMobileAccordion((prev) => (prev === section ? null : section));
+  };
 
   useEffect(() => {
     const handleScroll = () => {
@@ -20,7 +191,7 @@ export function Navbar() {
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
-  // Lock body scroll when mobile menu is open to prevent background scrolling
+  // Lock body scroll when mobile menu is open
   useEffect(() => {
     if (mobileMenuOpen) {
       document.body.style.overflow = "hidden";
@@ -32,61 +203,305 @@ export function Navbar() {
     };
   }, [mobileMenuOpen]);
 
-  // Support Escape key to close mobile menu
+  // Support Escape key to close open menus
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && mobileMenuOpen) {
-        setMobileMenuOpen(false);
+      if (e.key === "Escape") {
+        if (activeDropdown) setActiveDropdown(null);
+        if (mobileMenuOpen) setMobileMenuOpen(false);
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [mobileMenuOpen]);
+  }, [activeDropdown, mobileMenuOpen]);
 
+  const handleDropdownEnter = (menu: string) => {
+    if (dropdownTimeoutRef.current) {
+      clearTimeout(dropdownTimeoutRef.current);
+    }
+    setActiveDropdown(menu);
+  };
 
+  const handleDropdownLeave = () => {
+    dropdownTimeoutRef.current = setTimeout(() => {
+      setActiveDropdown(null);
+    }, 150);
+  };
 
   return (
     <header
-      className={`sticky top-0 z-50 w-full transition-all duration-300 ease-in-out ${
+      className={`sticky top-0 z-50 w-full transition-colors duration-200 ${
         isScrolled
           ? "bg-white/95 backdrop-blur-md shadow-xs border-b border-slate-200/90"
-          : "bg-white/80 backdrop-blur-sm border-b border-slate-200/50"
+          : "bg-white/90 backdrop-blur-sm border-b border-slate-200/60"
       }`}
     >
-      <div
-        className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between transition-all duration-300 ease-in-out ${
-          isScrolled ? "h-14 sm:h-15" : "h-18 sm:h-20"
-        }`}
-      >
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between h-16 sm:h-20">
         {/* Left: Brand Logo */}
         <Link
           href="/"
           className="flex items-center group focus:outline-none focus:ring-2 focus:ring-sky-500 rounded-lg p-1 transition-transform"
+          aria-label="SiteSecura Home"
         >
-          <BrandLogo variant="dark-text" size={isScrolled ? "sm" : "md"} />
+          <BrandLogo variant="dark-text" size="md" />
         </Link>
 
         {/* Center: Desktop Navigation */}
-        <nav className="hidden md:flex items-center gap-7 lg:gap-8 text-sm font-medium text-slate-600">
-          <Link href="/features" className="hover:text-slate-900 transition-colors">
+        <nav
+          className="hidden lg:flex items-center gap-1 xl:gap-2 text-sm font-medium text-slate-700"
+          aria-label="Main Navigation"
+        >
+          <Link
+            href="/"
+            className="px-3 py-2 rounded-lg hover:text-sky-600 hover:bg-slate-50 transition-colors"
+          >
+            Home
+          </Link>
+
+          <Link
+            href="/features"
+            className="px-3 py-2 rounded-lg hover:text-sky-600 hover:bg-slate-50 transition-colors"
+          >
             Features
           </Link>
-          <Link href="/pricing" className="hover:text-slate-900 transition-colors">
-            Pricing
-          </Link>
-          <Link href="/blog" className="hover:text-slate-900 transition-colors">
+
+          {/* Dropdown: Free Tools */}
+          <div
+            className="relative"
+            onMouseEnter={() => handleDropdownEnter("tools")}
+            onMouseLeave={handleDropdownLeave}
+          >
+            <button
+              type="button"
+              className={`inline-flex items-center gap-1 px-3 py-2 rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-sky-500 ${
+                activeDropdown === "tools"
+                  ? "text-sky-600 bg-sky-50"
+                  : "hover:text-sky-600 hover:bg-slate-50"
+              }`}
+              aria-expanded={activeDropdown === "tools"}
+              aria-haspopup="true"
+            >
+              <span>Free Tools</span>
+              <ChevronDown
+                className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                  activeDropdown === "tools" ? "rotate-180 text-sky-600" : "text-slate-400"
+                }`}
+              />
+            </button>
+
+            {activeDropdown === "tools" && (
+              <div
+                className="absolute left-1/2 -translate-x-1/2 top-full mt-1.5 w-[580px] bg-white rounded-2xl border border-slate-200 shadow-xl p-4 grid grid-cols-2 gap-2 animate-in fade-in slide-in-from-top-1 duration-150"
+                role="menu"
+                aria-label="Free Tools Menu"
+              >
+                <div className="col-span-2 pb-2 mb-1 border-b border-slate-100 flex items-center justify-between">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                    Standalone Security Utilities
+                  </span>
+                  <Link
+                    href="/tools"
+                    onClick={() => setActiveDropdown(null)}
+                    className="text-xs font-semibold text-sky-600 hover:text-sky-700 flex items-center gap-1"
+                  >
+                    View All Tools <ArrowRight className="w-3 h-3" />
+                  </Link>
+                </div>
+
+                {FREE_TOOLS_ITEMS.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <Link
+                      key={item.name}
+                      href={item.href}
+                      role="menuitem"
+                      onClick={() => setActiveDropdown(null)}
+                      className="group flex items-start gap-3 p-2.5 rounded-xl hover:bg-slate-50 transition-colors"
+                    >
+                      <div className="w-8 h-8 rounded-lg bg-sky-50 text-sky-600 flex items-center justify-center shrink-0 mt-0.5 group-hover:bg-sky-600 group-hover:text-white transition-colors">
+                        <Icon className="w-4 h-4" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-sm font-semibold text-slate-900 group-hover:text-sky-600 transition-colors">
+                            {item.name}
+                          </span>
+                          {item.badge && (
+                            <span className="px-1.5 py-0.2 rounded text-[10px] font-bold bg-sky-100 text-sky-700">
+                              {item.badge}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-slate-500 line-clamp-1 leading-snug">
+                          {item.description}
+                        </p>
+                      </div>
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Dropdown: Solutions */}
+          <div
+            className="relative"
+            onMouseEnter={() => handleDropdownEnter("solutions")}
+            onMouseLeave={handleDropdownLeave}
+          >
+            <button
+              type="button"
+              className={`inline-flex items-center gap-1 px-3 py-2 rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-sky-500 ${
+                activeDropdown === "solutions"
+                  ? "text-sky-600 bg-sky-50"
+                  : "hover:text-sky-600 hover:bg-slate-50"
+              }`}
+              aria-expanded={activeDropdown === "solutions"}
+              aria-haspopup="true"
+            >
+              <span>Solutions</span>
+              <ChevronDown
+                className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                  activeDropdown === "solutions" ? "rotate-180 text-sky-600" : "text-slate-400"
+                }`}
+              />
+            </button>
+
+            {activeDropdown === "solutions" && (
+              <div
+                className="absolute left-1/2 -translate-x-1/2 top-full mt-1.5 w-80 bg-white rounded-2xl border border-slate-200 shadow-xl p-3 flex flex-col gap-1 animate-in fade-in slide-in-from-top-1 duration-150"
+                role="menu"
+                aria-label="Solutions Menu"
+              >
+                <div className="px-2 py-1.5 mb-1 border-b border-slate-100">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                    Use Cases & Teams
+                  </span>
+                </div>
+
+                {SOLUTIONS_ITEMS.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <Link
+                      key={item.name}
+                      href={item.href}
+                      role="menuitem"
+                      onClick={() => setActiveDropdown(null)}
+                      className="group flex items-start gap-3 p-2.5 rounded-xl hover:bg-slate-50 transition-colors"
+                    >
+                      <div className="w-8 h-8 rounded-lg bg-sky-50 text-sky-600 flex items-center justify-center shrink-0 mt-0.5 group-hover:bg-sky-600 group-hover:text-white transition-colors">
+                        <Icon className="w-4 h-4" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-sm font-semibold text-slate-900 group-hover:text-sky-600 transition-colors">
+                            {item.name}
+                          </span>
+                          {item.badge && (
+                            <span className="px-1.5 py-0.2 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                              {item.badge}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-slate-500 line-clamp-1 leading-snug">
+                          {item.description}
+                        </p>
+                      </div>
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Dropdown: Resources */}
+          <div
+            className="relative"
+            onMouseEnter={() => handleDropdownEnter("resources")}
+            onMouseLeave={handleDropdownLeave}
+          >
+            <button
+              type="button"
+              className={`inline-flex items-center gap-1 px-3 py-2 rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-sky-500 ${
+                activeDropdown === "resources"
+                  ? "text-sky-600 bg-sky-50"
+                  : "hover:text-sky-600 hover:bg-slate-50"
+              }`}
+              aria-expanded={activeDropdown === "resources"}
+              aria-haspopup="true"
+            >
+              <span>Resources</span>
+              <ChevronDown
+                className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                  activeDropdown === "resources" ? "rotate-180 text-sky-600" : "text-slate-400"
+                }`}
+              />
+            </button>
+
+            {activeDropdown === "resources" && (
+              <div
+                className="absolute left-1/2 -translate-x-1/2 top-full mt-1.5 w-80 bg-white rounded-2xl border border-slate-200 shadow-xl p-3 flex flex-col gap-1 animate-in fade-in slide-in-from-top-1 duration-150"
+                role="menu"
+                aria-label="Resources Menu"
+              >
+                <div className="px-2 py-1.5 mb-1 border-b border-slate-100">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                    Knowledge & Trust
+                  </span>
+                </div>
+
+                {RESOURCES_ITEMS.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <Link
+                      key={item.name}
+                      href={item.href}
+                      role="menuitem"
+                      onClick={() => setActiveDropdown(null)}
+                      className="group flex items-start gap-3 p-2.5 rounded-xl hover:bg-slate-50 transition-colors"
+                    >
+                      <div className="w-8 h-8 rounded-lg bg-sky-50 text-sky-600 flex items-center justify-center shrink-0 mt-0.5 group-hover:bg-sky-600 group-hover:text-white transition-colors">
+                        <Icon className="w-4 h-4" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <span className="text-sm font-semibold text-slate-900 group-hover:text-sky-600 transition-colors">
+                          {item.name}
+                        </span>
+                        <p className="text-xs text-slate-500 line-clamp-1 leading-snug">
+                          {item.description}
+                        </p>
+                      </div>
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <Link
+            href="/blog"
+            className="px-3 py-2 rounded-lg hover:text-sky-600 hover:bg-slate-50 transition-colors"
+          >
             Blog
           </Link>
-          <Link href="/docs" className="hover:text-slate-900 transition-colors">
+
+          <Link
+            href="/docs"
+            className="px-3 py-2 rounded-lg hover:text-sky-600 hover:bg-slate-50 transition-colors"
+          >
             Docs
           </Link>
-          <Link href="/resources" className="hover:text-slate-900 transition-colors">
-            Resources
+
+          <Link
+            href="/pricing"
+            className="px-3 py-2 rounded-lg hover:text-sky-600 hover:bg-slate-50 transition-colors"
+          >
+            Pricing
           </Link>
         </nav>
 
         {/* Right: Actions */}
-        <div className="hidden md:flex items-center gap-3">
+        <div className="hidden lg:flex items-center gap-3">
           {user ? (
             <Link
               href="/dashboard"
@@ -107,7 +522,7 @@ export function Navbar() {
                 href="/register"
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-bold bg-sky-600 hover:bg-sky-700 text-white shadow-sm shadow-sky-600/20 hover:-translate-y-0.5 active:translate-y-0 transition-all"
               >
-                <span>Start Free</span>
+                <span>Get Started</span>
                 <ArrowRight className="w-4 h-4" />
               </Link>
             </>
@@ -115,7 +530,7 @@ export function Navbar() {
         </div>
 
         {/* Mobile Hamburger Button */}
-        <div className="flex md:hidden">
+        <div className="flex lg:hidden items-center">
           <button
             type="button"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
@@ -133,52 +548,265 @@ export function Navbar() {
       {mobileMenuOpen && (
         <div
           id="mobile-nav-menu"
-          className="md:hidden border-b border-slate-200 bg-white/98 backdrop-blur-md px-4 pt-3 pb-6 space-y-3 shadow-xl animate-in fade-in slide-in-from-top-2 duration-200"
+          className="lg:hidden fixed inset-x-0 top-16 sm:top-20 bottom-0 bg-white/98 backdrop-blur-md overflow-y-auto px-4 pt-4 pb-16 space-y-4 shadow-2xl border-t border-slate-200 animate-in fade-in duration-200"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Mobile navigation menu"
         >
-          <nav className="flex flex-col space-y-1">
+          {/* Primary Top Nav Links */}
+          <div className="flex flex-col space-y-1">
+            <Link
+              href="/"
+              className="px-3 min-h-[44px] flex items-center rounded-xl text-base font-semibold text-slate-800 hover:text-sky-600 hover:bg-slate-50 transition-colors"
+              onClick={() => setMobileMenuOpen(false)}
+            >
+              Home
+            </Link>
             <Link
               href="/features"
-              className="px-3 py-3 min-h-[44px] flex items-center rounded-lg text-base font-medium text-slate-700 hover:text-slate-900 hover:bg-slate-50 transition-colors"
+              className="px-3 min-h-[44px] flex items-center rounded-xl text-base font-semibold text-slate-800 hover:text-sky-600 hover:bg-slate-50 transition-colors"
               onClick={() => setMobileMenuOpen(false)}
             >
               Features
             </Link>
             <Link
               href="/pricing"
-              className="px-3 py-3 min-h-[44px] flex items-center rounded-lg text-base font-medium text-slate-700 hover:text-slate-900 hover:bg-slate-50 transition-colors"
+              className="px-3 min-h-[44px] flex items-center rounded-xl text-base font-semibold text-slate-800 hover:text-sky-600 hover:bg-slate-50 transition-colors"
               onClick={() => setMobileMenuOpen(false)}
             >
               Pricing
             </Link>
             <Link
               href="/blog"
-              className="px-3 py-3 min-h-[44px] flex items-center rounded-lg text-base font-medium text-slate-700 hover:text-slate-900 hover:bg-slate-50 transition-colors"
+              className="px-3 min-h-[44px] flex items-center rounded-xl text-base font-semibold text-slate-800 hover:text-sky-600 hover:bg-slate-50 transition-colors"
               onClick={() => setMobileMenuOpen(false)}
             >
               Blog
             </Link>
             <Link
               href="/docs"
-              className="px-3 py-3 min-h-[44px] flex items-center rounded-lg text-base font-medium text-slate-700 hover:text-slate-900 hover:bg-slate-50 transition-colors"
+              className="px-3 min-h-[44px] flex items-center rounded-xl text-base font-semibold text-slate-800 hover:text-sky-600 hover:bg-slate-50 transition-colors"
               onClick={() => setMobileMenuOpen(false)}
             >
-              Docs
+              Documentation
             </Link>
-            <Link
-              href="/resources"
-              className="px-3 py-3 min-h-[44px] flex items-center rounded-lg text-base font-medium text-slate-700 hover:text-slate-900 hover:bg-slate-50 transition-colors"
-              onClick={() => setMobileMenuOpen(false)}
-            >
-              Resources
-            </Link>
-          </nav>
+          </div>
 
-          <div className="pt-4 border-t border-slate-100 flex flex-col gap-2.5">
+          {/* Accordion 1: Free Security Tools (All 9 Tools) */}
+          <div className="pt-2 border-t border-slate-100">
+            <button
+              type="button"
+              onClick={() => toggleMobileAccordion("tools")}
+              aria-expanded={mobileAccordion === "tools"}
+              aria-controls="mobile-accordion-tools"
+              className="w-full px-3 min-h-[44px] flex items-center justify-between rounded-xl hover:bg-slate-50 transition-colors text-left"
+            >
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                  Free Security Tools
+                </span>
+                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-sky-100 text-sky-700">
+                  9 Tools
+                </span>
+              </div>
+              <ChevronDown
+                className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${
+                  mobileAccordion === "tools" ? "rotate-180 text-sky-600" : ""
+                }`}
+              />
+            </button>
+
+            {mobileAccordion === "tools" && (
+              <div id="mobile-accordion-tools" className="mt-1 space-y-1 pl-1">
+                {FREE_TOOLS_ITEMS.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <Link
+                      key={item.name}
+                      href={item.href}
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="px-3 py-2.5 min-h-[44px] rounded-xl text-sm text-slate-700 hover:bg-slate-50 hover:text-sky-600 flex items-center justify-between transition-colors"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <Icon className="w-4 h-4 text-sky-500 shrink-0" />
+                        <span className="truncate">{item.name}</span>
+                      </div>
+                      {item.badge && (
+                        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-sky-100 text-sky-700 shrink-0 ml-2">
+                          {item.badge}
+                        </span>
+                      )}
+                    </Link>
+                  );
+                })}
+                <Link
+                  href="/tools"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="px-3 py-2.5 min-h-[44px] text-xs font-bold text-sky-600 hover:text-sky-700 flex items-center gap-1.5"
+                >
+                  <span>View All Tools &amp; Checkers</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </Link>
+              </div>
+            )}
+          </div>
+
+          {/* Accordion 2: Solutions */}
+          <div className="pt-2 border-t border-slate-100">
+            <button
+              type="button"
+              onClick={() => toggleMobileAccordion("solutions")}
+              aria-expanded={mobileAccordion === "solutions"}
+              aria-controls="mobile-accordion-solutions"
+              className="w-full px-3 min-h-[44px] flex items-center justify-between rounded-xl hover:bg-slate-50 transition-colors text-left"
+            >
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                  Solutions &amp; Teams
+                </span>
+                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-600">
+                  5 Roles
+                </span>
+              </div>
+              <ChevronDown
+                className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${
+                  mobileAccordion === "solutions" ? "rotate-180 text-sky-600" : ""
+                }`}
+              />
+            </button>
+
+            {mobileAccordion === "solutions" && (
+              <div id="mobile-accordion-solutions" className="mt-1 space-y-1 pl-1">
+                {SOLUTIONS_ITEMS.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <Link
+                      key={item.name}
+                      href={item.href}
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="px-3 py-2.5 min-h-[44px] rounded-xl text-sm text-slate-700 hover:bg-slate-50 hover:text-sky-600 flex items-center justify-between transition-colors"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <Icon className="w-4 h-4 text-sky-500 shrink-0" />
+                        <span className="truncate">{item.name}</span>
+                      </div>
+                      {item.badge && (
+                        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 shrink-0 ml-2">
+                          {item.badge}
+                        </span>
+                      )}
+                    </Link>
+                  );
+                })}
+                <Link
+                  href="/features/white-label-branding"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="px-3 py-2.5 min-h-[44px] text-xs font-bold text-sky-600 hover:text-sky-700 flex items-center gap-1.5"
+                >
+                  <span>White-Label Custom Branding</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </Link>
+              </div>
+            )}
+          </div>
+
+          {/* Accordion 3: Knowledge, Trust & Company */}
+          <div className="pt-2 border-t border-slate-100">
+            <button
+              type="button"
+              onClick={() => toggleMobileAccordion("resources")}
+              aria-expanded={mobileAccordion === "resources"}
+              aria-controls="mobile-accordion-resources"
+              className="w-full px-3 min-h-[44px] flex items-center justify-between rounded-xl hover:bg-slate-50 transition-colors text-left"
+            >
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                Knowledge &amp; Company
+              </span>
+              <ChevronDown
+                className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${
+                  mobileAccordion === "resources" ? "rotate-180 text-sky-600" : ""
+                }`}
+              />
+            </button>
+
+            {mobileAccordion === "resources" && (
+              <div id="mobile-accordion-resources" className="mt-1 space-y-1 pl-1">
+                <Link
+                  href="/glossary"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="px-3 py-2.5 min-h-[44px] rounded-xl text-sm text-slate-700 hover:bg-slate-50 hover:text-sky-600 flex items-center justify-between transition-colors"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <BookOpen className="w-4 h-4 text-sky-500 shrink-0" />
+                    <span>Cybersecurity Glossary</span>
+                  </div>
+                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-sky-100 text-sky-700">
+                    65+ Terms
+                  </span>
+                </Link>
+                <Link
+                  href="/resources"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="px-3 py-2.5 min-h-[44px] rounded-xl text-sm text-slate-700 hover:bg-slate-50 hover:text-sky-600 flex items-center gap-2.5 transition-colors"
+                >
+                  <Sparkles className="w-4 h-4 text-sky-500 shrink-0" />
+                  <span>Resource Hub &amp; Checklists</span>
+                </Link>
+                <Link
+                  href="/about"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="px-3 py-2.5 min-h-[44px] rounded-xl text-sm text-slate-700 hover:bg-slate-50 hover:text-sky-600 flex items-center gap-2.5 transition-colors"
+                >
+                  <Building2 className="w-4 h-4 text-sky-500 shrink-0" />
+                  <span>About SiteSecura</span>
+                </Link>
+                <Link
+                  href="/contact"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="px-3 py-2.5 min-h-[44px] rounded-xl text-sm text-slate-700 hover:bg-slate-50 hover:text-sky-600 flex items-center gap-2.5 transition-colors"
+                >
+                  <Mail className="w-4 h-4 text-sky-500 shrink-0" />
+                  <span>Contact Support</span>
+                </Link>
+                <Link
+                  href="/security"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="px-3 py-2.5 min-h-[44px] rounded-xl text-sm text-slate-700 hover:bg-slate-50 hover:text-sky-600 flex items-center gap-2.5 transition-colors"
+                >
+                  <Shield className="w-4 h-4 text-sky-500 shrink-0" />
+                  <span>Security Methodology</span>
+                </Link>
+                <Link
+                  href="/status"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="px-3 py-2.5 min-h-[44px] rounded-xl text-sm text-slate-700 hover:bg-slate-50 hover:text-sky-600 flex items-center gap-2.5 transition-colors"
+                >
+                  <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+                  <span>Platform Status</span>
+                </Link>
+              </div>
+            )}
+          </div>
+
+          {/* Quick Scanner Shortcut */}
+          <div className="pt-2 border-t border-slate-100">
+            <Link
+              href="/#scan-hero"
+              onClick={() => setMobileMenuOpen(false)}
+              className="px-3 min-h-[44px] flex items-center gap-2 rounded-xl text-sm font-semibold text-sky-700 bg-sky-50 hover:bg-sky-100 transition-colors"
+            >
+              <Shield className="w-4 h-4 text-sky-600 shrink-0" />
+              <span>Instant Free Website Scan</span>
+            </Link>
+          </div>
+
+          {/* Mobile Auth Actions */}
+          <div className="pt-4 border-t border-slate-200 flex flex-col gap-2.5">
             {user ? (
               <Link
                 href="/dashboard"
                 onClick={() => setMobileMenuOpen(false)}
-                className="w-full text-center min-h-[44px] flex items-center justify-center py-2.5 px-4 rounded-xl bg-sky-50 text-sky-700 font-bold text-sm border border-sky-200"
+                className="w-full text-center min-h-[44px] flex items-center justify-center py-2.5 px-4 rounded-xl bg-sky-50 text-sky-700 font-bold text-sm border border-sky-200 hover:bg-sky-100 transition-colors"
               >
                 Go to Dashboard
               </Link>
@@ -187,16 +815,16 @@ export function Navbar() {
                 <Link
                   href="/login"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="w-full text-center min-h-[44px] flex items-center justify-center py-2.5 px-4 rounded-xl border border-slate-200 text-slate-700 font-semibold text-sm hover:bg-slate-50"
+                  className="w-full text-center min-h-[44px] flex items-center justify-center py-2.5 px-4 rounded-xl border border-slate-200 text-slate-700 font-semibold text-sm hover:bg-slate-50 transition-colors"
                 >
                   Sign In
                 </Link>
                 <Link
                   href="/register"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="w-full inline-flex items-center justify-center gap-1.5 min-h-[44px] py-2.5 px-4 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-sm shadow-sm"
+                  className="w-full inline-flex items-center justify-center gap-1.5 min-h-[44px] py-2.5 px-4 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-sm shadow-sm transition-colors"
                 >
-                  <span>Start Free</span>
+                  <span>Get Started Free</span>
                   <ArrowRight className="w-4 h-4" />
                 </Link>
               </>

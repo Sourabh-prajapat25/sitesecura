@@ -28,7 +28,7 @@ export function MonitoringSummaryCard({
   const isEnabled = website.monitoring_enabled;
   const monitoring = website.monitoring;
   const frequency = monitoring?.frequency || website.monitoring_frequency || "weekly";
-  const isFailing = isEnabled && monitoring?.status === "failing";
+  const isFailing = isEnabled && (monitoring?.status === "failing" || monitoring?.status === "error" || monitoring?.execution_state === "failed");
 
   return (
     <div className="bg-white dark:bg-[#111C2E] rounded-2xl border border-slate-200/80 dark:border-slate-800 p-6 shadow-xs flex flex-col justify-between h-full">
@@ -97,6 +97,12 @@ export function MonitoringSummaryCard({
                 </span>
               </div>
             </div>
+
+            {isFailing && monitoring?.last_error && (
+              <p className="text-xs text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 p-2 rounded-lg border border-amber-200 dark:border-amber-800">
+                Last issue: {monitoring.last_error}
+              </p>
+            )}
 
             {/* Coverage Vectors */}
             <div className="space-y-1.5 pt-1">

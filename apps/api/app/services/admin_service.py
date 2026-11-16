@@ -964,6 +964,47 @@ async def get_admin_system_health(db: AsyncSession) -> AdminSystemHealth:
     except Exception as e:
         redis_status = "disconnected"
 
+    # Monitoring & Celery Health Diagnostics
+    celery_status = "operational"
+    worker_count = 0
+    overdue_monitoring_count = 0
+    active_scans_count = 0
+    failed_scans_24h_count = 0
+
+    try:
+        from app.tasks.celery_app import celery_app
+        pong = celery_app.control.ping(timeout=0.5)
+        worker_count = len(pong) if pong else 0
+        celery_status = "operational" if worker_count > 0 else "no_active_workers"
+    except Exception:
+        celery_status = "unreachable"
+
+    try:
+        from app.models.website import Monitoring
+        from app.models.scan import Scan
+        now_utc = datetime.now(timezone.utc)
+        overdue_res = await db.execute(
+            select(func.count(Monitoring.id)).where(
+                Monitoring.enabled == True,
+                Monitoring.status != "paused",
+                Monitoring.next_run_at <= now_utc,
+            )
+        )
+        overdue_monitoring_count = overdue_res.scalar() or 0
+
+        active_res = await db.execute(
+            select(func.count(Scan.id)).where(Scan.status.in_(["queued", "running"]))
+        )
+        active_scans_count = active_res.scalar() or 0
+
+        day_ago = now_utc - timedelta(hours=24)
+        failed_res = await db.execute(
+            select(func.count(Scan.id)).where(Scan.status == "failed", Scan.created_at >= day_ago)
+        )
+        failed_scans_24h_count = failed_res.scalar() or 0
+    except Exception as diag_err:
+        logger.warning(f"Could not query monitoring health diagnostics: {diag_err}")
+
     # AI providers: read directly from actual runtime orchestrator (same source of truth as Phase 3)
     from app.services.ai.orchestrator import orchestrator
 
@@ -1003,7 +1044,14 @@ async def get_admin_system_health(db: AsyncSession) -> AdminSystemHealth:
             "migration_head": migration_rev,
         },
         redis={"status": redis_status, "url": "redis://localhost:6379/0"},
-        celery={"status": "operational", "queues": ["scans", "monitoring"]},
+        celery={
+            "status": celery_status,
+            "active_workers": worker_count,
+            "queues": ["celery"],
+            "active_scans_queued_or_running": active_scans_count,
+            "overdue_monitored_websites": overdue_monitoring_count,
+            "failed_scans_24h": failed_scans_24h_count,
+        },
         ai_providers=ai_status,
         api={
             "status": "online",

@@ -821,13 +821,25 @@ def generate_pdf_report(
     story.append(Paragraph(findings_intro, body_style))
     story.append(Spacer(1, 8))
 
-    # Flatten findings ordered by score impact
-    sorted_findings = sorted(checks, key=lambda c: getattr(c, "score_impact", 0) or 0)
+    # Flatten findings ordered by score impact (actionable issues first, then passing checks)
+    def _pdf_sort_key(c):
+        st = (getattr(c, "status", "") or "").lower()
+        impact = getattr(c, "score_impact", 0) or 0
+        is_pass = st == "pass"
+        return (is_pass, impact)
+
+    sorted_findings = sorted(checks, key=_pdf_sort_key)
 
     finding_index = 0
+    issue_index = 0
     for check in sorted_findings:
-        is_locked_finding = (is_free and finding_index >= 3)
         finding_index += 1
+        is_pass = (getattr(check, "status", "") or "").lower() == "pass"
+        if not is_pass:
+            issue_index += 1
+            is_locked_finding = (is_free and issue_index > 3)
+        else:
+            is_locked_finding = False
 
         sev = (getattr(check, "severity", "") or "info").lower()
         if sev == "critical":

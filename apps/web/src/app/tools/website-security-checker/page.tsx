@@ -1,29 +1,31 @@
 import React from "react";
 import { Metadata } from "next";
 import { Lock, FileCode, Mail, ShieldCheck } from "lucide-react";
-import { getSiteUrl } from "@/lib/seo";
+import { getSiteUrl, buildFaqPageJsonLd } from "@/lib/seo";
 import { JsonLd } from "@/components/JsonLd";
 import {
   ToolLandingPageLayout,
   ToolCheckItem,
   SiblingToolItem,
   RelatedGuideItem,
+  RelatedGlossaryItem,
+  RelevantSolutionItem,
 } from "@/components/tools/ToolLandingPageLayout";
 import { ToolScannerLauncher } from "@/components/tools/ToolScannerLauncher";
 
 export const metadata: Metadata = {
   title: {
-    absolute: "Free Website Security Checker | SiteSecura",
+    absolute: "Free Website Security Checker & Scanner | SiteSecura",
   },
   description:
-    "Check your website security posture with SiteSecura. Review supported HTTPS, SSL/TLS, security header, DNS and email-security checks.",
+    "Run a free automated website security check in under 60 seconds. Inspect HTTPS encryption, SSL certificate health, defensive headers, and DNS email records.",
   alternates: {
     canonical: `${getSiteUrl()}/tools/website-security-checker`,
   },
   openGraph: {
-    title: "Free Website Security Checker | SiteSecura",
+    title: "Free Website Security Checker & Scanner | SiteSecura",
     description:
-      "Check your website security posture with SiteSecura. Review supported HTTPS, SSL/TLS, security header, DNS and email-security checks.",
+      "Run a free automated website security check in under 60 seconds. Inspect HTTPS encryption, SSL certificate health, defensive headers, and DNS email records.",
     url: `${getSiteUrl()}/tools/website-security-checker`,
     siteName: "SiteSecura",
     locale: "en_US",
@@ -31,9 +33,9 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Free Website Security Checker | SiteSecura",
+    title: "Free Website Security Checker & Scanner | SiteSecura",
     description:
-      "Inspect website HTTPS, certificates, security headers, and email authentication with SiteSecura.",
+      "Inspect website HTTPS, certificates, security headers, and email authentication with SiteSecura in under 60 seconds.",
   },
 };
 
@@ -193,33 +195,112 @@ export default function WebsiteSecurityCheckerPage() {
       iconName: "email",
     },
     {
-      name: "DNS Lookup Tool",
-      slug: "dns-lookup",
+      name: "DNS Checker",
+      slug: "dns-checker",
       badge: "DNS Utility",
       description:
         "Inspect supported A, AAAA, CNAME, MX, NS, TXT, SOA, and CAA records with real-time resolution and explanations.",
       iconName: "dns",
     },
+    {
+      name: "CSP Policy Analyzer",
+      slug: "csp-policy-analyzer",
+      badge: "CSP Hardening",
+      description:
+        "Evaluate Content Security Policy rules against W3C Level 3 recommendations to block script injection and data leaks.",
+      iconName: "headers",
+    },
+    {
+      name: "security.txt Validator",
+      slug: "security-txt-validator",
+      badge: "RFC 9116",
+      description:
+        "Verify your vulnerability disclosure policy format, digital signatures, and required contact directives.",
+      iconName: "scanner",
+    },
   ];
 
   const relatedGuides: RelatedGuideItem[] = [
     {
-      title: "What Is Website Security? A Complete Beginner's Guide",
-      slug: "what-is-website-security-beginners-guide",
-      category: "Website Security",
+      title: "Understanding SiteSecura Security Scores & Severity Grades",
+      slug: "/docs/getting-started/understanding-security-scores",
+      category: "Technical Docs",
       readingTimeMinutes: 5,
     },
     {
-      title: "How to Check Your Website Security",
-      slug: "how-to-check-your-website-security",
-      category: "Website Security",
-      readingTimeMinutes: 6,
+      title: "SSL Certificate Errors Explained: Causes and Step-by-Step Fixes",
+      slug: "ssl-certificate-errors-explained-causes-and-fixes",
+      category: "SSL & TLS",
+      readingTimeMinutes: 7,
     },
     {
-      title: "What Are Security Headers and Why Do They Matter?",
-      slug: "what-are-security-headers-and-why-they-matter",
-      category: "Security Headers",
-      readingTimeMinutes: 7,
+      title: "Content Security Policy (CSP) Guide for Developers",
+      slug: "content-security-policy-csp-guide-for-developers",
+      category: "Web Security",
+      readingTimeMinutes: 8,
+    },
+  ];
+
+  const relevantSolutions: RelevantSolutionItem[] = [
+    {
+      title: "Developers & DevOps",
+      href: "/solutions/developers",
+      badge: "CI/CD & Header Audits",
+      description:
+        "Automate security regression testing, inspect HTTP headers in staging, and enforce SSL standards via API.",
+    },
+    {
+      title: "Digital Agencies",
+      href: "/solutions/agencies",
+      badge: "Client Reporting",
+      description:
+        "Manage multiple client domains, generate white-label PDF security audits, and prove maintenance value.",
+    },
+    {
+      title: "Small Businesses",
+      href: "/solutions/small-businesses",
+      badge: "Effortless Protection",
+      description:
+        "Understand website vulnerabilities with plain-English summaries, avoiding technical confusion and downtime.",
+    },
+  ];
+
+  const relatedGlossaryTerms: RelatedGlossaryItem[] = [
+    {
+      term: "Website Security",
+      slug: "website-security",
+      definition:
+        "The collective practices, configurations, and defensive controls applied to protect web properties from unauthorized access.",
+    },
+    {
+      term: "Security Posture",
+      slug: "security-posture",
+      definition:
+        "The overall security status, resilience, and operational health of an organization's systems and defensive configurations.",
+    },
+    {
+      term: "Attack Surface",
+      slug: "attack-surface",
+      definition:
+        "The sum total of all publicly accessible endpoints, subdomains, and services through which an attacker could enter a system.",
+    },
+    {
+      term: "Passive Security Scanning",
+      slug: "passive-security-scanning",
+      definition:
+        "An evaluation methodology inspecting publicly accessible server responses and certificates without intrusive exploit payloads.",
+    },
+    {
+      term: "Security Score",
+      slug: "security-score",
+      definition:
+        "A deterministic numerical evaluation from 0 to 100 measuring compliance across transport, headers, cookies, and DNS hygiene.",
+    },
+    {
+      term: "Remediation",
+      slug: "remediation",
+      definition:
+        "The actionable process of correcting discovered vulnerabilities, misconfigurations, and outdated certificates on web servers.",
     },
   ];
 
@@ -255,8 +336,17 @@ export default function WebsiteSecurityCheckerPage() {
     url: `${siteUrl}/tools/website-security-checker`,
     applicationCategory: "SecurityApplication",
     operatingSystem: "All",
+    browserRequirements: "Requires JavaScript. Requires HTML5.",
     description:
-      "Free passive website security scanner evaluating HTTPS, SSL certificates, HTTP headers, and domain email security.",
+      "Free passive website security scanner evaluating HTTPS, SSL certificates, defensive HTTP headers, and domain email security.",
+    featureList: [
+      "HTTPS Availability & Redirect Verification",
+      "SSL/TLS Certificate Validity & Expiration Inspection",
+      "HTTP Security Headers Evaluation (HSTS, CSP, X-Frame-Options)",
+      "DNS Email Authentication Verification (SPF, DMARC, MX)",
+      "Cookie Security Attribute Inspection (Secure, HttpOnly, SameSite)",
+      "Deterministic 0-100 Security Quality Score",
+    ],
     offers: {
       "@type": "Offer",
       price: "0",
@@ -268,6 +358,8 @@ export default function WebsiteSecurityCheckerPage() {
       url: siteUrl,
     },
   };
+
+  const faqSchema = buildFaqPageJsonLd(faqs);
 
   const remediationOverview = (
     <div className="space-y-4">
@@ -307,6 +399,7 @@ export default function WebsiteSecurityCheckerPage() {
     <>
       <JsonLd data={breadcrumbSchema} />
       <JsonLd data={softwareSchema} />
+      <JsonLd data={faqSchema} />
       <ToolLandingPageLayout
         toolName="Website Security Checker"
         eyebrow="FREE PERIMETER ASSESSMENT TOOL"
@@ -331,6 +424,8 @@ export default function WebsiteSecurityCheckerPage() {
         faqs={faqs}
         siblingTools={siblingTools}
         relatedGuides={relatedGuides}
+        relatedGlossaryTerms={relatedGlossaryTerms}
+        relevantSolutions={relevantSolutions}
       />
     </>
   );

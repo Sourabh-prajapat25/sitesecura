@@ -13,10 +13,20 @@ import { AuthSocialButton } from "@/components/auth/AuthSocialButton";
 import { AuthErrorAlert } from "@/components/auth/AuthErrorAlert";
 import { AuthPageFooter } from "@/components/auth/AuthPageFooter";
 
+function sanitizeRedirect(target?: string | null): string {
+  if (!target) return "/dashboard";
+  const trimmed = target.trim();
+  // Ensure target is strictly an internal relative path starting with a single '/'
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//") && !trimmed.includes("\\")) {
+    return trimmed;
+  }
+  return "/dashboard";
+}
+
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const redirectTarget = searchParams.get("redirect") || "/dashboard";
+  const redirectTarget = sanitizeRedirect(searchParams.get("redirect"));
   const { isAuthenticated, isEmailVerified, onboardingStatus, loading: authLoading } = useAuth();
 
   const [email, setEmail] = useState("");
@@ -220,7 +230,7 @@ function LoginForm() {
       </div>
 
       {/* Footer Links */}
-      <AuthPageFooter mode="login" />
+      <AuthPageFooter mode="login" redirect={redirectTarget} />
     </AuthSplitLayout>
   );
 }

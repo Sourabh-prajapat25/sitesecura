@@ -5,9 +5,17 @@ import Link from "next/link";
 
 export interface AuthPageFooterProps {
   mode: "login" | "register" | "forgot-password" | "verify";
+  redirect?: string | null;
 }
 
-export function AuthPageFooter({ mode }: AuthPageFooterProps) {
+export function AuthPageFooter({ mode, redirect }: AuthPageFooterProps) {
+  const registerHref = redirect
+    ? `/register?redirect=${encodeURIComponent(redirect)}`
+    : "/register";
+  const loginHref = redirect
+    ? `/login?redirect=${encodeURIComponent(redirect)}`
+    : "/login";
+
   return (
     <div className="mt-6 pt-6 border-t border-slate-100 text-center space-y-3">
       {/* Alternate Authentication Link */}
@@ -16,7 +24,7 @@ export function AuthPageFooter({ mode }: AuthPageFooterProps) {
           <>
             Don&apos;t have an account?{" "}
             <Link
-              href="/register"
+              href={registerHref}
               className="font-bold text-sky-600 hover:text-sky-700 underline underline-offset-2 transition-colors"
             >
               Create free account
@@ -27,7 +35,7 @@ export function AuthPageFooter({ mode }: AuthPageFooterProps) {
           <>
             Already have an account?{" "}
             <Link
-              href="/login"
+              href={loginHref}
               className="font-bold text-sky-600 hover:text-sky-700 underline underline-offset-2 transition-colors"
             >
               Sign in

@@ -1,29 +1,31 @@
 import React from "react";
 import { Metadata } from "next";
 import { ShieldCheck, Lock, Mail, FileCode } from "lucide-react";
-import { getSiteUrl } from "@/lib/seo";
+import { getSiteUrl, buildFaqPageJsonLd } from "@/lib/seo";
 import { JsonLd } from "@/components/JsonLd";
 import {
   ToolLandingPageLayout,
   ToolCheckItem,
   SiblingToolItem,
   RelatedGuideItem,
+  RelatedGlossaryItem,
+  RelevantSolutionItem,
 } from "@/components/tools/ToolLandingPageLayout";
 import { ToolScannerLauncher } from "@/components/tools/ToolScannerLauncher";
 
 export const metadata: Metadata = {
   title: {
-    absolute: "HTTP Security Headers Checker | SiteSecura",
+    absolute: "HTTP Security Headers Checker & Scanner | SiteSecura",
   },
   description:
-    "Inspect supported HTTP security headers such as HSTS, Content-Security-Policy, and Referrer-Policy with SiteSecura.",
+    "Audit HTTP security headers including HSTS, CSP, X-Frame-Options, and Referrer-Policy to harden browser defense against cross-site scripting and clickjacking.",
   alternates: {
     canonical: `${getSiteUrl()}/tools/security-headers-checker`,
   },
   openGraph: {
-    title: "HTTP Security Headers Checker | SiteSecura",
+    title: "HTTP Security Headers Checker & Scanner | SiteSecura",
     description:
-      "Inspect supported HTTP security headers such as HSTS, Content-Security-Policy, and Referrer-Policy with SiteSecura.",
+      "Audit HTTP security headers including HSTS, CSP, X-Frame-Options, and Referrer-Policy to harden browser defense against cross-site scripting and clickjacking.",
     url: `${getSiteUrl()}/tools/security-headers-checker`,
     siteName: "SiteSecura",
     locale: "en_US",
@@ -31,7 +33,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "HTTP Security Headers Checker | SiteSecura",
+    title: "HTTP Security Headers Checker & Scanner | SiteSecura",
     description:
       "Analyze HSTS, Content-Security-Policy, X-Frame-Options, and defensive browser headers with SiteSecura.",
   },
@@ -80,23 +82,23 @@ export default function SecurityHeadersCheckerPage() {
   ];
 
   const limitations = [
-    "Security headers instruct client browsers; they cannot protect against backend server compromise or database vulnerabilities.",
-    "A missing header is not automatically a critical flaw; impact depends on application features (e.g. whether user content is hosted).",
-    "Does not dynamically execute all JavaScript or evaluate complex CSP nonces on deep authenticated dynamic paths.",
-    "Web applications with existing legacy inline scripts may require gradual refactoring before enabling strict CSP.",
-    "Header presence alone does not guarantee safety if policies use overly permissive wildcards (e.g. `script-src *`).",
+    "Evaluates response headers returned on the initial homepage URL; individual internal routes or API endpoints with custom headers require per-URL verification.",
+    "Passive header inspection cannot detect runtime DOM XSS flaws originating inside client-side JavaScript execution.",
+    "Does not simulate user sessions or authenticate into protected member areas to inspect post-login headers.",
+    "Cannot confirm whether CSP report-uri or report-to violation endpoints are actively collected and monitored.",
+    "Reverse proxy caches (e.g. CDNs) may occasionally serve stale header configurations during ongoing deployment rollouts.",
   ];
 
   const steps = [
     {
       step: 1,
-      title: "Enter Web Address",
+      title: "Provide Public URL",
       description:
-        "Input your website domain (e.g. example.com). No code modifications or server installations are necessary.",
+        "Enter your website address (e.g. app.mycompany.com). No authentication tokens or source code integrations required.",
     },
     {
       step: 2,
-      title: "Inspect HTTP Response",
+      title: "Inspect Server Response",
       description:
         "SiteSecura sends standard HTTP GET and HEAD requests, parsing every response header returned by your web server or CDN.",
     },
@@ -192,26 +194,105 @@ export default function SecurityHeadersCheckerPage() {
         "Audit DNS email-authentication records to stop domain spoofing and phishing.",
       iconName: "email",
     },
+    {
+      name: "CSP Policy Analyzer",
+      slug: "csp-policy-analyzer",
+      badge: "CSP Validator",
+      description:
+        "Deep-dive analysis of your Content-Security-Policy directives against W3C Level 3 security standards.",
+      iconName: "headers",
+    },
+    {
+      name: "DNS Checker",
+      slug: "dns-checker",
+      badge: "DNS Utility",
+      description:
+        "Inspect domain DNS records (A, AAAA, MX, NS, TXT, CNAME, CAA) with real-time resolution and record explanations.",
+      iconName: "dns",
+    },
   ];
 
   const relatedGuides: RelatedGuideItem[] = [
     {
-      title: "What Are Security Headers and Why Do They Matter?",
-      slug: "what-are-security-headers-and-why-they-matter",
-      category: "Security Headers",
-      readingTimeMinutes: 7,
+      title: "Defensive HTTP Security Headers Configuration Guide",
+      slug: "/docs/security-checks/http-security-headers",
+      category: "Technical Docs",
+      readingTimeMinutes: 8,
     },
     {
-      title: "HTTPS vs SSL vs TLS: What's the Difference?",
-      slug: "https-vs-ssl-vs-tls-difference",
-      category: "SSL/TLS",
-      readingTimeMinutes: 6,
+      title: "Content Security Policy (CSP) Guide for Developers",
+      slug: "content-security-policy-csp-guide-for-developers",
+      category: "Web Security",
+      readingTimeMinutes: 8,
     },
     {
-      title: "What Is Website Security? A Complete Beginner's Guide",
-      slug: "what-is-website-security-beginners-guide",
-      category: "Website Security",
-      readingTimeMinutes: 5,
+      title: "Interactive Security Config Generator (Nginx, Apache, Caddy)",
+      slug: "/docs/tools/security-config-generator",
+      category: "Interactive Tool",
+      readingTimeMinutes: 3,
+    },
+  ];
+
+  const relevantSolutions: RelevantSolutionItem[] = [
+    {
+      title: "Developers & DevOps",
+      href: "/solutions/developers",
+      badge: "Production Hardening",
+      description:
+        "Inspect HTTP response headers across deployment environments and test CSP rules before promoting to production.",
+    },
+    {
+      title: "SaaS & High-Growth Startups",
+      href: "/solutions/saas-startups",
+      badge: "Compliance & SOC 2",
+      description:
+        "Satisfy vendor security audits and SOC 2 requirements with proven defensive HTTP headers and automated monitoring.",
+    },
+    {
+      title: "Digital Agencies",
+      href: "/solutions/agencies",
+      badge: "Client Web Hardening",
+      description:
+        "Deliver hardened client deployments across WordPress, Shopify, and Next.js with verified security headers.",
+    },
+  ];
+
+  const relatedGlossaryTerms: RelatedGlossaryItem[] = [
+    {
+      term: "HSTS (HTTP Strict Transport Security)",
+      slug: "hsts",
+      definition:
+        "A header instructing web browsers to interact with a website exclusively over secure HTTPS connections.",
+    },
+    {
+      term: "Content Security Policy (CSP)",
+      slug: "content-security-policy",
+      definition:
+        "A defensive HTTP header that restricts resources browsers are allowed to load, mitigating XSS attacks.",
+    },
+    {
+      term: "X-Frame-Options",
+      slug: "x-frame-options",
+      definition:
+        "A legacy response header controlling whether a website can be rendered inside an iframe, preventing clickjacking.",
+    },
+    {
+      term: "X-Content-Type-Options",
+      slug: "x-content-type-options",
+      definition:
+        "A security header preventing browsers from MIME-sniffing a response away from the declared content-type.",
+    },
+    {
+      term: "Referrer-Policy",
+      slug: "referrer-policy",
+      definition:
+        "A header governing how much referrer information (URL paths and parameters) is sent with requests.",
+    },
+    {
+      term: "Clickjacking",
+      slug: "clickjacking",
+      definition:
+        "A malicious UI redress technique where an attacker tricks a user into clicking an invisible embedded button or form.",
     },
   ];
 
@@ -247,8 +328,18 @@ export default function SecurityHeadersCheckerPage() {
     url: `${siteUrl}/tools/security-headers-checker`,
     applicationCategory: "SecurityApplication",
     operatingSystem: "All",
+    browserRequirements: "Requires JavaScript. Requires HTML5.",
     description:
       "Inspect supported HTTP security headers including HSTS, CSP, X-Frame-Options, and Referrer-Policy with SiteSecura.",
+    featureList: [
+      "Strict-Transport-Security (HSTS) max-age & Preload Readiness",
+      "Content-Security-Policy (CSP) Directives & Fallback Evaluation",
+      "X-Frame-Options Clickjacking Defense (DENY / SAMEORIGIN)",
+      "X-Content-Type-Options MIME-Sniffing Defense (nosniff)",
+      "Referrer-Policy Information Leakage Governance",
+      "Permissions-Policy Browser Hardware Feature Restriction",
+      "Server & X-Powered-By Version Leakage Audit",
+    ],
     offers: {
       "@type": "Offer",
       price: "0",
@@ -260,6 +351,8 @@ export default function SecurityHeadersCheckerPage() {
       url: siteUrl,
     },
   };
+
+  const faqSchema = buildFaqPageJsonLd(faqs);
 
   const remediationOverview = (
     <div className="space-y-4">
@@ -312,6 +405,7 @@ add_header Permissions-Policy "geolocation=(), microphone=(), camera=()" always;
     <>
       <JsonLd data={breadcrumbSchema} />
       <JsonLd data={softwareSchema} />
+      <JsonLd data={faqSchema} />
       <ToolLandingPageLayout
         toolName="HTTP Security Headers Checker"
         eyebrow="BROWSER DEFENSE POLICY INSPECTOR"
@@ -336,6 +430,8 @@ add_header Permissions-Policy "geolocation=(), microphone=(), camera=()" always;
         faqs={faqs}
         siblingTools={siblingTools}
         relatedGuides={relatedGuides}
+        relatedGlossaryTerms={relatedGlossaryTerms}
+        relevantSolutions={relevantSolutions}
       />
     </>
   );

@@ -437,77 +437,137 @@ def filter_findings_for_viewer(
     """
     Applies server-side entitlement filtering on scan check findings:
     - Paid plans (Basic, Pro, Agency, Admin): Receives 100% full findings.
-    - Free plan / Anonymous visitor: Top 3 findings unlocked; remaining findings
-      are sanitized server-side, redacting all technical details, remediation,
-      evidence, and URLs to prevent client-side DevTools data leakage.
+    - Free plan / Anonymous visitor: Top 3 actionable issues unlocked with full remediation
+      and evidence; remaining issues have remediation, evidence, and URLs redacted and
+      are marked is_locked=True. Passing and informational checks are preserved with their
+      original status and titles, and are never locked.
     Returns: (findings_list, locked_count, is_premium_locked)
     """
     has_full_entitlement = can_view_full_findings(plan)
-    sorted_checks = sorted(checks, key=lambda c: c.score_impact)
+
+    def _get(c: Any, key: str, default: Any = None) -> Any:
+        if isinstance(c, dict):
+            return c.get(key, default)
+        return getattr(c, key, default)
 
     if has_full_entitlement:
         out = []
-        for c in sorted_checks:
+        def _sort_key_paid(c: Any):
+            impact = _get(c, "score_impact", 0) or 0
+            is_pass = (_get(c, "status", "") or "").lower() == "pass"
+            return (is_pass, impact)
+
+        for c in sorted(checks, key=_sort_key_paid):
             out.append({
-                "id": str(c.id),
-                "check_type": c.check_type,
-                "name": c.name,
-                "status": c.status,
-                "severity": c.severity,
-                "score_impact": c.score_impact,
-                "title": c.title,
-                "summary": c.summary,
-                "why_it_matters": c.why_it_matters,
-                "how_to_fix": c.how_to_fix,
-                "estimated_fix_minutes": c.estimated_fix_minutes,
-                "documentation_url": c.documentation_url,
-                "evidence": c.evidence,
-                "confidence": c.confidence,
+                "id": str(_get(c, "id")),
+                "check_type": _get(c, "check_type"),
+                "name": _get(c, "name"),
+                "status": _get(c, "status"),
+                "severity": _get(c, "severity"),
+                "score_impact": _get(c, "score_impact", 0) or 0,
+                "title": _get(c, "title"),
+                "summary": _get(c, "summary"),
+                "why_it_matters": _get(c, "why_it_matters"),
+                "how_to_fix": _get(c, "how_to_fix"),
+                "estimated_fix_minutes": _get(c, "estimated_fix_minutes", 0) or 0,
+                "documentation_url": _get(c, "documentation_url"),
+                "evidence": _get(c, "evidence"),
+                "confidence": _get(c, "confidence", 1.0) or 1.0,
                 "is_locked": False,
             })
         return out, 0, False
 
-    # Free plan or unauthenticated visitor: unlock top 3, redact remainder server-side
+    # Free plan or unauthenticated visitor:
+    # 1. Distinguish actionable issues (failures/warnings/negative impacts) from passing/informational checks.
+    def _is_actionable_issue(c: Any) -> bool:
+        st = (_get(c, "status", "") or "").lower()
+        impact = _get(c, "score_impact", 0) or 0
+        sev = (_get(c, "severity", "") or "").lower()
+        if st == "pass":
+            return False
+        if st in ("fail", "warning", "critical", "high"):
+            return True
+        if impact < 0:
+            return True
+        if sev in ("critical", "high", "warning", "medium") and st not in ("info", "not_applicable"):
+            return True
+        return False
+
+    issues = [c for c in checks if _is_actionable_issue(c)]
+    passes_and_info = [c for c in checks if not _is_actionable_issue(c)]
+
+    # Sort actionable issues by severity/impact: most severe first
+    sev_weights = {"critical": 4, "high": 3, "medium": 2, "warning": 2, "low": 1, "info": 0}
+    def _issue_sort_key(c: Any):
+        impact = _get(c, "score_impact", 0) or 0
+        sev = (_get(c, "severity", "") or "").lower()
+        return (impact, -sev_weights.get(sev, 0))
+
+    sorted_issues = sorted(issues, key=_issue_sort_key)
+
     out = []
     locked_count = 0
-    for idx, c in enumerate(sorted_checks):
+
+    # Top 3 actionable issues unlocked with full evidence and remediation
+    for idx, c in enumerate(sorted_issues):
         if idx < 3:
             out.append({
-                "id": str(c.id),
-                "check_type": c.check_type,
-                "name": c.name,
-                "status": c.status,
-                "severity": c.severity,
-                "score_impact": c.score_impact,
-                "title": c.title,
-                "summary": c.summary,
-                "why_it_matters": c.why_it_matters,
-                "how_to_fix": c.how_to_fix,
-                "estimated_fix_minutes": c.estimated_fix_minutes,
-                "documentation_url": c.documentation_url,
-                "evidence": c.evidence,
-                "confidence": c.confidence,
+                "id": str(_get(c, "id")),
+                "check_type": _get(c, "check_type"),
+                "name": _get(c, "name"),
+                "status": _get(c, "status"),
+                "severity": _get(c, "severity"),
+                "score_impact": _get(c, "score_impact", 0) or 0,
+                "title": _get(c, "title"),
+                "summary": _get(c, "summary"),
+                "why_it_matters": _get(c, "why_it_matters"),
+                "how_to_fix": _get(c, "how_to_fix"),
+                "estimated_fix_minutes": _get(c, "estimated_fix_minutes", 0) or 0,
+                "documentation_url": _get(c, "documentation_url"),
+                "evidence": _get(c, "evidence"),
+                "confidence": _get(c, "confidence", 1.0) or 1.0,
                 "is_locked": False,
             })
         else:
             locked_count += 1
-            # Redacted representation: ZERO technical detail or remediation leakage
+            # Redacted representation: remediation, evidence, and URLs protected
+            # Original status, severity, score_impact, name, and title are preserved
             out.append({
-                "id": str(c.id),
-                "check_type": c.check_type,
-                "name": f"Security Finding #{idx + 1}",
-                "status": "locked",
-                "severity": c.severity,
-                "score_impact": 0,
-                "title": f"Security Assessment Finding #{idx + 1}",
+                "id": str(_get(c, "id")),
+                "check_type": _get(c, "check_type"),
+                "name": _get(c, "name"),
+                "status": _get(c, "status"),
+                "severity": _get(c, "severity"),
+                "score_impact": _get(c, "score_impact", 0) or 0,
+                "title": _get(c, "title"),
                 "summary": "This finding requires a SiteSecura upgraded subscription to view technical evidence and remediation steps.",
                 "why_it_matters": None,
                 "how_to_fix": None,
-                "estimated_fix_minutes": 0,
+                "estimated_fix_minutes": _get(c, "estimated_fix_minutes", 0) or 0,
                 "documentation_url": None,
                 "evidence": None,
-                "confidence": 1.0,
+                "confidence": _get(c, "confidence", 1.0) or 1.0,
                 "is_locked": True,
             })
+
+    # Passing & informational checks: 100% visible, never locked, status preserved
+    for c in passes_and_info:
+        out.append({
+            "id": str(_get(c, "id")),
+            "check_type": _get(c, "check_type"),
+            "name": _get(c, "name"),
+            "status": _get(c, "status"),
+            "severity": _get(c, "severity"),
+            "score_impact": _get(c, "score_impact", 0) or 0,
+            "title": _get(c, "title"),
+            "summary": _get(c, "summary"),
+            "why_it_matters": _get(c, "why_it_matters"),
+            "how_to_fix": _get(c, "how_to_fix"),
+            "estimated_fix_minutes": _get(c, "estimated_fix_minutes", 0) or 0,
+            "documentation_url": _get(c, "documentation_url"),
+            "evidence": _get(c, "evidence"),
+            "confidence": _get(c, "confidence", 1.0) or 1.0,
+            "is_locked": False,
+        })
 
     return out, locked_count, (locked_count > 0)

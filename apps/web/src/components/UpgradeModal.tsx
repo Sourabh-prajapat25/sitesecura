@@ -17,6 +17,7 @@ import {
   Building2,
   Loader2,
   CheckCircle2,
+  Upload,
 } from "lucide-react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { api } from "@/lib/api";
@@ -35,6 +36,7 @@ export type UpgradeContextType =
   | "security_badge"
   | "team"
   | "white_label"
+  | "bulk_import"
   | "general";
 
 interface UpgradeModalProps {
@@ -183,6 +185,19 @@ const CONTEXT_CONFIGS: Record<
     ],
     plan: "agency",
     icon: Building2,
+  },
+  bulk_import: {
+    title: "Agency & Pro Bulk Website Management",
+    description:
+      "Seamlessly import and export large website portfolios using standard CSV files to accelerate client onboardings and automated scans.",
+    benefits: [
+      "Bulk import up to 100 websites simultaneously",
+      "One-click portfolio CSV export",
+      "Multi-domain vulnerability baselining",
+      "Includes daily automated scans and team access",
+    ],
+    plan: "pro",
+    icon: Upload,
   },
   general: {
     title: "Upgrade Your SiteSecura Protection",
@@ -344,19 +359,19 @@ export function UpgradeModal({
         aria-labelledby="upgrade-modal-title"
         className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-sm animate-in fade-in duration-200"
       >
-        <div className="bg-white dark:bg-[#111C2E] rounded-2xl max-w-lg w-full p-6 sm:p-8 shadow-2xl border border-slate-100 dark:border-slate-800 relative overflow-hidden">
+        <div className="bg-white dark:bg-[#111C2E] rounded-2xl max-w-lg w-full max-h-[calc(100vh-2rem)] overflow-y-auto p-6 sm:p-8 shadow-2xl border border-slate-100 dark:border-slate-800 relative">
           {/* Close Button */}
           <button
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            className="absolute top-3 right-3 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
 
           {/* Header Controls: Icon + Currency / Interval Badges */}
-          <div className="flex items-start justify-between mb-4 pr-8">
+          <div className="flex items-start justify-between mb-4 pr-10">
             <div className="w-12 h-12 rounded-xl bg-sky-50 dark:bg-sky-950/60 text-sky-600 dark:text-sky-400 flex items-center justify-center border border-sky-100 dark:border-sky-800 shrink-0">
               <IconComponent className="w-6 h-6" />
             </div>
@@ -369,7 +384,7 @@ export function UpgradeModal({
                   <button
                     type="button"
                     onClick={() => setCurrency("inr")}
-                    className={`px-2 py-1 rounded-md text-[11px] font-bold transition-all ${
+                    className={`min-h-[38px] sm:min-h-0 px-3 py-1.5 sm:px-2 sm:py-1 rounded-md text-[11px] font-bold transition-all flex items-center justify-center ${
                       currency === "inr"
                         ? "bg-white dark:bg-sky-950 text-sky-600 dark:text-sky-400 shadow-xs"
                         : "text-slate-500 hover:text-slate-700 dark:hover:text-slate-300"
@@ -380,7 +395,7 @@ export function UpgradeModal({
                   <button
                     type="button"
                     onClick={() => setCurrency("usd")}
-                    className={`px-2 py-1 rounded-md text-[11px] font-bold transition-all ${
+                    className={`min-h-[38px] sm:min-h-0 px-3 py-1.5 sm:px-2 sm:py-1 rounded-md text-[11px] font-bold transition-all flex items-center justify-center ${
                       currency === "usd"
                         ? "bg-white dark:bg-sky-950 text-sky-600 dark:text-sky-400 shadow-xs"
                         : "text-slate-500 hover:text-slate-700 dark:hover:text-slate-300"
@@ -395,7 +410,7 @@ export function UpgradeModal({
                   <button
                     type="button"
                     onClick={() => setInterval("month")}
-                    className={`px-2 py-1 rounded-md text-[11px] font-bold transition-all ${
+                    className={`min-h-[38px] sm:min-h-0 px-3 py-1.5 sm:px-2 sm:py-1 rounded-md text-[11px] font-bold transition-all flex items-center justify-center ${
                       interval === "month"
                         ? "bg-white dark:bg-sky-950 text-sky-600 dark:text-sky-400 shadow-xs"
                         : "text-slate-500 hover:text-slate-700 dark:hover:text-slate-300"
@@ -406,7 +421,7 @@ export function UpgradeModal({
                   <button
                     type="button"
                     onClick={() => setInterval("year")}
-                    className={`px-2 py-1 rounded-md text-[11px] font-bold transition-all flex items-center gap-1 ${
+                    className={`min-h-[38px] sm:min-h-0 px-3 py-1.5 sm:px-2 sm:py-1 rounded-md text-[11px] font-bold transition-all flex items-center gap-1 justify-center ${
                       interval === "year"
                         ? "bg-white dark:bg-sky-950 text-sky-600 dark:text-sky-400 shadow-xs"
                         : "text-slate-500 hover:text-slate-700 dark:hover:text-slate-300"
@@ -532,7 +547,7 @@ export function UpgradeModal({
                     type="button"
                     onClick={() => handleUpgrade("pro")}
                     disabled={loading || verifying}
-                    className="w-full py-2.5 px-4 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold rounded-xl text-xs transition-colors cursor-pointer"
+                    className="w-full min-h-[44px] py-2.5 px-4 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold rounded-xl text-xs transition-colors cursor-pointer flex items-center justify-center"
                   >
                     Need more scale? View Pro Plan ({getPlanPriceFormatted("pro")}) with 10 websites & AI Advisor
                   </button>
@@ -543,7 +558,7 @@ export function UpgradeModal({
                     type="button"
                     onClick={() => handleUpgrade("basic")}
                     disabled={loading || verifying}
-                    className="w-full py-2.5 px-4 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold rounded-xl text-xs transition-colors cursor-pointer"
+                    className="w-full min-h-[44px] py-2.5 px-4 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold rounded-xl text-xs transition-colors cursor-pointer flex items-center justify-center"
                   >
                     Or start with Basic Plan ({getPlanPriceFormatted("basic")}) for 2 websites & weekly monitoring
                   </button>
@@ -554,7 +569,7 @@ export function UpgradeModal({
                     type="button"
                     onClick={() => handleUpgrade("agency")}
                     disabled={loading || verifying}
-                    className="w-full py-2.5 px-4 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold rounded-xl text-xs transition-colors cursor-pointer"
+                    className="w-full min-h-[44px] py-2.5 px-4 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold rounded-xl text-xs transition-colors cursor-pointer flex items-center justify-center"
                   >
                     Need agency scale? Upgrade to Agency ({getPlanPriceFormatted("agency")}) with 100 websites & white-labeling
                   </button>
@@ -565,7 +580,7 @@ export function UpgradeModal({
                     type="button"
                     onClick={() => handleUpgrade("pro")}
                     disabled={loading || verifying}
-                    className="w-full py-2.5 px-4 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold rounded-xl text-xs transition-colors cursor-pointer"
+                    className="w-full min-h-[44px] py-2.5 px-4 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold rounded-xl text-xs transition-colors cursor-pointer flex items-center justify-center"
                   >
                     Or upgrade to Pro Plan ({getPlanPriceFormatted("pro")}) for 10 websites & team seats
                   </button>

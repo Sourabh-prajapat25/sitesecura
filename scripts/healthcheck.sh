@@ -63,6 +63,15 @@ else
     echo "WARNING: Celery worker did not respond to ping!"
 fi
 
+# 5b. Check Celery Beat Scheduler
+echo "Checking Celery Beat scheduler status..."
+BEAT_RUNNING=$(docker compose -f "${COMPOSE_FILE}" ps beat --format '{{.State}}' 2>/dev/null || echo "unknown")
+if [ "${BEAT_RUNNING}" = "running" ]; then
+    echo "Celery Beat Scheduler: OK (running)"
+else
+    echo "WARNING: Celery Beat scheduler container is not running (State: ${BEAT_RUNNING})!"
+fi
+
 # 6. Check Host Disk Usage Threshold
 echo "Checking Host Disk Space..."
 DISK_USAGE=$(df -h / | awk 'NR==2 {print $5}' | tr -d '%')

@@ -38,6 +38,7 @@ import {
   RobotsSitemapCheckResponse,
   CspPolicyAnalyzeRequest,
   CspPolicyAnalyzeResponse,
+  BulkImportResponse,
 } from "@/types";
 
 export const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000/api/v1";
@@ -523,6 +524,28 @@ export const api = {
 
   deleteWebsite: async (id: string): Promise<void> => {
     return fetchWithAuth(`/websites/${id}`, { method: "DELETE" });
+  },
+
+  bulkImportWebsites: async (file: File): Promise<BulkImportResponse> => {
+    const formData = new FormData();
+    formData.append("file", file);
+    return fetchWithAuth("/websites/bulk-import", {
+      method: "POST",
+      body: formData,
+    });
+  },
+
+  exportWebsitesCsv: async (): Promise<Blob> => {
+    const token = await getAuthToken();
+    if (!token) throw new Error("Authentication required to export website portfolio.");
+    const res = await fetch(`${API_BASE}/websites/export`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => null);
+      throw new Error(errData?.detail?.error?.message || errData?.detail || "Failed to export websites CSV.");
+    }
+    return res.blob();
   },
 
   triggerWebsiteScan: async (id: string): Promise<Scan> => {

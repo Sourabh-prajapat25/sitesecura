@@ -247,7 +247,7 @@ By applying calibrated deductions for these defensive omissions, SiteSecura enco
       { slug: "team-roles-and-whitelabeling", category: "agency", title: "Agency White-Labeling & Team Roles" },
     ],
     relatedTools: [
-      { title: "DNS Lookup Tool", href: "/tools/dns-lookup", badge: "DNS Check" },
+      { title: "DNS Lookup Tool", href: "/tools/dns-checker", badge: "DNS Check" },
       { title: "Website Security Checker", href: "/tools/website-security-checker", badge: "Scanner" },
     ],
     content: `## Why Domain Verification Matters
@@ -681,7 +681,7 @@ Paste your active or proposed policy into the SiteSecura [CSP Policy Analyzer](/
     ],
     relatedTools: [
       { title: "Email Security Checker (SPF/DMARC)", href: "/tools/email-security-checker", badge: "Email Tool" },
-      { title: "DNS Lookup Tool", href: "/tools/dns-lookup", badge: "DNS Records" },
+      { title: "DNS Lookup Tool", href: "/tools/dns-checker", badge: "DNS Records" },
     ],
     content: `## Why Domain Email Security Matters
 
@@ -748,7 +748,7 @@ Add a \`TXT\` record at the \`_dmarc\` subdomain:
 
 Test your DNS and email authentication setup using SiteSecura's free tools:
 - Use the [Email Security Checker](/tools/email-security-checker) to validate SPF syntax, DMARC policy strength, and alignment.
-- Use the [DNS Lookup Tool](/tools/dns-lookup) to inspect real-time authoritative \`TXT\`, \`MX\`, and \`SOA\` records directly from upstream nameservers.
+- Use the [DNS Lookup Tool](/tools/dns-checker) to inspect real-time authoritative \`TXT\`, \`MX\`, and \`SOA\` records directly from upstream nameservers.
 `,
   },
   {
@@ -944,7 +944,7 @@ To configure notification settings for your workspace:
     ],
     relatedTools: [
       { title: "Website Security Checker", href: "/tools/website-security-checker", badge: "Scanner" },
-      { title: "DNS Lookup Tool", href: "/tools/dns-lookup", badge: "DNS Tool" },
+      { title: "DNS Lookup Tool", href: "/tools/dns-checker", badge: "DNS Tool" },
     ],
     content: `## Purpose of the Agency Tier
 

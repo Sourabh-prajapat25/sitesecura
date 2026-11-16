@@ -42,6 +42,7 @@ storage/reports/*.pdf
 /storage/test_reports/*
 /tests/out_branding/*
 /tests/*.sqlite3
+/tools/
 
 # IDE
 .idea/
@@ -64,3 +65,10 @@ Thumbs.db
 
 # Local test output
 /test_score_layout.pdf
+
+# Private browser profiles, QA data and temporary workspace
+/scratch/
+
+# Local Git history backups and cleanup checkout
+/sitesecura-before-reset.bundle
+/sitesecura-github-cleanup/

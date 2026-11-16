@@ -9,7 +9,7 @@ import csv
 import io
 from datetime import datetime, timezone, timedelta
 from typing import Optional, Dict, Any, List
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, status
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, status, Response
 from fastapi.responses import FileResponse
 from sqlalchemy import select, desc
 from sqlalchemy.orm import selectinload
@@ -818,6 +818,45 @@ async def bulk_import_websites(
     )
 
 
+@router.get("/export")
+async def export_websites_csv(
+    auth: AuthContext = Depends(get_current_auth_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """Agency & Pro feature: Exports user's registered websites to a standardized CSV."""
+    require_feature(auth.plan, "bulk_import")
+
+    stmt = (
+        select(Website)
+        .where(Website.organization_id == auth.organization.id)
+        .order_by(Website.created_at.desc())
+    )
+    result = await db.execute(stmt)
+    websites = result.scalars().all()
+
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow(["domain", "name", "created_at", "last_scan_score", "monitoring_enabled"])
+    for w in websites:
+        writer.writerow([
+            w.domain,
+            w.name or w.domain,
+            w.created_at.isoformat() if w.created_at else "",
+            w.last_scan_score if w.last_scan_score is not None else "",
+            "yes" if w.monitoring_enabled else "no",
+        ])
+
+    csv_data = output.getvalue()
+    return Response(
+        content=csv_data,
+        media_type="text/csv",
+        headers={
+            "Content-Disposition": 'attachment; filename="sitesecura-websites.csv"',
+            "Cache-Control": "no-cache",
+        },
+    )
+
+
 # =========================================================================
 # PHASE C: DEDICATED WEBSITE MONITORING ENDPOINTS
 # =========================================================================
@@ -864,6 +903,7 @@ async def enable_website_monitoring(
             enabled=True,
             frequency=frequency,
             status="active",
+            execution_state="idle",
             next_run_at=now + timedelta(days=interval_days),
         )
         db.add(mon)
@@ -872,6 +912,8 @@ async def enable_website_monitoring(
         mon.organization_id = auth.organization.id
         mon.frequency = frequency
         mon.status = "active"
+        mon.execution_state = "idle"
+        mon.current_execution_id = None
         if not mon.next_run_at or mon.next_run_at <= now:
             mon.next_run_at = now + timedelta(days=interval_days)
 
@@ -945,6 +987,9 @@ async def update_website_monitoring(
         mon.enabled = new_enabled
         site.monitoring_enabled = new_enabled
         mon.status = "active" if new_enabled else "paused"
+        if not new_enabled:
+            mon.execution_state = "idle"
+            mon.current_execution_id = None
 
     if update_in.frequency is not None:
         freq = update_in.frequency
@@ -994,6 +1039,8 @@ async def disable_website_monitoring(
     if mon:
         mon.enabled = False
         mon.status = "paused"
+        mon.execution_state = "idle"
+        mon.current_execution_id = None
         site.monitoring_enabled = False
         await db.commit()
 

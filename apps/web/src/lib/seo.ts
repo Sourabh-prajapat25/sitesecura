@@ -342,3 +342,103 @@ export function buildFaqJsonLd(faqs?: BlogPostFAQ[] | null): Record<string, any>
     })),
   };
 }
+
+/**
+ * Builds Schema.org BreadcrumbList structured data for a cybersecurity tool.
+ * Adheres strictly to: Home -> Resources -> Tool Name.
+ */
+export function buildToolBreadcrumbsJsonLd(
+  toolName: string,
+  toolSlug: string
+): Record<string, any> {
+  const siteUrl = getSiteUrl();
+  return {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      {
+        "@type": "ListItem",
+        position: 1,
+        name: "Home",
+        item: siteUrl,
+      },
+      {
+        "@type": "ListItem",
+        position: 2,
+        name: "Resources",
+        item: `${siteUrl}/resources`,
+      },
+      {
+        "@type": "ListItem",
+        position: 3,
+        name: toolName,
+        item: `${siteUrl}/tools/${toolSlug}`,
+      },
+    ],
+  };
+}
+
+/**
+ * Builds Schema.org WebApplication structured data for a SiteSecura utility tool.
+ */
+export function buildToolJsonLd(options: {
+  name: string;
+  description: string;
+  slug: string;
+  applicationCategory?: string;
+}): Record<string, any> {
+  const siteUrl = getSiteUrl();
+  return {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    name: options.name,
+    description: options.description,
+    url: `${siteUrl}/tools/${options.slug}`,
+    applicationCategory: options.applicationCategory || "SecurityApplication",
+    operatingSystem: "All",
+    browserRequirements: "Requires JavaScript. Requires HTML5.",
+    offers: {
+      "@type": "Offer",
+      price: "0",
+      priceCurrency: "USD",
+    },
+    publisher: {
+      "@type": "Organization",
+      name: "SiteSecura",
+      url: siteUrl,
+    },
+  };
+}
+
+/**
+ * Builds Schema.org FAQPage structured data from general question/answer pairs.
+ * Ensures strict synchronization between visible text and structured data.
+ */
+export function buildFaqPageJsonLd(
+  faqs: Array<{ question: string; answer: string }>
+): Record<string, any> | null {
+  if (!faqs || faqs.length === 0) return null;
+
+  const validFaqs = faqs.filter(
+    (f) =>
+      f.question &&
+      f.question.trim().length > 0 &&
+      f.answer &&
+      f.answer.trim().length > 0
+  );
+
+  if (validFaqs.length === 0) return null;
+
+  return {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: validFaqs.map((f) => ({
+      "@type": "Question",
+      name: f.question.trim(),
+      acceptedAnswer: {
+        "@type": "Answer",
+        text: stripMarkdown(f.answer.trim()),
+      },
+    })),
+  };
+}

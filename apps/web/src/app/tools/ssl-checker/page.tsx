@@ -1,29 +1,31 @@
 import React from "react";
 import { Metadata } from "next";
 import { ShieldCheck, FileCode, Mail, Lock } from "lucide-react";
-import { getSiteUrl } from "@/lib/seo";
+import { getSiteUrl, buildFaqPageJsonLd } from "@/lib/seo";
 import { JsonLd } from "@/components/JsonLd";
 import {
   ToolLandingPageLayout,
   ToolCheckItem,
   SiblingToolItem,
   RelatedGuideItem,
+  RelatedGlossaryItem,
+  RelevantSolutionItem,
 } from "@/components/tools/ToolLandingPageLayout";
 import { ToolScannerLauncher } from "@/components/tools/ToolScannerLauncher";
 
 export const metadata: Metadata = {
   title: {
-    absolute: "Free SSL Certificate Checker | SiteSecura",
+    absolute: "Free SSL Certificate Checker & Expiry Test | SiteSecura",
   },
   description:
-    "Inspect supported SSL/TLS certificate details, validity, hostname matching and expiration information with SiteSecura.",
+    "Verify SSL/TLS certificate validity, expiration dates, issuing Certificate Authority, and SAN domains. Avoid browser warnings and unexpected site outages.",
   alternates: {
     canonical: `${getSiteUrl()}/tools/ssl-checker`,
   },
   openGraph: {
-    title: "Free SSL Certificate Checker | SiteSecura",
+    title: "Free SSL Certificate Checker & Expiry Test | SiteSecura",
     description:
-      "Inspect supported SSL/TLS certificate details, validity, hostname matching and expiration information with SiteSecura.",
+      "Verify SSL/TLS certificate validity, expiration dates, issuing Certificate Authority, and SAN domains. Avoid browser warnings and unexpected site outages.",
     url: `${getSiteUrl()}/tools/ssl-checker`,
     siteName: "SiteSecura",
     locale: "en_US",
@@ -31,9 +33,9 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Free SSL Certificate Checker | SiteSecura",
+    title: "Free SSL Certificate Checker & Expiry Test | SiteSecura",
     description:
-      "Inspect SSL/TLS expiration, validity, issuer CA, and SAN coverage with SiteSecura.",
+      "Inspect SSL/TLS expiration, validity, issuer CA, and SAN coverage with SiteSecura to prevent site outages.",
   },
 };
 
@@ -180,26 +182,105 @@ export default function SslCheckerPage() {
         "Verify DNS email-authentication records to stop spoofing and ensure legitimate business email delivery.",
       iconName: "email",
     },
+    {
+      name: "DNS Checker",
+      slug: "dns-checker",
+      badge: "DNS Records",
+      description:
+        "Inspect domain DNS records (A, AAAA, MX, TXT, CNAME, CAA) with real-time resolution and record explanations.",
+      iconName: "dns",
+    },
+    {
+      name: "CSP Policy Analyzer",
+      slug: "csp-policy-analyzer",
+      badge: "CSP Hardening",
+      description:
+        "Evaluate Content Security Policy directives against W3C Level 3 recommendations.",
+      iconName: "headers",
+    },
   ];
 
   const relatedGuides: RelatedGuideItem[] = [
     {
-      title: "HTTPS vs SSL vs TLS: What's the Difference?",
-      slug: "https-vs-ssl-vs-tls-difference",
-      category: "SSL/TLS",
-      readingTimeMinutes: 6,
+      title: "SSL/TLS Certificate Validity, Handshakes & Renewal Thresholds",
+      slug: "/docs/security-checks/ssl-tls-certificates",
+      category: "Technical Docs",
+      readingTimeMinutes: 7,
     },
     {
-      title: "What Is Website Security? A Complete Beginner's Guide",
-      slug: "what-is-website-security-beginners-guide",
-      category: "Website Security",
+      title: "SSL Certificate Errors Explained: Causes and Step-by-Step Fixes",
+      slug: "ssl-certificate-errors-explained-causes-and-fixes",
+      category: "SSL & TLS",
+      readingTimeMinutes: 7,
+    },
+    {
+      title: "Understanding SiteSecura Security Scores & Severity Grades",
+      slug: "/docs/getting-started/understanding-security-scores",
+      category: "Technical Docs",
       readingTimeMinutes: 5,
     },
+  ];
+
+  const relevantSolutions: RelevantSolutionItem[] = [
     {
-      title: "How to Check Your Website Security",
-      slug: "how-to-check-your-website-security",
-      category: "Website Security",
-      readingTimeMinutes: 6,
+      title: "Developers & DevOps",
+      href: "/solutions/developers",
+      badge: "Automated TLS Verification",
+      description:
+        "Verify certificate provisioning in staging environments and catch renewal failures before user-facing outages.",
+    },
+    {
+      title: "E-commerce & Stores",
+      href: "/solutions/ecommerce",
+      badge: "Checkout Trust Protection",
+      description:
+        "Eliminate browser privacy interstitial warnings on payment gateways that destroy shopper trust and sales.",
+    },
+    {
+      title: "Digital Agencies",
+      href: "/solutions/agencies",
+      badge: "Client Portfolio Monitoring",
+      description:
+        "Automate SSL expiration tracking across hundreds of client websites with proactive email and Slack alerts.",
+    },
+  ];
+
+  const relatedGlossaryTerms: RelatedGlossaryItem[] = [
+    {
+      term: "SSL Certificate",
+      slug: "ssl-certificate",
+      definition:
+        "A digital file that binds a cryptographic public key to an organization's identity, enabling encrypted HTTPS connections.",
+    },
+    {
+      term: "TLS (Transport Layer Security)",
+      slug: "tls",
+      definition:
+        "The modern cryptographic protocol succeeding SSL that provides secure end-to-end communication across the internet.",
+    },
+    {
+      term: "Certificate Authority (CA)",
+      slug: "certificate-authority",
+      definition:
+        "A trusted organization that verifies domain ownership and issues cryptographically signed SSL/TLS certificates.",
+    },
+    {
+      term: "Certificate Expiration",
+      slug: "certificate-expiration",
+      definition:
+        "The predefined end date of a digital certificate's validity, after which browsers display severe security warnings.",
+    },
+    {
+      term: "SAN (Subject Alternative Name)",
+      slug: "san",
+      definition:
+        "An extension specifying all domain names and subdomains protected by a single SSL/TLS certificate.",
+    },
+    {
+      term: "TLS Handshake",
+      slug: "tls-handshake",
+      definition:
+        "The cryptographic negotiation between client and server establishing cipher suites, session keys, and identity proof.",
     },
   ];
 
@@ -235,8 +316,17 @@ export default function SslCheckerPage() {
     url: `${siteUrl}/tools/ssl-checker`,
     applicationCategory: "SecurityApplication",
     operatingSystem: "All",
+    browserRequirements: "Requires JavaScript. Requires HTML5.",
     description:
       "Inspect SSL/TLS certificate validity, expiration days, issuer chain, and SAN coverage for public websites.",
+    featureList: [
+      "Direct Port 443 TLS Connection with Socket IP Pinning",
+      "X.509 Certificate Validity & Expiration Countdown",
+      "Certificate Authority (CA) Issuer Chain Verification",
+      "Subject Alternative Name (SAN) Hostname Matching",
+      "Negotiated TLS Protocol Version (TLS 1.2 / TLS 1.3)",
+      "Active Cipher Suite Inspection",
+    ],
     offers: {
       "@type": "Offer",
       price: "0",
@@ -248,6 +338,8 @@ export default function SslCheckerPage() {
       url: siteUrl,
     },
   };
+
+  const faqSchema = buildFaqPageJsonLd(faqs);
 
   const remediationOverview = (
     <div className="space-y-4">
@@ -287,6 +379,7 @@ export default function SslCheckerPage() {
     <>
       <JsonLd data={breadcrumbSchema} />
       <JsonLd data={softwareSchema} />
+      <JsonLd data={faqSchema} />
       <ToolLandingPageLayout
         toolName="SSL Certificate Checker"
         eyebrow="TLS TRANSPORT ENCRYPTION AUDIT"
@@ -311,6 +404,8 @@ export default function SslCheckerPage() {
         faqs={faqs}
         siblingTools={siblingTools}
         relatedGuides={relatedGuides}
+        relatedGlossaryTerms={relatedGlossaryTerms}
+        relevantSolutions={relevantSolutions}
       />
     </>
   );

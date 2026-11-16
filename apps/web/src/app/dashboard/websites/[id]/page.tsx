@@ -28,6 +28,7 @@ import { UpgradeModal, UpgradeContextType } from "@/components/UpgradeModal";
 import { canAccessMonitoring } from "@/lib/entitlements";
 import { Website, Scan, ScanCheck } from "@/types";
 import { useAuth } from "@/components/auth/AuthProvider";
+import { useToast } from "@/components/ui/Toast";
 
 // Security Command Center Components
 import { WebsiteHeader } from "@/components/security-center/WebsiteHeader";
@@ -72,6 +73,7 @@ function getFindingPriority(c: ScanCheck): number {
 
 export default function WebsiteDetailPage() {
   const { isAuthenticated, loading: authLoading, plan } = useAuth();
+  const { toast } = useToast();
   const params = useParams();
   const siteId = params.id as string;
   const router = useRouter();
@@ -135,11 +137,13 @@ export default function WebsiteDetailPage() {
 
   const handleScanNow = async () => {
     setScanning(true);
+    toast.info("Scan Initiated", "Triggering on-demand security check...");
     try {
       await api.triggerWebsiteScan(siteId);
       await loadData();
+      toast.success("Scan Completed", "Security posture metrics updated.");
     } catch (err: any) {
-      alert(err.message || "Failed to start scan.");
+      toast.error("Scan Failed", err.message || "Failed to start scan.");
     } finally {
       setScanning(false);
     }
@@ -148,10 +152,12 @@ export default function WebsiteDetailPage() {
   const handleDownloadPdf = async () => {
     if (!website) return;
     setDownloadingPdf(true);
+    toast.info("Generating Report", "Building comprehensive executive PDF report...");
     try {
       await api.downloadWebsitePdf(website.id, website?.normalized_domain);
+      toast.success("Report Saved", "Executive PDF report downloaded.");
     } catch (err: any) {
-      alert(err.message || "Failed to download PDF report.");
+      toast.error("Download Failed", err.message || "Failed to download PDF report.");
     } finally {
       setDownloadingPdf(false);
     }
@@ -159,10 +165,12 @@ export default function WebsiteDetailPage() {
 
   const handleDownloadScanPdf = async (scanId: string) => {
     setDownloadingScanId(scanId);
+    toast.info("Generating Report", "Building scan audit report...");
     try {
       await api.downloadScanPdf(scanId, website?.normalized_domain);
+      toast.success("Report Saved", "Scan audit report downloaded.");
     } catch (err: any) {
-      alert(err.message || "Failed to download PDF report.");
+      toast.error("Download Failed", err.message || "Failed to download PDF report.");
     } finally {
       setDownloadingScanId(null);
     }
@@ -178,13 +186,15 @@ export default function WebsiteDetailPage() {
     try {
       if (website.monitoring_enabled) {
         await api.disableWebsiteMonitoring(siteId);
+        toast.info("Monitoring Paused", `Continuous scanning disabled for ${website.domain}.`);
       } else {
         await api.enableWebsiteMonitoring(siteId, website.monitoring_frequency || "weekly");
+        toast.success("Monitoring Activated", `Continuous scanning enabled for ${website.domain}.`);
       }
       const updated = await api.getWebsite(siteId);
       setWebsite(updated);
     } catch (err: any) {
-      alert(err.message || "Failed to update monitoring status.");
+      toast.error("Update Failed", err.message || "Failed to update monitoring status.");
     } finally {
       setActionLoading(false);
     }
@@ -201,8 +211,9 @@ export default function WebsiteDetailPage() {
       await api.updateWebsiteMonitoring(siteId, { frequency });
       const updated = await api.getWebsite(siteId);
       setWebsite(updated);
+      toast.success("Frequency Updated", `Continuous scan cadence set to ${frequency}.`);
     } catch (err: any) {
-      alert(err.message || "Failed to update frequency.");
+      toast.error("Update Failed", err.message || "Failed to update frequency.");
     } finally {
       setActionLoading(false);
     }

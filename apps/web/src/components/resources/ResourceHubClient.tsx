@@ -115,7 +115,7 @@ export const ALL_UTILITY_TOOLS: UtilityToolDefinition[] = [
     title: "DNS Lookup Tool",
     description:
       "Query forward DNS records (A, AAAA, MX, NS, TXT, SOA, CAA) with real-time resolution, TTL timings, authoritative nameservers, and CAA issuance rules.",
-    href: "/tools/dns-lookup",
+    href: "/tools/dns-checker",
     badge: "DNS Utility",
     category: "network",
     categoryLabel: "Network & DNS",

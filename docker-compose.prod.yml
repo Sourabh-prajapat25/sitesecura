@@ -22,6 +22,8 @@ volumes:
     driver: local
   storage_reports:
     driver: local
+  celerybeat_data:
+    driver: local
   nginx_ssl:
     driver: local
   certbot_www:
@@ -83,6 +85,7 @@ services:
   # 3. FastAPI Application Backend (Private - No public host ports)
   # ----------------------------------------------------------------------------
   api:
+    image: scanly-api:${RELEASE_TAG:-latest}
     build:
       context: .
       dockerfile: infra/Dockerfile.api
@@ -93,7 +96,7 @@ services:
     environment:
       ENVIRONMENT: production
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-scanly}
-      DATABASE_URL_SYNC: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-scanly}
+      DATABASE_URL_SYNC: postgresql+psycopg2://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-scanly}
       REDIS_URL: redis://redis:6379/0
       CELERY_BROKER_URL: redis://redis:6379/0
       CELERY_RESULT_BACKEND: redis://redis:6379/0
@@ -123,6 +126,7 @@ services:
   # 4. Celery Worker (Executes Scans, Reports & Background Tasks)
   # ----------------------------------------------------------------------------
   worker:
+    image: scanly-worker:${RELEASE_TAG:-latest}
     build:
       context: .
       dockerfile: infra/Dockerfile.worker
@@ -133,7 +137,7 @@ services:
     environment:
       ENVIRONMENT: production
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-scanly}
-      DATABASE_URL_SYNC: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-scanly}
+      DATABASE_URL_SYNC: postgresql+psycopg2://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-scanly}
       REDIS_URL: redis://redis:6379/0
       CELERY_BROKER_URL: redis://redis:6379/0
       CELERY_RESULT_BACKEND: redis://redis:6379/0
@@ -157,19 +161,23 @@ services:
   # 5. Celery Beat Scheduler (Single Active Instance - Stale Scans & Monitoring)
   # ----------------------------------------------------------------------------
   beat:
+    image: scanly-worker:${RELEASE_TAG:-latest}
     build:
       context: .
       dockerfile: infra/Dockerfile.worker
     container_name: scanly-prod-beat
     restart: unless-stopped
-    command: ["celery", "-A", "app.tasks.celery_app.celery_app", "beat", "--loglevel=info"]
+    command: ["celery", "-A", "app.tasks.celery_app.celery_app", "beat", "--loglevel=info", "-s", "/var/lib/celery/beat-schedule"]
     env_file:
       - ${ENV_FILE:-.env.production}
     environment:
       ENVIRONMENT: production
-      DATABASE_URL_SYNC: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-scanly}
+      DATABASE_URL_SYNC: postgresql+psycopg2://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-scanly}
       REDIS_URL: redis://redis:6379/0
       CELERY_BROKER_URL: redis://redis:6379/0
+      CELERYBEAT_SCHEDULE_FILENAME: /var/lib/celery/beat-schedule
+    volumes:
+      - celerybeat_data:/var/lib/celery
     networks:
       - scanly_prod_net
     depends_on:
@@ -187,6 +195,7 @@ services:
   # 6. Next.js Web Frontend (Private - No public host ports)
   # ----------------------------------------------------------------------------
   web:
+    image: scanly-web:${RELEASE_TAG:-latest}
     build:
       context: .
       dockerfile: infra/Dockerfile.web
@@ -195,6 +204,8 @@ services:
         NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-https://sitesecura.com}
     container_name: scanly-prod-web
     restart: unless-stopped
+    environment:
+      INTERNAL_API_URL: http://api:8000/api/v1
     networks:
       - scanly_prod_net
     depends_on:

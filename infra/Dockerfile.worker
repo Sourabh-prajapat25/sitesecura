@@ -12,17 +12,17 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 COPY apps/api/requirements.txt /app/requirements.txt
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir --default-timeout=100 -r requirements.txt
 
 COPY scanner /scanner
 COPY apps/api /app/apps/api
 
 RUN groupadd -r scanly && useradd -r -g scanly -d /app -s /sbin/nologin scanly \
-    && mkdir -p /storage/reports /app/secrets \
-    && chown -R scanly:scanly /app /scanner /storage/reports
+    && mkdir -p /storage/reports /app/secrets /var/lib/celery \
+    && chown -R scanly:scanly /app /scanner /storage/reports /var/lib/celery
 
 USER scanly
 
-ENV PYTHONPATH="/app/apps/api:/scanner:${PYTHONPATH}"
+ENV PYTHONPATH="/app/apps/api:/scanner:/"
 
 CMD ["celery", "-A", "app.tasks.celery_app.celery_app", "worker", "--loglevel=info", "-c", "2"]

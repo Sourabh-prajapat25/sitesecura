@@ -1339,11 +1339,15 @@ export interface MonitoringConfig {
   frequency: "weekly" | "daily";
   last_run_at?: string;
   next_run_at?: string;
-  status: "active" | "failing" | "paused";
+  status: "active" | "failing" | "error" | "paused";
   last_scan_id?: string;
   last_success_at?: string;
   last_failure_at?: string;
   last_error?: string;
+  execution_state?: "idle" | "queued" | "running" | "completed" | "failed" | "retry_pending";
+  last_dispatched_at?: string;
+  last_scan_started_at?: string;
+  retry_count?: number;
   created_at: string;
   updated_at: string;
 }
@@ -1363,6 +1367,20 @@ export interface Website {
   monitoring?: MonitoringConfig;
   created_at: string;
   updated_at: string;
+}
+
+export interface BulkImportRowResult {
+  domain: string;
+  name: string;
+  status: "imported" | "duplicate" | "invalid" | "limit_reached" | string;
+  reason?: string | null;
+}
+
+export interface BulkImportResponse {
+  total_processed: number;
+  imported_count: number;
+  skipped_count: number;
+  results: BulkImportRowResult[];
 }
 
 export interface UserProfile {

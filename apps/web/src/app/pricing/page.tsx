@@ -5,12 +5,16 @@ import { Footer } from "@/components/Footer";
 import { PricingContent } from "@/components/pricing/PricingContent";
 import { PRICING_PLANS, PRICING_PAGE_FAQS } from "@/lib/constants";
 
+import { getSiteUrl } from "@/lib/seo";
+
 export const metadata: Metadata = {
-  title: "SiteSecura Pricing | Website Security Plans",
+  title: {
+    absolute: "SiteSecura Pricing | Free, Pro & Agency Plans",
+  },
   description:
     "Compare SiteSecura Free, Basic, Pro, and Agency plans. Choose flexible monthly or annual pricing for website security scanning, monitoring, alerts, and reporting.",
   alternates: {
-    canonical: "/pricing",
+    canonical: `${getSiteUrl()}/pricing`,
   },
   openGraph: {
     title: "SiteSecura Pricing | Website Security Plans",

@@ -91,17 +91,17 @@ export function CspPolicyForm({
   };
 
   return (
-    <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/90 shadow-sm space-y-6 text-left">
+    <div className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-8 border border-slate-200/90 shadow-sm space-y-6 text-left max-w-full overflow-hidden">
       {/* Mode Switcher Tabs */}
       <div className="flex items-center justify-between pb-2 border-b border-slate-100 flex-wrap gap-2">
-        <div className="flex items-center p-1 bg-slate-100 rounded-2xl gap-1">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center p-1 bg-slate-100 rounded-2xl gap-1 w-full sm:w-auto">
           <button
             type="button"
             onClick={() => {
               setMode("paste");
               setValidationError(null);
             }}
-            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center gap-2 ${
+            className={`min-h-[44px] sm:min-h-0 px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center justify-center gap-2 ${
               mode === "paste"
                 ? "bg-white text-slate-900 shadow-xs"
                 : "text-slate-600 hover:text-slate-900"
@@ -117,7 +117,7 @@ export function CspPolicyForm({
               setMode("remote");
               setValidationError(null);
             }}
-            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center gap-2 ${
+            className={`min-h-[44px] sm:min-h-0 px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center justify-center gap-2 ${
               mode === "remote"
                 ? "bg-white text-slate-900 shadow-xs"
                 : "text-slate-600 hover:text-slate-900"
@@ -144,15 +144,15 @@ export function CspPolicyForm({
               </label>
 
               {/* Policy Type Selector */}
-              <div className="flex items-center gap-2 text-xs">
-                <span className="text-slate-500 font-medium">Header Type:</span>
+              <div className="flex items-center gap-2 text-xs w-full sm:w-auto">
+                <span className="text-slate-500 font-medium shrink-0">Header Type:</span>
                 <select
                   value={policyType}
                   onChange={(e) => setPolicyType(e.target.value as "enforce" | "report_only")}
-                  className="px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-700 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                  className="w-full sm:w-auto max-w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-700 focus:outline-none focus:ring-1 focus:ring-sky-500"
                 >
-                  <option value="enforce">Content-Security-Policy (Enforce)</option>
-                  <option value="report_only">Content-Security-Policy-Report-Only</option>
+                  <option value="enforce">Enforce (Standard)</option>
+                  <option value="report_only">Report-Only</option>
                 </select>
               </div>
             </div>
@@ -169,7 +169,7 @@ export function CspPolicyForm({
                   setValidationError(null);
                 }}
                 disabled={isLoading}
-                className={`w-full p-4 bg-slate-50 border rounded-2xl text-slate-900 placeholder-slate-400 font-mono text-xs sm:text-sm focus:outline-none focus:ring-2 focus:bg-white transition-all leading-relaxed ${
+                className={`w-full p-4 bg-slate-50 border rounded-2xl text-slate-900 placeholder-slate-400 font-mono text-base sm:text-sm focus:outline-none focus:ring-2 focus:bg-white transition-all leading-relaxed ${
                   validationError
                     ? "border-rose-300 focus:ring-rose-500/20 focus:border-rose-500"
                     : "border-slate-200 focus:ring-sky-500/20 focus:border-sky-500"
