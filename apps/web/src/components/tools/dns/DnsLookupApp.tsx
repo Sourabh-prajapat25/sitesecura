@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { api } from "@/lib/api";
+import { trackContentEvent } from "@/lib/analytics";
 import { DnsLookupResponse } from "@/types";
 import { DnsLookupForm, DEFAULT_RECORD_TYPES } from "./DnsLookupForm";
 import { DnsLookupResults } from "./DnsLookupResults";
@@ -19,6 +20,12 @@ export function DnsLookupApp() {
 
     setIsLoading(true);
     setError(null);
+    trackContentEvent({
+      event_name: "start_free_scan",
+      content_type: "tool",
+      content_id: "dns-lookup",
+      source: "tool_page",
+    });
 
     try {
       const data = await api.dnsLookup({
@@ -26,6 +33,18 @@ export function DnsLookupApp() {
         record_types: selectedTypes,
       });
       setResults(data);
+      trackContentEvent({
+        event_name: "complete_free_scan",
+        content_type: "tool",
+        content_id: "dns-lookup",
+        source: "tool_page",
+      });
+      trackContentEvent({
+        event_name: "view_scan_results",
+        content_type: "scan_result",
+        content_id: "dns-lookup",
+        source: "tool_page",
+      });
     } catch (err: any) {
       console.error("DNS lookup error:", err);
       const errMsg =

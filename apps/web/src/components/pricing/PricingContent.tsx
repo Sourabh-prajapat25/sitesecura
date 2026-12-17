@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   Check,
   CheckCircle2,
@@ -11,7 +11,6 @@ import {
   ShieldCheck,
   ArrowRight,
   Sparkles,
-  Copy,
   ExternalLink,
   ChevronDown,
   Info,
@@ -28,12 +27,13 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { api } from "@/lib/api";
+import { trackContentEvent, trackFunnelEventOnce } from "@/lib/analytics";
 import { SubscriptionInfo, CheckoutSessionResponse } from "@/types";
 import {
   PRICING_PLANS,
   INR_PRICING_PLANS,
   getPricingPlans,
-  PRICING_COMPARISON_CATEGORIES,
+  getPricingComparisonCategories,
   PLAN_DIFFERENCES,
   SECURITY_TRANSPARENCY_ITEMS,
   PRICING_PAGE_FAQS,
@@ -41,30 +41,105 @@ import {
 } from "@/lib/constants";
 import { FEATURE_SLUG_BY_NAME } from "@/data/featuresData";
 import { RazorpayCheckoutModal } from "@/components/pricing/RazorpayCheckoutModal";
+import { initiatePaidCheckout } from "@/lib/checkout";
+import {
+  buildAuthFlowUrl,
+  normalizeCurrencyParam,
+  readPreferredCurrency,
+  savePreferredCurrency,
+  SupportedCurrency,
+} from "@/lib/currency";
 
 export function PricingContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { user, isAuthenticated, loading: authLoading, plan: userPlan, onboardingStatus, refreshProfile } = useAuth();
-  const [currency, setCurrency] = useState<"inr" | "usd">("inr");
-  const [billingInterval, setBillingInterval] = useState<"month" | "year">("month");
-  const [copiedPromo, setCopiedPromo] = useState(false);
-  const [bannerDismissed, setBannerDismissed] = useState(false);
+  const urlCurrency = normalizeCurrencyParam(searchParams.get("currency"));
+  const urlInterval = searchParams.get("interval")?.toLowerCase();
+  const [currency, setCurrency] = useState<SupportedCurrency>(urlCurrency || "inr");
+  const [billingInterval, setBillingInterval] = useState<"month" | "year">(
+    urlInterval === "year" || urlInterval === "yearly" ? "year" : "month"
+  );
+
+  // Sync currency from URL query param, fallback session preference, or authoritative paid subscription
+  useEffect(() => {
+    const paramCurr = normalizeCurrencyParam(searchParams.get("currency"));
+    if (paramCurr) {
+      setCurrency(paramCurr);
+      savePreferredCurrency(paramCurr);
+    } else {
+      const storedCurr = readPreferredCurrency();
+      if (storedCurr) {
+        setCurrency(storedCurr);
+      }
+    }
+  }, [searchParams]);
+
+  useEffect(() => {
+    if (!isAuthenticated || authLoading) return;
+    let mounted = true;
+    api
+      .getBilling()
+      .then((billing) => {
+        if (!mounted) return;
+        const hasPaidSub =
+          billing?.plan &&
+          billing.plan !== "free" &&
+          billing?.status &&
+          billing.status !== "canceled" &&
+          billing.status !== "expired";
+        const serverCurr = normalizeCurrencyParam(billing?.currency);
+        if (hasPaidSub && serverCurr) {
+          // Existing paid subscription currency takes precedence over temporary preference
+          setCurrency(serverCurr);
+        }
+      })
+      .catch(() => {
+        // Preserve selected currency if billing endpoint is temporarily unavailable
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [isAuthenticated, authLoading]);
+
+  const handleSelectCurrency = (nextCurrency: SupportedCurrency) => {
+    setCurrency(nextCurrency);
+    savePreferredCurrency(nextCurrency);
+    const params = new URLSearchParams(searchParams.toString());
+    params.set("currency", nextCurrency);
+    router.replace(`/pricing?${params.toString()}`, { scroll: false });
+  };
   const [openFaqIndices, setOpenFaqIndices] = useState<number[]>([0, 1]); // First 2 open by default
   const [actionLoading, setActionLoading] = useState<string | null>(null);
+  const checkoutInFlightRef = useRef<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [activeTooltip, setActiveTooltip] = useState<string | null>(null);
   const [razorpayData, setRazorpayData] = useState<CheckoutSessionResponse | null>(null);
   const [isRazorpayModalOpen, setIsRazorpayModalOpen] = useState(false);
 
   const pricingPlans = getPricingPlans(currency);
+  const comparisonCategories = getPricingComparisonCategories(currency);
   const currencySymbol = currency === "inr" ? "₹" : "$";
+  const amountLocale = currency === "inr" ? "en-IN" : "en-US";
 
-  // Copy promo code interaction
-  const handleCopyPromo = () => {
-    navigator.clipboard.writeText("SITESECURA20");
-    setCopiedPromo(true);
-    setTimeout(() => setCopiedPromo(false), 2500);
-  };
+  useEffect(() => {
+    if (!activeTooltip) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setActiveTooltip(null);
+    };
+    const handlePointerDown = (e: PointerEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && !target.closest("[data-feature-tooltip]")) {
+        setActiveTooltip(null);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("pointerdown", handlePointerDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("pointerdown", handlePointerDown);
+    };
+  }, [activeTooltip]);
 
   // Toggle FAQ accordion
   const toggleFaq = (index: number) => {
@@ -82,38 +157,80 @@ export function PricingContent() {
   };
 
   // Checkout handling for authenticated users
+  useEffect(() => {
+    trackFunnelEventOnce("pricing_page", {
+      event_name: "view_pricing",
+      content_type: "pricing",
+      content_id: "pricing_page",
+    });
+  }, []);
+
   const handleCheckout = async (planId: string) => {
+    if (checkoutInFlightRef.current || actionLoading !== null) return;
+
+    trackContentEvent({
+      event_name: "select_plan",
+      content_type: "plan",
+      content_id: `${planId}_${billingInterval}_${currency}`,
+      source: "pricing_page",
+    });
+
     if (!isAuthenticated) {
-      router.push(`/register?plan=${planId}&interval=${billingInterval}&currency=${currency}`);
+      savePreferredCurrency(currency);
+      router.push(
+        buildAuthFlowUrl("/register", {
+          plan: planId,
+          interval: billingInterval,
+          currency,
+        })
+      );
       return;
     }
 
     if (planId === "free") {
       if (onboardingStatus === "pending_plan_selection") {
+        checkoutInFlightRef.current = true;
         setActionLoading("free");
         try {
           await api.activateFreePlan();
           await refreshProfile();
         } catch {
           // Non-critical, continue to dashboard
+        } finally {
+          checkoutInFlightRef.current = false;
         }
       }
       router.push("/dashboard");
       return;
     }
 
+    checkoutInFlightRef.current = true;
     setActionLoading(planId);
     setErrorMessage(null);
 
     try {
-      const res = await api.createCheckoutSession(planId, billingInterval, currency);
-      if (res.provider === "razorpay" && res.subscription_id) {
-        setRazorpayData(res);
+      const result = await initiatePaidCheckout({
+        planId,
+        interval: billingInterval,
+        currency,
+        createSession: (p, i, c) => api.createCheckoutSession(p, i, c),
+      });
+      if (result.kind === "razorpay" && result.response) {
+        trackContentEvent({
+          event_name: "begin_checkout",
+          content_type: "billing",
+          content_id: `${planId}_${billingInterval}_${currency}`,
+          source: "pricing_page",
+        });
+        setRazorpayData(result.response);
         setIsRazorpayModalOpen(true);
-      } else if (res.checkout_url) {
-        window.location.href = res.checkout_url;
-      } else {
-        throw new Error("No checkout URL or subscription ID returned from billing service.");
+      } else if (result.kind === "redirect") {
+        trackContentEvent({
+          event_name: "begin_checkout",
+          content_type: "billing",
+          content_id: `${planId}_${billingInterval}_${currency}`,
+          source: "pricing_page",
+        });
       }
     } catch (err: any) {
       console.error("Checkout initiation error:", err);
@@ -121,79 +238,14 @@ export function PricingContent() {
         err.message || "Failed to start checkout. Please try again or contact support."
       );
       setActionLoading(null);
+      checkoutInFlightRef.current = false;
     }
   };
 
   return (
     <div className="w-full">
       {/* ========================================================================= */}
-      {/* 01. PROMOTIONAL ANNOUNCEMENT BANNER */}
-      {/* ========================================================================= */}
-      {!bannerDismissed && (
-        <aside
-          aria-label="Promotional Announcement"
-          className="relative bg-gradient-to-r from-sky-900 via-sky-800 to-indigo-950 text-white border-b border-sky-700/50 py-3 px-4 sm:px-6 shadow-sm z-30"
-        >
-          <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 text-center sm:text-left">
-            <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2.5 text-xs sm:text-sm">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-sky-500/20 text-sky-200 border border-sky-400/30 font-bold uppercase tracking-wider text-[11px]">
-                <Sparkles className="w-3.5 h-3.5 text-sky-300" />
-                Launch Special
-              </span>
-              <span className="font-semibold text-slate-100">
-                Get 20% OFF Your First Eligible Billing Period
-              </span>
-              <span className="hidden md:inline text-sky-200/80">•</span>
-              <span className="hidden md:inline text-xs text-sky-200/90 font-normal">
-                Upgrade your website security and get more protection for less.
-              </span>
-            </div>
-
-            <div className="flex items-center gap-2.5 shrink-0">
-              {/* Copy Code Pill */}
-              <button
-                type="button"
-                onClick={handleCopyPromo}
-                aria-label="Copy promotion code SITESECURA20"
-                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-white/10 hover:bg-white/20 active:bg-white/25 text-white border border-white/20 text-xs font-mono font-bold transition-all"
-                title="Click to copy promotion code"
-              >
-                {copiedPromo ? (
-                  <>
-                    <Check className="w-3.5 h-3.5 text-emerald-300" />
-                    <span className="text-emerald-300">Copied!</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="w-3.5 h-3.5 text-sky-300" />
-                    <span>SITESECURA20</span>
-                  </>
-                )}
-              </button>
-
-              {/* Explore Plans CTA */}
-              <button
-                type="button"
-                onClick={() => scrollToSection("plans-grid")}
-                className="hidden sm:inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs transition-colors shadow-xs"
-              >
-                <span>Explore Plans</span>
-                <ArrowRight className="w-3 h-3" />
-              </button>
-
-              {/* Dismiss Button */}
-              <button
-                type="button"
-                onClick={() => setBannerDismissed(true)}
-                aria-label="Dismiss promotional banner"
-                className="p-1 rounded-md text-sky-300 hover:text-white hover:bg-white/10 transition-colors ml-1"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-        </aside>
-      )}
+      {/* 01. HERO HEADER & CONTROLS */}
 
       {/* ========================================================================= */}
       {/* 02. PRICING HERO & BILLING TOGGLE */}
@@ -249,7 +301,7 @@ export function PricingContent() {
             </span>
             <span className="flex items-center gap-1.5">
               <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-              Secure payments via Razorpay & Stripe
+              Secure payments via Razorpay &amp; Dodo Payments
             </span>
           </div>
 
@@ -267,7 +319,7 @@ export function PricingContent() {
                   type="button"
                   role="tab"
                   aria-selected={currency === "inr"}
-                  onClick={() => setCurrency("inr")}
+                  onClick={() => handleSelectCurrency("inr")}
                   className={`min-h-[44px] sm:min-h-0 px-4 py-2 sm:py-1 rounded-full text-xs font-bold transition-all flex items-center justify-center cursor-pointer ${
                     currency === "inr" ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"
                   }`}
@@ -278,7 +330,7 @@ export function PricingContent() {
                   type="button"
                   role="tab"
                   aria-selected={currency === "usd"}
-                  onClick={() => setCurrency("usd")}
+                  onClick={() => handleSelectCurrency("usd")}
                   className={`min-h-[44px] sm:min-h-0 px-4 py-2 sm:py-1 rounded-full text-xs font-bold transition-all flex items-center justify-center cursor-pointer ${
                     currency === "usd" ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"
                   }`}
@@ -291,7 +343,7 @@ export function PricingContent() {
             <div
               role="tablist"
               aria-label="Billing frequency selection"
-              className="bg-slate-200/80 p-1.5 rounded-full border border-slate-300 inline-flex items-center gap-1 shadow-inner relative"
+              className="bg-slate-200/80 p-1.5 rounded-2xl sm:rounded-full border border-slate-300 inline-flex flex-wrap sm:flex-nowrap items-center justify-center gap-1 shadow-inner relative max-w-full"
             >
               {/* Monthly Button */}
               <button
@@ -299,10 +351,10 @@ export function PricingContent() {
                 role="tab"
                 aria-selected={billingInterval === "month"}
                 onClick={() => setBillingInterval("month")}
-                className={`min-h-[44px] px-5 py-2.5 sm:py-2 rounded-full text-xs sm:text-sm font-bold transition-all flex items-center justify-center cursor-pointer ${
+                className={`min-h-[44px] px-3.5 sm:px-5 py-2 rounded-xl sm:rounded-full text-xs sm:text-sm font-bold transition-all flex items-center justify-center cursor-pointer whitespace-nowrap ${
                   billingInterval === "month"
                     ? "bg-white text-slate-900 shadow-sm"
-                    : "text-slate-600 hover:text-slate-900"
+                    : "text-slate-700 hover:text-slate-900"
                 }`}
               >
                 Monthly Billing
@@ -314,15 +366,15 @@ export function PricingContent() {
                 role="tab"
                 aria-selected={billingInterval === "year"}
                 onClick={() => setBillingInterval("year")}
-                className={`min-h-[44px] px-5 py-2.5 sm:py-2 rounded-full text-xs sm:text-sm font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${
+                className={`min-h-[44px] px-3.5 sm:px-5 py-2 rounded-xl sm:rounded-full text-xs sm:text-sm font-bold transition-all flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer whitespace-nowrap ${
                   billingInterval === "year"
                     ? "bg-white text-slate-900 shadow-sm"
-                    : "text-slate-600 hover:text-slate-900"
+                    : "text-slate-700 hover:text-slate-900"
                 }`}
               >
                 <span>Annual Billing</span>
-                <span className="bg-emerald-600 text-white text-[11px] font-extrabold uppercase px-2.5 py-0.5 rounded-full shadow-2xs animate-pulse-subtle">
-                  Save 16.7% (2 Mo Free)
+                <span className="bg-emerald-700 text-white text-[10px] sm:text-[11px] font-extrabold uppercase px-2 py-0.5 rounded-full shadow-2xs">
+                  Save 16.7%
                 </span>
               </button>
             </div>
@@ -345,8 +397,10 @@ export function PricingContent() {
             <div className="shrink-0 mt-0.5">⚠️</div>
             <div className="flex-1">{errorMessage}</div>
             <button
+              type="button"
               onClick={() => setErrorMessage(null)}
-              className="text-red-500 hover:text-red-700 font-bold"
+              aria-label="Dismiss error message"
+              className="text-red-700 hover:text-red-900 font-bold px-2 py-1 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
             >
               ✕
             </button>
@@ -381,7 +435,7 @@ export function PricingContent() {
               >
                 {/* Highlight Badge */}
                 {plan.badge && (
-                  <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 bg-sky-600 text-white text-[11px] font-bold uppercase tracking-wider px-3.5 py-1 rounded-full shadow-sm whitespace-nowrap">
+                  <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 bg-sky-700 text-white text-[11px] font-bold uppercase tracking-wider px-3.5 py-1 rounded-full shadow-sm whitespace-nowrap">
                     {plan.badge}
                   </div>
                 )}
@@ -413,7 +467,7 @@ export function PricingContent() {
                       <div>
                         <div className="flex items-baseline gap-2">
                           <span className="text-4xl font-extrabold text-slate-900">
-                            {currencySymbol}{plan.yearlyAnnualTotal.toLocaleString()}
+                            {currencySymbol}{plan.yearlyAnnualTotal.toLocaleString(amountLocale)}
                           </span>
                           <span className="text-xs font-semibold text-slate-500">/year</span>
                         </div>
@@ -422,18 +476,18 @@ export function PricingContent() {
                         </p>
                         <div className="pt-1.5">
                           <span className="inline-block text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
-                            Save {currencySymbol}{plan.yearlySavings.toLocaleString()}/year (16.7% off)
+                            Save {currencySymbol}{plan.yearlySavings.toLocaleString(amountLocale)}/year (16.7% off)
                           </span>
                         </div>
                       </div>
                     ) : (
                       <div>
                         <div className="flex items-baseline gap-2">
-                          <span className="text-xs text-slate-400 line-through font-semibold">
-                            Reg. {currencySymbol}{plan.referencePrice.toLocaleString()}
+                          <span className="text-xs text-slate-500 line-through font-semibold">
+                            Reg. {currencySymbol}{plan.referencePrice.toLocaleString(amountLocale)}
                           </span>
                           <span className="text-4xl font-extrabold text-slate-900">
-                            {currencySymbol}{plan.monthlyPrice.toLocaleString()}
+                            {currencySymbol}{plan.monthlyPrice.toLocaleString(amountLocale)}
                           </span>
                           <span className="text-xs font-semibold text-slate-500">/month</span>
                         </div>
@@ -458,7 +512,7 @@ export function PricingContent() {
 
                   {/* Features List */}
                   <div className="space-y-2.5">
-                    <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
                       {plan.id === "free" ? "Included Features" : `Everything in Free, plus:`}
                     </p>
                     <ul className="space-y-2.5 text-xs text-slate-600">
@@ -478,13 +532,22 @@ export function PricingContent() {
                     <button
                       type="button"
                       disabled
-                      className="w-full py-3 px-4 rounded-xl text-xs font-bold text-center bg-slate-100 text-slate-400 cursor-not-allowed border border-slate-200"
+                      className="w-full py-3 px-4 rounded-xl text-xs font-bold text-center bg-slate-100 text-slate-600 cursor-not-allowed border border-slate-200"
                     >
                       Active Subscription
                     </button>
                   ) : plan.id === "free" ? (
                     <Link
-                      href={isAuthenticated ? "/dashboard" : "/register"}
+                      href={isAuthenticated ? "/dashboard" : buildAuthFlowUrl("/register", { currency })}
+                      onClick={() => {
+                        savePreferredCurrency(currency);
+                        trackContentEvent({
+                          event_name: "select_plan",
+                          content_type: "plan",
+                          content_id: "free",
+                          source: "pricing_page",
+                        });
+                      }}
                       className="w-full py-3 px-4 rounded-xl text-xs font-bold text-center block bg-slate-100 hover:bg-slate-200 text-slate-800 transition-colors shadow-2xs"
                     >
                       {isAuthenticated ? "Go to Dashboard" : "Start Free"}
@@ -493,17 +556,18 @@ export function PricingContent() {
                     <button
                       type="button"
                       onClick={() => handleCheckout(plan.id)}
-                      disabled={actionLoading === plan.id}
-                      className={`w-full py-3 px-4 rounded-xl text-xs font-bold text-center transition-all shadow-sm cursor-pointer disabled:opacity-60 flex items-center justify-center gap-2 ${
+                      disabled={actionLoading !== null}
+                      aria-busy={actionLoading === plan.id}
+                      className={`w-full min-h-[44px] py-3 px-4 rounded-xl text-xs font-bold text-center transition-all shadow-sm cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2 ${
                         plan.id === "pro"
-                          ? "bg-sky-600 hover:bg-sky-700 active:bg-sky-800 text-white shadow-sky-600/20"
+                          ? "bg-sky-700 hover:bg-sky-800 active:bg-sky-900 text-white shadow-sky-700/20"
                           : "bg-slate-900 hover:bg-slate-800 active:bg-slate-950 text-white"
                       }`}
                     >
                       {actionLoading === plan.id ? (
                         <>
                           <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                          <span>Connecting to {currency === "inr" ? "Razorpay" : "Stripe"}...</span>
+                          <span>{currency === "inr" ? "Connecting to Razorpay..." : "Redirecting to Dodo Payments..."}</span>
                         </>
                       ) : (
                         <>
@@ -514,7 +578,7 @@ export function PricingContent() {
                     </button>
                   )}
 
-                  <p className="text-[11px] text-slate-400 text-center font-medium">
+                  <p className="text-[11px] text-slate-600 text-center font-medium">
                     {plan.supportingText}
                   </p>
                 </div>
@@ -533,7 +597,7 @@ export function PricingContent() {
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center max-w-2xl mx-auto mb-6">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-600">
               Security insights you can act on
             </h2>
           </div>
@@ -581,7 +645,7 @@ export function PricingContent() {
               <div>
                 <h3 className="text-xs font-bold text-slate-900">Secure Payments</h3>
                 <p className="text-[11px] text-slate-500 mt-0.5">
-                  Processed via {currency === "inr" ? "Razorpay" : "Stripe"}. No raw card data stored.
+                  Processed via {currency === "inr" ? "Razorpay" : "Dodo Payments"}. No raw card data stored.
                 </p>
               </div>
             </div>
@@ -658,7 +722,7 @@ export function PricingContent() {
 
               {/* Table Body by Categories */}
               <tbody className="divide-y divide-slate-100 text-xs text-slate-700">
-                {PRICING_COMPARISON_CATEGORIES.map((category, catIdx) => (
+                {comparisonCategories.map((category, catIdx) => (
                   <React.Fragment key={catIdx}>
                     {/* Category Header Row */}
                     <tr className="bg-slate-100/70 border-t border-b border-slate-200/80">
@@ -693,11 +757,12 @@ export function PricingContent() {
                               <span>{feature.name}</span>
                             )}
                             {feature.tooltip && (
-                              <div className="relative inline-block group">
+                              <div className="relative inline-block group" data-feature-tooltip>
                                 <button
                                   type="button"
                                   aria-label={`More info about ${feature.name}`}
-                                  className="text-slate-400 hover:text-slate-600 focus:outline-none p-1 min-w-[24px] min-h-[24px] flex items-center justify-center rounded"
+                                  aria-expanded={activeTooltip === feature.name}
+                                  className="text-slate-400 hover:text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 p-1.5 min-w-[32px] min-h-[32px] sm:min-w-[24px] sm:min-h-[24px] flex items-center justify-center rounded cursor-pointer"
                                   onClick={() =>
                                     setActiveTooltip(
                                       activeTooltip === feature.name ? null : feature.name
@@ -706,7 +771,14 @@ export function PricingContent() {
                                 >
                                   <Info className="w-3.5 h-3.5" />
                                 </button>
-                                <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover:block w-56 p-2 bg-slate-900 text-white text-[11px] rounded-lg shadow-lg z-30 pointer-events-none text-center">
+                                <div
+                                  role="tooltip"
+                                  className={`absolute bottom-full left-0 sm:left-1/2 sm:-translate-x-1/2 mb-2 w-56 max-w-[calc(100vw-3rem)] p-2.5 bg-slate-900 text-white text-[11px] leading-snug rounded-lg shadow-xl z-40 text-left sm:text-center border border-slate-700 ${
+                                    activeTooltip === feature.name
+                                      ? "block pointer-events-auto"
+                                      : "hidden md:group-hover:block md:group-focus-within:block pointer-events-none"
+                                  }`}
+                                >
                                   {feature.tooltip}
                                 </div>
                               </div>
@@ -942,8 +1014,8 @@ export function PricingContent() {
             Ready to Make Your Website Security Easier?
           </h2>
           <p className="text-base sm:text-lg text-sky-100 max-w-2xl mx-auto leading-relaxed font-normal">
-            Start with a free scan, explore your website's security posture, and choose a plan when
-            you're ready for more visibility and control.
+            Start with a free scan, explore your website&apos;s security posture, and choose a plan when
+            you&apos;re ready for more visibility and control.
           </p>
 
           <div className="flex flex-col sm:flex-row items-center justify-center gap-3.5 pt-2">
@@ -973,6 +1045,7 @@ export function PricingContent() {
         onClose={() => {
           setIsRazorpayModalOpen(false);
           setActionLoading(null);
+          checkoutInFlightRef.current = false;
         }}
         checkoutData={razorpayData}
         userEmail={user?.email || undefined}
@@ -991,12 +1064,14 @@ export function PricingContent() {
           } catch (err: any) {
             setErrorMessage(err.message || "Payment signature verification failed. Please contact support.");
             setActionLoading(null);
+            checkoutInFlightRef.current = false;
           }
         }}
         onError={(err) => {
           setErrorMessage(err.message || "Payment could not be completed.");
           setIsRazorpayModalOpen(false);
           setActionLoading(null);
+          checkoutInFlightRef.current = false;
         }}
       />
     </div>

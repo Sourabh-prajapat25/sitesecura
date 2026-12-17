@@ -222,16 +222,16 @@ export function StructuredEvidenceViewer({ check, domain }: StructuredEvidenceVi
           <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">Record Type: {recordType}</span>
         </div>
 
-        <div className="p-3.5 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200/90 dark:border-slate-700/80 space-y-2.5 text-xs">
+        <div className="p-3.5 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200/90 dark:border-slate-700/80 space-y-2.5 text-xs min-w-0">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            <div>
-              <span className="text-[10px] uppercase font-bold text-slate-400 dark:text-slate-400 block mb-0.5">
+            <div className="min-w-0">
+              <span className="text-[10px] uppercase font-bold text-slate-600 dark:text-slate-400 block mb-0.5">
                 Target Hostname
               </span>
               <span className="font-mono font-bold text-slate-800 dark:text-slate-200 break-all">{hostname}</span>
             </div>
-            <div>
-              <span className="text-[10px] uppercase font-bold text-slate-400 dark:text-slate-400 block mb-0.5">
+            <div className="min-w-0">
+              <span className="text-[10px] uppercase font-bold text-slate-600 dark:text-slate-400 block mb-0.5">
                 Evaluation Result
               </span>
               <span
@@ -251,7 +251,7 @@ export function StructuredEvidenceViewer({ check, domain }: StructuredEvidenceVi
               </span>
             </div>
             <div>
-              <span className="text-[10px] uppercase font-bold text-slate-400 dark:text-slate-400 block mb-0.5">
+              <span className="text-[10px] uppercase font-bold text-slate-600 dark:text-slate-400 block mb-0.5">
                 Assessment Status
               </span>
               <span
@@ -279,7 +279,7 @@ export function StructuredEvidenceViewer({ check, domain }: StructuredEvidenceVi
 
           {evidenceText && !isDkim && (
             <div className="pt-2 border-t border-slate-200/70 dark:border-slate-700/70">
-              <span className="text-[10px] uppercase font-bold text-slate-400 dark:text-slate-400 block mb-1">
+              <span className="text-[10px] uppercase font-bold text-slate-600 dark:text-slate-400 block mb-1">
                 Detected DNS Payload
               </span>
               <div className="p-2 bg-white dark:bg-[#0B1220] rounded-lg border border-slate-200 dark:border-slate-700 font-mono text-xs text-slate-800 dark:text-slate-200 break-all">
@@ -325,10 +325,10 @@ export function StructuredEvidenceViewer({ check, domain }: StructuredEvidenceVi
           <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">Port 443 / TCP</span>
         </div>
 
-        <div className="p-3.5 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200/90 dark:border-slate-700/80 space-y-3 text-xs">
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div>
-              <span className="text-[10px] uppercase font-bold text-slate-400 dark:text-slate-400 block mb-0.5">
+        <div className="p-3.5 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200/90 dark:border-slate-700/80 space-y-3 text-xs min-w-0">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="min-w-0">
+              <span className="text-[10px] uppercase font-bold text-slate-600 dark:text-slate-400 block mb-0.5">
                 Certificate Status
               </span>
               <span
@@ -350,22 +350,22 @@ export function StructuredEvidenceViewer({ check, domain }: StructuredEvidenceVi
               </span>
             </div>
 
-            <div>
-              <span className="text-[10px] uppercase font-bold text-slate-400 dark:text-slate-400 block mb-0.5">
+            <div className="min-w-0">
+              <span className="text-[10px] uppercase font-bold text-slate-600 dark:text-slate-400 block mb-0.5">
                 Issuer Authority
               </span>
               <span className="font-semibold text-slate-800 dark:text-slate-200 truncate block">{issuer}</span>
             </div>
 
-            <div>
-              <span className="text-[10px] uppercase font-bold text-slate-400 dark:text-slate-400 block mb-0.5">
+            <div className="min-w-0">
+              <span className="text-[10px] uppercase font-bold text-slate-600 dark:text-slate-400 block mb-0.5">
                 Protocol Version
               </span>
               <span className="font-mono font-bold text-slate-800 dark:text-slate-200">{tlsVersion}</span>
             </div>
 
-            <div>
-              <span className="text-[10px] uppercase font-bold text-slate-400 dark:text-slate-400 block mb-0.5">
+            <div className="min-w-0">
+              <span className="text-[10px] uppercase font-bold text-slate-600 dark:text-slate-400 block mb-0.5">
                 Hostname Verification
               </span>
               <span className="font-semibold text-emerald-700 dark:text-emerald-400 flex items-center gap-1">
@@ -419,10 +419,10 @@ export function StructuredEvidenceViewer({ check, domain }: StructuredEvidenceVi
           </span>
         </div>
 
-        <div className="p-3.5 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200/90 dark:border-slate-700/80 text-xs space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="font-mono font-bold text-slate-800 dark:text-slate-200">{headerName}</span>
-            <span className="text-slate-500 dark:text-slate-400 font-medium">
+        <div className="p-3.5 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200/90 dark:border-slate-700/80 text-xs space-y-2 min-w-0">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-mono font-bold text-slate-800 dark:text-slate-200 break-all">{headerName}</span>
+            <span className="text-slate-600 dark:text-slate-400 font-medium">
               {isPresent ? "Returned with valid directives" : "Not observed in HTTPS responses"}
             </span>
           </div>

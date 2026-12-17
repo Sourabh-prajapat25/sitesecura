@@ -26,37 +26,20 @@ import {
 } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
-import { getSiteUrl } from "@/lib/seo";
+import { getSiteUrl, buildSocialMetadata } from "@/lib/seo";
 import { JsonLd } from "@/components/JsonLd";
 import { SecurityTxtApp } from "@/components/tools/security-txt/SecurityTxtApp";
 import { SecurityTxtFaqAccordion } from "@/components/tools/security-txt/SecurityTxtFaqAccordion";
 import { SECURITY_TXT_FAQS } from "@/components/tools/security-txt/faqData";
 
-export const metadata: Metadata = {
-  title: {
-    absolute: "security.txt Validator — RFC 9116 Checker | SiteSecura",
-  },
+export const metadata: Metadata = buildSocialMetadata({
+  title: "security.txt Validator — RFC 9116 Checker | SiteSecura",
   description:
     "Validate website security.txt files against RFC 9116 standards. Check mandatory Contact and Expires directives, verify PGP keys, and detect syntax errors.",
-  alternates: {
-    canonical: `${getSiteUrl()}/tools/security-txt-validator`,
-  },
-  openGraph: {
-    title: "security.txt Validator — RFC 9116 Checker | SiteSecura",
-    description:
-      "Validate website security.txt files against RFC 9116 standards. Check mandatory Contact and Expires directives, verify PGP keys, and detect syntax errors.",
-    url: `${getSiteUrl()}/tools/security-txt-validator`,
-    siteName: "SiteSecura",
-    locale: "en_US",
-    type: "website",
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "security.txt Validator — RFC 9116 Checker | SiteSecura",
-    description:
-      "Validate website security.txt files against RFC 9116 standards. Check mandatory Contact and Expires directives, verify PGP keys, and detect syntax errors.",
-  },
-};
+  path: "/tools/security-txt-validator",
+  preset: "scanner",
+  absoluteTitle: true,
+});
 
 export default function SecurityTxtValidatorPage() {
   const siteUrl = getSiteUrl();
@@ -74,8 +57,8 @@ export default function SecurityTxtValidatorPage() {
       {
         "@type": "ListItem",
         position: 2,
-        name: "Resources",
-        item: `${siteUrl}/resources`,
+        name: "Tools",
+        item: `${siteUrl}/tools`,
       },
       {
         "@type": "ListItem",
@@ -362,8 +345,8 @@ export default function SecurityTxtValidatorPage() {
                 Home
               </Link>
               <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
-              <Link href="/resources" className="hover:text-slate-900 transition-colors">
-                Resources
+              <Link href="/tools" className="hover:text-slate-900 transition-colors">
+                Tools
               </Link>
               <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
               <span className="font-semibold text-slate-900" aria-current="page">

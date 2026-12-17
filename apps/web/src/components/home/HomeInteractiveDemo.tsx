@@ -225,7 +225,7 @@ export function HomeInteractiveDemo() {
               </div>
               <div className="p-4 rounded-xl bg-slate-950/60 border border-slate-800 space-y-1">
                 <span className="text-slate-400">Issuing Certificate Authority</span>
-                <p className="text-sm font-bold text-slate-200">Let's Encrypt Authority E6</p>
+                <p className="text-sm font-bold text-slate-200">Let&apos;s Encrypt Authority E6</p>
                 <span className="text-emerald-400 font-semibold">Valid Root & Intermediate Chain</span>
               </div>
               <div className="p-4 rounded-xl bg-slate-950/60 border border-slate-800 space-y-1">

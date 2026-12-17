@@ -21,7 +21,7 @@ import {
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { JsonLd } from "@/components/JsonLd";
-import { getSiteUrl } from "@/lib/seo";
+import { getSiteUrl, buildSocialMetadata } from "@/lib/seo";
 import {
   SolutionBreadcrumb,
   SolutionHero,
@@ -30,37 +30,19 @@ import {
   SolutionWorkflow,
   SolutionAudienceSection,
   SolutionFaqAccordion,
+  SolutionRelatedResources,
   SolutionFinalCta,
 } from "@/components/solutions/SolutionSharedComponents";
 
 export function generateMetadata(): Metadata {
-  const siteUrl = getSiteUrl();
-  const title = "Website Security Solutions for E-Commerce Platforms | SiteSecura";
-  const description =
-    "Protect customer trust and checkout confidence. Eliminate SSL browser warnings, defend against clickjacking, and ensure order emails reach inboxes.";
-  const canonical = `${siteUrl}/solutions/ecommerce`;
-
-  return {
-    title: {
-      absolute: title,
-    },
-    description,
-    alternates: {
-      canonical,
-    },
-    openGraph: {
-      title,
-      description,
-      url: canonical,
-      siteName: "SiteSecura",
-      type: "website",
-    },
-    twitter: {
-      card: "summary_large_image",
-      title,
-      description,
-    },
-  };
+  return buildSocialMetadata({
+    title: "Website Security Solutions for E-Commerce Platforms | SiteSecura",
+    description:
+      "Protect customer trust and checkout confidence. Eliminate SSL browser warnings, defend against clickjacking, and ensure order emails reach inboxes.",
+    path: "/solutions/ecommerce",
+    preset: "default",
+    absoluteTitle: true,
+  });
 }
 
 const ECOMMERCE_PROBLEMS = [
@@ -463,6 +445,50 @@ export default function EcommerceSolutionsPage() {
           eyebrow="E-COMMERCE SECURITY FAQS"
           heading="Frequently Asked Questions About Store Security"
           faqs={ECOMMERCE_FAQS}
+        />
+
+        {/* Related Tools, Features & Guides */}
+        <SolutionRelatedResources
+          heading="Essential Security Tools & Guides for Online Stores"
+          description="Verify your checkout encryption, cookie session flags, and transactional email domain protection."
+          items={[
+            {
+              category: "Tool",
+              title: "SSL Certificate & Chain Checker",
+              description: "Confirm your checkout domain serves a complete certificate chain without expiration risk.",
+              href: "/tools/ssl-checker",
+            },
+            {
+              category: "Tool",
+              title: "HTTP Security Headers Checker",
+              description: "Inspect HSTS, clickjacking framing protections, and browser defenses across storefront URLs.",
+              href: "/tools/security-headers-checker",
+            },
+            {
+              category: "Tool",
+              title: "Email Security Checker (SPF & DMARC)",
+              description: "Protect order confirmations and receipts from domain impersonation.",
+              href: "/tools/email-security-checker",
+            },
+            {
+              category: "Feature",
+              title: "SiteSecura Verified Security Badge",
+              description: "Reinforce shopper trust in footers and checkout flows with live verification.",
+              href: "/features/verified-badge",
+            },
+            {
+              category: "Feature",
+              title: "Automated Email Alerts",
+              description: "Get alerted early before expiring certificates disrupt store conversions.",
+              href: "/features/email-alerts",
+            },
+            {
+              category: "Guide",
+              title: "Securing Session Cookies: HttpOnly & SameSite",
+              description: "Harden shopping cart and customer session cookies against interception and CSRF.",
+              href: "/blog/how-to-secure-session-cookies-httponly-secure-samesite",
+            },
+          ]}
         />
 
         {/* Final CTA */}

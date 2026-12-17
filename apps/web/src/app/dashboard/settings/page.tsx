@@ -1,28 +1,50 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
-  User,
+  AlertCircle,
+  AlertTriangle,
+  ArrowRight,
   Bell,
-  Shield,
+  Building2,
   Check,
   CreditCard,
-  Building2,
-  Sparkles,
-  Lock,
-  ArrowRight,
-  ShieldCheck,
+  KeyRound,
+  Loader2,
+  Moon,
+  Palette,
+  RefreshCw,
   Save,
+  Shield,
+  ShieldCheck,
+  Sparkles,
+  Sun,
+  User,
 } from "lucide-react";
 import { DashboardLayout } from "@/components/DashboardLayout";
-import { PageHeader } from "@/components/EmptyState";
 import { UpgradeModal } from "@/components/UpgradeModal";
+import { useTheme } from "@/components/theme/ThemeProvider";
 import { api } from "@/lib/api";
-import { UserProfile, Organization } from "@/types";
+import { resetUserPassword } from "@/lib/auth";
+import {
+  NOTIFICATION_PREFERENCE_ITEMS,
+  applyLoadedNotificationPreferences,
+  applyNotificationSaveFailure,
+  applyNotificationSaveSuccess,
+  buildNotificationPatchPayload,
+  createInitialNotificationPrefsState,
+  toggleNotificationDraftKey,
+} from "@/lib/notificationPreferences";
 import { useAuth } from "@/components/auth/AuthProvider";
+import type { NotificationPreferences, Organization, UserProfile } from "@/types";
 
-type SettingsSection = "profile" | "plan" | "security" | "notifications" | "workspace";
+type SettingsSection =
+  | "profile"
+  | "security"
+  | "notifications"
+  | "appearance"
+  | "account";
 
 interface NavItem {
   id: SettingsSection;
@@ -31,15 +53,39 @@ interface NavItem {
 }
 
 export default function SettingsPage() {
-  const { isAuthenticated, loading: authLoading, user, plan, isEmailVerified } = useAuth();
+  const { isAuthenticated, loading: authLoading, user, plan, isEmailVerified, refreshProfile } =
+    useAuth();
+  const { theme, setTheme } = useTheme();
+
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [org, setOrg] = useState<Organization | null>(null);
   const [name, setName] = useState("");
-  const [emailAlerts, setEmailAlerts] = useState(true);
-  const [weeklyDigest, setWeeklyDigest] = useState(true);
-  const [saved, setSaved] = useState(false);
+  const [orgName, setOrgName] = useState("");
+
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [profileError, setProfileError] = useState<string | null>(null);
+  const [savedMessage, setSavedMessage] = useState<string | null>(null);
+
+  const [passwordResetSending, setPasswordResetSending] = useState(false);
+  const [passwordResetMsg, setPasswordResetMsg] = useState<string | null>(null);
+  const [passwordResetErr, setPasswordResetErr] = useState<string | null>(null);
+
+  const [prefsState, setPrefsState] = useState(createInitialNotificationPrefsState);
+  const prefsSavingRef = useRef(false);
+
   const [upgradeModalOpen, setUpgradeModalOpen] = useState(false);
   const [activeSection, setActiveSection] = useState<SettingsSection>("profile");
+
+  const loadNotificationPreferences = useCallback(async () => {
+    setPrefsState((prev) => ({ ...prev, loading: true, loadError: null }));
+    try {
+      const res = await api.getNotificationPreferences();
+      setPrefsState((prev) => applyLoadedNotificationPreferences(prev, res.preferences));
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Failed to load notification preferences.";
+      setPrefsState((prev) => ({ ...prev, loading: false, loadError: msg }));
+    }
+  }, []);
 
   useEffect(() => {
     if (!authLoading && isAuthenticated) {
@@ -49,84 +95,163 @@ export default function SettingsPage() {
           setProfile(res.user);
           setOrg(res.organization);
           setName(res.user.name || "");
+          setOrgName(res.organization.name || "");
         } catch (e) {
           console.error("Failed to fetch settings profile:", e);
         }
       };
-      load();
+      void load();
+      void loadNotificationPreferences();
     }
-  }, [authLoading, isAuthenticated]);
+  }, [authLoading, isAuthenticated, loadNotificationPreferences]);
 
-  // Support direct initial anchor navigation if navigated with hash
   useEffect(() => {
     if (typeof window !== "undefined") {
       const hash = window.location.hash.replace("#", "") as SettingsSection;
-      if (["profile", "plan", "security", "notifications", "workspace"].includes(hash)) {
+      if (["profile", "security", "notifications", "appearance", "account"].includes(hash)) {
         setActiveSection(hash);
       }
     }
   }, []);
 
-  const handleSelectSection = (section: SettingsSection) => {
-    setActiveSection(section);
-    if (typeof window !== "undefined") {
-      window.scrollTo({ top: 0, behavior: "smooth" });
+  const canRenameOrg =
+    !profile?.role ||
+    ["owner", "admin"].includes((profile.role || "").toLowerCase()) ||
+    Boolean(org?.owner_id && profile?.id && org.owner_id === profile.id);
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) {
+      setProfileError("Full name cannot be empty.");
+      return;
+    }
+
+    setProfileSaving(true);
+    setProfileError(null);
+    setSavedMessage(null);
+
+    try {
+      const payload: { name?: string; organization_name?: string } = {
+        name: name.trim(),
+      };
+      if (canRenameOrg && orgName.trim()) {
+        payload.organization_name = orgName.trim();
+      }
+      const res = await api.updateProfile(payload);
+      setProfile(res.user);
+      setOrg(res.organization);
+      setName(res.user.name || "");
+      setOrgName(res.organization.name || "");
+      await refreshProfile();
+      setSavedMessage("Profile settings saved.");
+    } catch (err: unknown) {
+      setProfileError(
+        err instanceof Error && err.message ? err.message : "Failed to save profile settings."
+      );
+    } finally {
+      setProfileSaving(false);
     }
   };
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSendPasswordReset = async () => {
+    const email = profile?.email || user?.email;
+    if (!email) return;
+    setPasswordResetSending(true);
+    setPasswordResetErr(null);
+    setPasswordResetMsg(null);
+    try {
+      await resetUserPassword(email);
+      setPasswordResetMsg(`Password reset email sent to ${email}.`);
+    } catch (err: unknown) {
+      setPasswordResetErr(
+        err instanceof Error ? err.message : "Could not dispatch password reset email."
+      );
+    } finally {
+      setPasswordResetSending(false);
+    }
+  };
+
+  const handleTogglePreference = (key: keyof NotificationPreferences) => {
+    setSavedMessage(null);
+    setPrefsState((prev) => toggleNotificationDraftKey(prev, key));
+  };
+
+  const handleSavePreferences = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSaved(true);
-    setTimeout(() => setSaved(false), 3000);
+    if (prefsSavingRef.current || prefsState.loading || prefsState.saving) return;
+
+    const patchPayload = buildNotificationPatchPayload(prefsState.draft, prefsState.persisted);
+    const payloadToSend = Object.keys(patchPayload).length > 0 ? patchPayload : prefsState.draft;
+
+    prefsSavingRef.current = true;
+    setSavedMessage(null);
+    setPrefsState((prev) => ({ ...prev, saving: true, saveError: null }));
+
+    try {
+      const res = await api.updateNotificationPreferences(payloadToSend);
+      setPrefsState((prev) => applyNotificationSaveSuccess(prev, res.preferences));
+      setSavedMessage("Notification preferences saved.");
+    } catch (e) {
+      const msg =
+        e instanceof Error ? e.message : "Failed to save notification preferences.";
+      setPrefsState((prev) => applyNotificationSaveFailure(prev, msg));
+    } finally {
+      prefsSavingRef.current = false;
+    }
   };
 
   const navItems: NavItem[] = [
-    { id: "profile", label: "Profile Information", icon: User },
-    { id: "plan", label: "Account & Plan", icon: CreditCard },
+    { id: "profile", label: "Profile & Workspace", icon: User },
     { id: "security", label: "Account Security", icon: Shield },
     { id: "notifications", label: "Notification Preferences", icon: Bell },
-    { id: "workspace", label: "Workspace Details", icon: Building2 },
+    { id: "appearance", label: "Appearance", icon: Palette },
+    { id: "account", label: "Account & Plan", icon: CreditCard },
   ];
 
   return (
     <DashboardLayout>
-      <div className="space-y-6">
-        {/* Page Header */}
-        <PageHeader
-          title="Settings"
-          description="Manage your account, security preferences, notifications, and workspace information."
-        />
+      <div className="space-y-6 pb-8">
+        <section aria-labelledby="settings-page-title" className="space-y-1.5">
+          <h1
+            id="settings-page-title"
+            className="text-2xl sm:text-[30px] font-bold tracking-tight text-[var(--dashboard-text-primary)] leading-tight"
+          >
+            Account Settings
+          </h1>
+          <p className="text-sm text-[var(--dashboard-text-secondary)] max-w-2xl">
+            Manage your persisted profile identity, Firebase security status, notification emails, and dashboard theme.
+          </p>
+        </section>
 
-        {/* Global Save Feedback Banner */}
-        {saved && (
+        {savedMessage && (
           <div
             role="status"
-            className="p-4 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900/50 rounded-2xl text-xs text-emerald-800 dark:text-emerald-300 font-semibold flex items-center justify-between shadow-xs animate-in fade-in"
+            className="p-4 rounded-xl border border-[var(--dashboard-success-border)] bg-[var(--dashboard-success-bg)] text-xs text-[var(--dashboard-success)] font-semibold flex items-center justify-between gap-3"
           >
-            <div className="flex items-center gap-2.5">
-              <Check className="w-4 h-4 text-emerald-600 shrink-0" />
-              <span>Settings updated successfully.</span>
+            <div className="flex items-center gap-2">
+              <Check className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>{savedMessage}</span>
             </div>
             <button
               type="button"
-              onClick={() => setSaved(false)}
-              className="text-emerald-700 dark:text-emerald-400 hover:underline text-[11px]"
+              onClick={() => setSavedMessage(null)}
+              className="underline text-[11px] cursor-pointer"
             >
               Dismiss
             </button>
           </div>
         )}
 
-        {/* Mobile Section Selector */}
-        <div className="lg:hidden bg-white dark:bg-[#111C2E] p-3.5 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-xs space-y-1.5">
-          <label htmlFor="mobile-settings-nav" className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+        {/* Mobile Section Switcher */}
+        <div className="lg:hidden rounded-2xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card)] p-3.5 space-y-1.5">
+          <label htmlFor="mobile-settings-nav" className="block text-xs font-semibold text-[var(--dashboard-text-primary)]">
             Settings Section
           </label>
           <select
             id="mobile-settings-nav"
             value={activeSection}
-            onChange={(e) => handleSelectSection(e.target.value as SettingsSection)}
-            className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-[#0B1220] border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-semibold text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:border-sky-500 cursor-pointer"
+            onChange={(e) => setActiveSection(e.target.value as SettingsSection)}
+            className="w-full h-10 px-3 rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-input)] text-sm text-[var(--dashboard-text-primary)]"
           >
             {navItems.map((item) => (
               <option key={item.id} value={item.id}>
@@ -136,11 +261,10 @@ export default function SettingsPage() {
           </select>
         </div>
 
-        {/* Main Settings Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          {/* Desktop Left Navigation Sidebar */}
-          <div className="lg:col-span-3 sticky top-6 hidden lg:block">
-            <div className="bg-white dark:bg-[#111C2E] rounded-2xl border border-slate-200/90 dark:border-slate-800 p-2 shadow-xs space-y-1">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Desktop Sidebar */}
+          <nav aria-label="Settings sections" className="lg:col-span-3 hidden lg:block lg:sticky lg:top-6">
+            <div className="rounded-2xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card)] p-2 shadow-[var(--dashboard-shadow-sm)] space-y-1">
               {navItems.map((item) => {
                 const Icon = item.icon;
                 const isActive = activeSection === item.id;
@@ -148,58 +272,92 @@ export default function SettingsPage() {
                   <button
                     key={item.id}
                     type="button"
-                    onClick={() => handleSelectSection(item.id)}
+                    onClick={() => setActiveSection(item.id)}
                     className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-left transition-colors cursor-pointer ${
                       isActive
-                        ? "bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 font-bold border border-sky-100 dark:border-sky-800/60"
-                        : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-slate-800/60"
+                        ? "bg-[var(--dashboard-info-bg)] text-[var(--dashboard-cyan)] border border-[var(--dashboard-info-border)]"
+                        : "text-[var(--dashboard-text-secondary)] hover:text-[var(--dashboard-text-primary)] hover:bg-[var(--dashboard-card-hover)]"
                     }`}
                   >
-                    <Icon className={`w-4 h-4 shrink-0 ${isActive ? "text-sky-600 dark:text-sky-400" : "text-slate-400"}`} />
+                    <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
                     <span>{item.label}</span>
                   </button>
                 );
               })}
             </div>
-          </div>
+          </nav>
 
-          {/* Active Settings Section Panel (One section displayed at a time) */}
-          <div className="lg:col-span-9">
-            {/* 1. Profile Information */}
+          {/* Main Panel */}
+          <div className="lg:col-span-9 space-y-6">
+            {/* 1. Profile & Workspace */}
             {activeSection === "profile" && (
-              <div className="bg-white dark:bg-[#111C2E] rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs p-6 sm:p-7 space-y-5 animate-in fade-in duration-150">
-                <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+              <section className="rounded-2xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card)] p-5 sm:p-7 shadow-[var(--dashboard-shadow-sm)] space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--dashboard-border-subtle)]">
                   <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-sky-50 dark:bg-sky-950/60 text-sky-600 dark:text-sky-400 flex items-center justify-center border border-sky-100/90 dark:border-sky-800/60 shadow-2xs">
-                      <User className="w-5 h-5" />
+                    <div className="w-10 h-10 rounded-xl border border-[var(--dashboard-info-border)] bg-[var(--dashboard-info-bg)] text-[var(--dashboard-cyan)] flex items-center justify-center">
+                      <User className="w-5 h-5" aria-hidden="true" />
                     </div>
                     <div>
-                      <h3 className="text-sm font-bold text-slate-900 dark:text-white">Profile Information</h3>
-                      <p className="text-xs text-slate-500 dark:text-slate-400">Manage your basic account identity and contact name.</p>
+                      <h2 className="text-sm font-bold text-[var(--dashboard-text-primary)]">
+                        Profile Information
+                      </h2>
+                      <p className="text-xs text-[var(--dashboard-text-secondary)]">
+                        Changes are persisted to your PostgreSQL account record.
+                      </p>
                     </div>
                   </div>
-                  <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-2.5 py-1 rounded-full uppercase tracking-wider">
-                    {profile?.role || "Owner"}
+                  <span className="px-2.5 py-1 rounded-full border border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)] text-[11px] font-semibold uppercase text-[var(--dashboard-text-secondary)]">
+                    {profile?.role || "Member"}
                   </span>
                 </div>
 
-                <form onSubmit={handleSave} className="space-y-4 text-xs">
+                {profileError && (
+                  <div className="p-3 rounded-xl border border-[var(--dashboard-critical-border)] bg-[var(--dashboard-critical-bg)] text-xs text-[var(--dashboard-critical)] flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>{profileError}</span>
+                  </div>
+                )}
+
+                <form onSubmit={handleSaveProfile} className="space-y-4 text-xs">
                   <div>
-                    <label htmlFor="settings-name" className="block font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                    <label htmlFor="settings-name" className="block font-semibold text-[var(--dashboard-text-primary)] mb-1.5">
                       Full Name
                     </label>
                     <input
                       id="settings-name"
                       type="text"
+                      required
+                      maxLength={120}
                       value={name}
                       onChange={(e) => setName(e.target.value)}
                       placeholder="Enter your full name"
-                      className="w-full px-3.5 py-2.5 border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B1220] rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-sky-500 focus:border-sky-500 transition-all text-slate-900 dark:text-white"
+                      className="w-full h-10 px-3.5 rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-input)] text-sm text-[var(--dashboard-text-primary)] focus:outline-none focus:border-[var(--dashboard-cyan)]"
                     />
                   </div>
 
                   <div>
-                    <label htmlFor="settings-email" className="block font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                    <label htmlFor="settings-org-name" className="block font-semibold text-[var(--dashboard-text-primary)] mb-1.5">
+                      Workspace / Organization Name
+                    </label>
+                    <input
+                      id="settings-org-name"
+                      type="text"
+                      maxLength={150}
+                      disabled={!canRenameOrg}
+                      value={orgName}
+                      onChange={(e) => setOrgName(e.target.value)}
+                      placeholder="Organization Name"
+                      className="w-full h-10 px-3.5 rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-input)] text-sm text-[var(--dashboard-text-primary)] focus:outline-none focus:border-[var(--dashboard-cyan)] disabled:opacity-60"
+                    />
+                    {!canRenameOrg && (
+                      <p className="text-[11px] text-[var(--dashboard-text-muted)] mt-1">
+                        Only organization Owners and Admins can rename the workspace.
+                      </p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label htmlFor="settings-email" className="block font-semibold text-[var(--dashboard-text-primary)] mb-1.5">
                       Email Address
                     </label>
                     <input
@@ -207,316 +365,367 @@ export default function SettingsPage() {
                       type="email"
                       disabled
                       value={profile?.email || user?.email || ""}
-                      className="w-full px-3.5 py-2.5 border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 text-slate-500 dark:text-slate-400 rounded-xl text-sm cursor-not-allowed select-all"
+                      className="w-full h-10 px-3.5 rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)] text-sm text-[var(--dashboard-text-muted)] cursor-not-allowed"
                     />
-                    <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1.5 flex items-center gap-1.5">
-                      <Shield className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                      Identity managed via Firebase Authentication.
+                    <p className="text-[11px] text-[var(--dashboard-text-muted)] mt-1.5 flex items-center gap-1.5">
+                      <Shield className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span>Primary login email is controlled by Firebase Authentication.</span>
                     </p>
                   </div>
 
                   <div className="pt-2 flex justify-end">
                     <button
                       type="submit"
-                      className="px-5 py-2.5 bg-sky-600 hover:bg-sky-500 active:bg-sky-700 text-white font-bold rounded-xl text-xs transition-all shadow-sm shadow-sky-600/20 cursor-pointer flex items-center gap-2"
+                      disabled={profileSaving || !name.trim()}
+                      data-testid="save-profile-btn"
+                      className="inline-flex items-center gap-2 h-10 px-5 rounded-xl bg-[var(--dashboard-primary)] hover:bg-[var(--dashboard-primary-hover)] text-white font-semibold text-xs disabled:opacity-50 cursor-pointer"
                     >
-                      <Save className="w-3.5 h-3.5" />
-                      <span>Save Changes</span>
+                      {profileSaving ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                      ) : (
+                        <Save className="w-3.5 h-3.5" aria-hidden="true" />
+                      )}
+                      <span>{profileSaving ? "Saving..." : "Save Profile"}</span>
                     </button>
                   </div>
                 </form>
-              </div>
+              </section>
             )}
 
-            {/* 2. Account & Plan Summary */}
-            {activeSection === "plan" && (
-              <div className="bg-white dark:bg-[#111C2E] rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs p-6 sm:p-7 space-y-5 animate-in fade-in duration-150">
-                <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-purple-50 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400 flex items-center justify-center border border-purple-100/90 dark:border-purple-800/60 shadow-2xs">
-                      <CreditCard className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <h3 className="text-sm font-bold text-slate-900 dark:text-white">Current Plan & Subscription</h3>
-                      <p className="text-xs text-slate-500 dark:text-slate-400">Your active SiteSecura subscription tier and entitlements.</p>
-                    </div>
-                  </div>
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
-                    <Sparkles className="w-3.5 h-3.5 text-purple-500" />
-                    {plan.toUpperCase()} PLAN
-                  </span>
-                </div>
-
-                <div className="p-4 rounded-xl bg-slate-50/80 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div className="space-y-1">
-                    <h4 className="text-sm font-bold text-slate-900 dark:text-white capitalize">
-                      {plan} Tier Active
-                    </h4>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed max-w-md">
-                      {plan === "free"
-                        ? "Get started with essential website security checks, deterministic scoring, and top 3 findings."
-                        : plan === "basic"
-                        ? "Includes automated weekly monitoring, verified trust badges, email alerts, and full PDF report exports."
-                        : plan === "pro"
-                        ? "Includes Deep Scan F1–F8, daily automated monitoring, AI Security Advisor, and up to 3 team seats."
-                        : "Includes custom white-label reports, multi-domain agency monitoring, and priority scan pipelines."}
-                    </p>
-                  </div>
-
-                  <div className="shrink-0">
-                    {plan === "free" ? (
-                      <button
-                        type="button"
-                        onClick={() => setUpgradeModalOpen(true)}
-                        className="px-4 py-2.5 bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs rounded-xl shadow-sm transition-all cursor-pointer flex items-center gap-1.5"
-                      >
-                        <Sparkles className="w-3.5 h-3.5" />
-                        <span>Explore Plans</span>
-                      </button>
-                    ) : (
-                      <Link
-                        href="/dashboard/billing"
-                        className="px-4 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 text-slate-700 dark:text-slate-200 font-bold text-xs rounded-xl shadow-2xs transition-colors flex items-center gap-1.5"
-                      >
-                        <span>Manage Billing</span>
-                        <ArrowRight className="w-3.5 h-3.5 text-slate-400" />
-                      </Link>
-                    )}
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* 3. Account Security */}
+            {/* 2. Security */}
             {activeSection === "security" && (
-              <div className="bg-white dark:bg-[#111C2E] rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs p-6 sm:p-7 space-y-5 animate-in fade-in duration-150">
-                <div className="flex items-center gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
-                  <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center border border-emerald-100/90 dark:border-emerald-800/60 shadow-2xs">
-                    <ShieldCheck className="w-5 h-5" />
+              <section className="rounded-2xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card)] p-5 sm:p-7 shadow-[var(--dashboard-shadow-sm)] space-y-5">
+                <div className="flex items-center gap-3 pb-3 border-b border-[var(--dashboard-border-subtle)]">
+                  <div className="w-10 h-10 rounded-xl border border-[var(--dashboard-success-border)] bg-[var(--dashboard-success-bg)] text-[var(--dashboard-success)] flex items-center justify-center">
+                    <ShieldCheck className="w-5 h-5" aria-hidden="true" />
                   </div>
                   <div>
-                    <h3 className="text-sm font-bold text-slate-900 dark:text-white">Account Security</h3>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">Review your authentication credentials and verification state.</p>
+                    <h2 className="text-sm font-bold text-[var(--dashboard-text-primary)]">Account Security</h2>
+                    <p className="text-xs text-[var(--dashboard-text-secondary)]">
+                      Authentication state and password recovery managed via Firebase Identity.
+                    </p>
                   </div>
                 </div>
 
-                <div className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
-                  {/* Email Verification */}
+                {passwordResetMsg && (
+                  <div className="p-3 rounded-xl border border-[var(--dashboard-success-border)] bg-[var(--dashboard-success-bg)] text-xs text-[var(--dashboard-success)]">
+                    {passwordResetMsg}
+                  </div>
+                )}
+                {passwordResetErr && (
+                  <div className="p-3 rounded-xl border border-[var(--dashboard-critical-border)] bg-[var(--dashboard-critical-bg)] text-xs text-[var(--dashboard-critical)]">
+                    {passwordResetErr}
+                  </div>
+                )}
+
+                <div className="divide-y divide-[var(--dashboard-border-subtle)] text-xs">
                   <div className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <div className="space-y-0.5">
-                      <p className="font-bold text-slate-900 dark:text-white">Email Verification</p>
-                      <p className="text-slate-500 dark:text-slate-400 text-[11px]">
-                        Required for receiving critical security alerts and password recoveries.
+                    <div>
+                      <p className="font-semibold text-[var(--dashboard-text-primary)]">Email Verification</p>
+                      <p className="text-[11px] text-[var(--dashboard-text-muted)]">
+                        Verified email is required before sensitive operations.
                       </p>
                     </div>
                     <span
-                      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold shrink-0 ${
+                      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border font-semibold ${
                         isEmailVerified
-                          ? "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800"
-                          : "bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800"
+                          ? "bg-[var(--dashboard-success-bg)] text-[var(--dashboard-success)] border-[var(--dashboard-success-border)]"
+                          : "bg-[var(--dashboard-warning-bg)] text-[var(--dashboard-warning)] border-[var(--dashboard-warning-border)]"
                       }`}
                     >
-                      <span
-                        className={`w-1.5 h-1.5 rounded-full ${isEmailVerified ? "bg-emerald-500" : "bg-amber-500"}`}
-                      />
                       {isEmailVerified ? "Verified" : "Pending Verification"}
                     </span>
                   </div>
 
-                  {/* Authentication Provider */}
                   <div className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <div className="space-y-0.5">
-                      <p className="font-bold text-slate-900 dark:text-white">Authentication Authority</p>
-                      <p className="text-slate-500 dark:text-slate-400 text-[11px]">
-                        Single-tenant token issuance backed by Google Firebase Identity Services.
+                    <div>
+                      <p className="font-semibold text-[var(--dashboard-text-primary)]">Identity Provider</p>
+                      <p className="text-[11px] text-[var(--dashboard-text-muted)]">
+                        Passwords are never stored on SiteSecura servers.
                       </p>
                     </div>
-                    <span className="font-mono text-slate-700 dark:text-slate-300 font-semibold bg-slate-50 dark:bg-slate-800/80 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 shrink-0">
-                      Firebase Auth (JWT)
+                    <span className="font-mono px-2.5 py-1 rounded-lg border border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)] text-[var(--dashboard-text-primary)]">
+                      Firebase JWT
                     </span>
                   </div>
 
-                  {/* Session Status */}
-                  <div className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <div className="space-y-0.5">
-                      <p className="font-bold text-slate-900 dark:text-white">Active Session</p>
-                      <p className="text-slate-500 dark:text-slate-400 text-[11px]">
-                        Authenticated session for {profile?.email || user?.email || "current user"}.
+                  <div className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <p className="font-semibold text-[var(--dashboard-text-primary)]">Password Reset</p>
+                      <p className="text-[11px] text-[var(--dashboard-text-muted)]">
+                        Send a Firebase password reset link to {profile?.email || user?.email}.
                       </p>
                     </div>
-                    <span className="inline-flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-semibold shrink-0">
-                      <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                      Active
-                    </span>
+                    <button
+                      type="button"
+                      disabled={passwordResetSending || !(profile?.email || user?.email)}
+                      onClick={() => void handleSendPasswordReset()}
+                      className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)] hover:bg-[var(--dashboard-card-hover)] text-xs font-semibold text-[var(--dashboard-text-primary)] disabled:opacity-50 cursor-pointer shrink-0"
+                    >
+                      <KeyRound className="w-3.5 h-3.5 text-[var(--dashboard-cyan)]" aria-hidden="true" />
+                      <span>{passwordResetSending ? "Sending..." : "Send Reset Email"}</span>
+                    </button>
                   </div>
                 </div>
-              </div>
+              </section>
             )}
 
-            {/* 4. Notification Preferences */}
+            {/* 3. Notification Preferences */}
             {activeSection === "notifications" && (
-              <div className="bg-white dark:bg-[#111C2E] rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs p-6 sm:p-7 space-y-5 animate-in fade-in duration-150">
-                <div className="flex items-center gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
-                  <div className="w-10 h-10 rounded-xl bg-sky-50 dark:bg-sky-950/60 text-sky-600 dark:text-sky-400 flex items-center justify-center border border-sky-100/90 dark:border-sky-800/60 shadow-2xs">
-                    <Bell className="w-5 h-5" />
+              <section className="rounded-2xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card)] p-5 sm:p-7 shadow-[var(--dashboard-shadow-sm)] space-y-5">
+                <div className="flex items-center gap-3 pb-3 border-b border-[var(--dashboard-border-subtle)]">
+                  <div className="w-10 h-10 rounded-xl border border-[var(--dashboard-info-border)] bg-[var(--dashboard-info-bg)] text-[var(--dashboard-cyan)] flex items-center justify-center">
+                    <Bell className="w-5 h-5" aria-hidden="true" />
                   </div>
                   <div>
-                    <h3 className="text-sm font-bold text-slate-900 dark:text-white">Notification Preferences</h3>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">Choose which security updates SiteSecura sends to your email.</p>
+                    <h2 className="text-sm font-bold text-[var(--dashboard-text-primary)]">
+                      Notification Preferences
+                    </h2>
+                    <p className="text-xs text-[var(--dashboard-text-secondary)]">
+                      Configure automated security alert emails and digests.
+                    </p>
                   </div>
                 </div>
 
-                <form onSubmit={handleSave} className="space-y-4">
-                  {/* Critical Security Alerts Item */}
-                  <div className="p-4 rounded-xl bg-slate-50/80 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-4">
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2">
-                        <p className="text-xs font-bold text-slate-900 dark:text-white">Critical Security Alerts</p>
-                        <span
-                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                            emailAlerts ? "bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300" : "bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400"
-                          }`}
-                        >
-                          {emailAlerts ? "ON" : "OFF"}
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-                        Receive instant emails on SSL expiration (&le; 14 days) or security score drops (&gt; 10 pts).
-                      </p>
+                <form onSubmit={handleSavePreferences} className="space-y-4">
+                  {prefsState.loadError && (
+                    <div role="alert" className="p-3.5 rounded-xl border border-[var(--dashboard-warning-border)] bg-[var(--dashboard-warning-bg)] text-xs text-[var(--dashboard-warning)] flex items-center justify-between gap-3">
+                      <span>Could not load preferences: {prefsState.loadError}</span>
+                      <button type="button" onClick={() => void loadNotificationPreferences()} className="underline font-semibold cursor-pointer">
+                        <RefreshCw className="w-3.5 h-3.5 inline mr-1" aria-hidden="true" />
+                        Retry
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={emailAlerts}
-                      onClick={() => setEmailAlerts(!emailAlerts)}
-                      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-2 ${
-                        emailAlerts ? "bg-sky-600" : "bg-slate-200 dark:bg-slate-700"
-                      }`}
-                    >
-                      <span
-                        aria-hidden="true"
-                        className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white dark:bg-slate-200 shadow-sm ring-0 transition duration-200 ease-in-out ${
-                          emailAlerts ? "translate-x-5" : "translate-x-0"
-                        }`}
-                      />
-                    </button>
-                  </div>
+                  )}
 
-                  {/* Weekly Security Summary Item */}
-                  <div className="p-4 rounded-xl bg-slate-50/80 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-4">
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2">
-                        <p className="text-xs font-bold text-slate-900 dark:text-white">Weekly Security Summary</p>
-                        <span
-                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                            weeklyDigest ? "bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300" : "bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400"
-                          }`}
-                        >
-                          {weeklyDigest ? "ON" : "OFF"}
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-                        Receive a weekly overview of your security posture improvements and resolved issues.
-                      </p>
+                  {prefsState.saveError && (
+                    <div role="alert" className="p-3.5 rounded-xl border border-[var(--dashboard-critical-border)] bg-[var(--dashboard-critical-bg)] text-xs text-[var(--dashboard-critical)]">
+                      {prefsState.saveError}
                     </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={weeklyDigest}
-                      onClick={() => setWeeklyDigest(!weeklyDigest)}
-                      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-2 ${
-                        weeklyDigest ? "bg-sky-600" : "bg-slate-200 dark:bg-slate-700"
-                      }`}
-                    >
-                      <span
-                        aria-hidden="true"
-                        className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white dark:bg-slate-200 shadow-sm ring-0 transition duration-200 ease-in-out ${
-                          weeklyDigest ? "translate-x-5" : "translate-x-0"
-                        }`}
-                      />
-                    </button>
-                  </div>
+                  )}
 
-                  <div className="pt-2 flex justify-end">
+                  {prefsState.loading ? (
+                    <div className="p-6 rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)] flex items-center justify-center gap-2 text-xs text-[var(--dashboard-text-secondary)]">
+                      <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                      <span>Loading preferences...</span>
+                    </div>
+                  ) : (
+                    NOTIFICATION_PREFERENCE_ITEMS.map((item) => {
+                      const isChecked = prefsState.draft[item.key];
+                      const mutedByMaster = Boolean(item.dependsOnMaster && !prefsState.draft.email_alerts);
+                      return (
+                        <div
+                          key={item.key}
+                          className="p-4 rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)] flex items-start sm:items-center justify-between gap-3"
+                        >
+                          <div className="space-y-1">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-xs font-bold text-[var(--dashboard-text-primary)]">
+                                {item.title}
+                              </span>
+                              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full border border-[var(--dashboard-border)] bg-[var(--dashboard-card)] text-[var(--dashboard-text-secondary)]">
+                                {isChecked ? "ON" : "OFF"}
+                              </span>
+                              {mutedByMaster && (
+                                <span className="text-[10px] font-medium text-[var(--dashboard-warning)]">
+                                  Paused while master email alerts are OFF
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[11px] text-[var(--dashboard-text-secondary)]">{item.description}</p>
+                          </div>
+
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-label={item.switchLabel}
+                            aria-checked={isChecked}
+                            disabled={prefsState.saving || prefsState.loading}
+                            onClick={() => handleTogglePreference(item.key)}
+                            className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
+                              isChecked ? "bg-[var(--dashboard-primary)]" : "bg-[var(--dashboard-border-strong)]"
+                            }`}
+                          >
+                            <span
+                              aria-hidden="true"
+                              className={`inline-block h-5 w-5 transform rounded-full bg-white transition ${
+                                isChecked ? "translate-x-5" : "translate-x-0"
+                              }`}
+                            />
+                          </button>
+                        </div>
+                      );
+                    })
+                  )}
+
+                  <div className="pt-2 flex flex-wrap items-center justify-between gap-3">
+                    <span className="text-[11px] text-[var(--dashboard-text-muted)]">
+                      {prefsState.dirty ? "You have unsaved notification changes." : "Preferences synced with backend."}
+                    </span>
                     <button
                       type="submit"
-                      className="px-5 py-2.5 bg-sky-600 hover:bg-sky-500 active:bg-sky-700 text-white font-bold rounded-xl text-xs transition-all shadow-sm shadow-sky-600/20 cursor-pointer flex items-center gap-2"
+                      disabled={prefsState.saving || prefsState.loading || !prefsState.dirty}
+                      className="inline-flex items-center gap-2 h-10 px-5 rounded-xl bg-[var(--dashboard-primary)] hover:bg-[var(--dashboard-primary-hover)] text-white font-semibold text-xs disabled:opacity-45 cursor-pointer"
                     >
-                      <Save className="w-3.5 h-3.5" />
-                      <span>Save Preferences</span>
+                      {prefsState.saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                      <span>{prefsState.saving ? "Saving..." : "Save Preferences"}</span>
                     </button>
                   </div>
                 </form>
-              </div>
+              </section>
             )}
 
-            {/* 5. Workspace Details */}
-            {activeSection === "workspace" && (
-              <div className="bg-white dark:bg-[#111C2E] rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs p-6 sm:p-7 space-y-5 animate-in fade-in duration-150">
-                <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center border border-amber-100/90 dark:border-amber-800/60 shadow-2xs">
-                      <Building2 className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <h3 className="text-sm font-bold text-slate-900 dark:text-white">Workspace Details</h3>
-                      <p className="text-xs text-slate-500 dark:text-slate-400">Organization configuration and multi-tenant isolation.</p>
-                    </div>
+            {/* 4. Appearance */}
+            {activeSection === "appearance" && (
+              <section className="rounded-2xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card)] p-5 sm:p-7 shadow-[var(--dashboard-shadow-sm)] space-y-5">
+                <div className="flex items-center gap-3 pb-3 border-b border-[var(--dashboard-border-subtle)]">
+                  <div className="w-10 h-10 rounded-xl border border-[var(--dashboard-info-border)] bg-[var(--dashboard-info-bg)] text-[var(--dashboard-cyan)] flex items-center justify-center">
+                    <Palette className="w-5 h-5" aria-hidden="true" />
                   </div>
-                  <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-2.5 py-1 rounded-full uppercase tracking-wider">
-                    Default Organization
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-                  <div className="p-4 rounded-xl bg-slate-50/80 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-800 space-y-1">
-                    <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Workspace Name</span>
-                    <p className="text-sm font-bold text-slate-900 dark:text-white truncate">
-                      {org?.name || "Personal Workspace"}
+                  <div>
+                    <h2 className="text-sm font-bold text-[var(--dashboard-text-primary)]">Dashboard Appearance</h2>
+                    <p className="text-xs text-[var(--dashboard-text-secondary)]">
+                      Persisted locally for authenticated dashboard pages without modifying public pages.
                     </p>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">Isolated database namespace</p>
-                  </div>
-
-                  <div className="p-4 rounded-xl bg-slate-50/80 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-800 space-y-1">
-                    <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Workspace ID</span>
-                    <p className="text-sm font-mono font-bold text-slate-900 dark:text-white truncate">
-                      {org?.id ? `#${org.id.slice(0, 8)}...` : "Default"}
-                    </p>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">Multi-tenant security isolation</p>
                   </div>
                 </div>
 
-                {/* Informational Workspace Upgrade Note */}
-                {plan === "free" || plan === "basic" ? (
-                  <div className="p-4 rounded-xl bg-sky-50/60 dark:bg-sky-950/30 border border-sky-100 dark:border-sky-900/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-                    <div className="space-y-0.5">
-                      <p className="font-bold text-sky-950 dark:text-sky-300 flex items-center gap-1.5">
-                        <Lock className="w-3.5 h-3.5 text-sky-600" />
-                        Team Collaboration Available on Pro
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <button
+                    type="button"
+                    onClick={() => setTheme("dark")}
+                    className={`p-4 rounded-2xl border text-left space-y-2 cursor-pointer transition-colors ${
+                      theme === "dark"
+                        ? "border-[var(--dashboard-cyan)] bg-[var(--dashboard-info-bg)]"
+                        : "border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)] hover:bg-[var(--dashboard-card-hover)]"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <Moon className="w-5 h-5 text-[var(--dashboard-cyan)]" aria-hidden="true" />
+                      {theme === "dark" && (
+                        <span className="text-[10px] font-bold uppercase text-[var(--dashboard-cyan)]">Active</span>
+                      )}
+                    </div>
+                    <p className="text-sm font-bold text-[var(--dashboard-text-primary)]">Dark Security Theme</p>
+                    <p className="text-xs text-[var(--dashboard-text-secondary)]">Deep navy cybersecurity workspace.</p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setTheme("light")}
+                    className={`p-4 rounded-2xl border text-left space-y-2 cursor-pointer transition-colors ${
+                      theme === "light"
+                        ? "border-[var(--dashboard-cyan)] bg-[var(--dashboard-info-bg)]"
+                        : "border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)] hover:bg-[var(--dashboard-card-hover)]"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <Sun className="w-5 h-5 text-[var(--dashboard-warning)]" aria-hidden="true" />
+                      {theme === "light" && (
+                        <span className="text-[10px] font-bold uppercase text-[var(--dashboard-cyan)]">Active</span>
+                      )}
+                    </div>
+                    <p className="text-sm font-bold text-[var(--dashboard-text-primary)]">Light Workspace Theme</p>
+                    <p className="text-xs text-[var(--dashboard-text-secondary)]">High-contrast clean daylight surfaces.</p>
+                  </button>
+                </div>
+              </section>
+            )}
+
+            {/* 5. Account, Workspace & Danger Zone */}
+            {activeSection === "account" && (
+              <div className="space-y-6">
+                <section className="rounded-2xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card)] p-5 sm:p-7 shadow-[var(--dashboard-shadow-sm)] space-y-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--dashboard-border-subtle)]">
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-xl border border-[var(--dashboard-info-border)] bg-[var(--dashboard-info-bg)] text-[var(--dashboard-cyan)] flex items-center justify-center">
+                        <Building2 className="w-5 h-5" aria-hidden="true" />
+                      </div>
+                      <div>
+                        <h2 className="text-sm font-bold text-[var(--dashboard-text-primary)]">
+                          Account &amp; Workspace Information
+                        </h2>
+                        <p className="text-xs text-[var(--dashboard-text-secondary)]">
+                          Active subscription tier and tenant record details.
+                        </p>
+                      </div>
+                    </div>
+                    <span className="px-2.5 py-1 rounded-full border border-[var(--dashboard-info-border)] bg-[var(--dashboard-info-bg)] text-xs font-bold uppercase text-[var(--dashboard-cyan)]">
+                      {plan}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                    <div className="p-4 rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)] space-y-1">
+                      <span className="text-[11px] uppercase font-semibold text-[var(--dashboard-text-muted)]">
+                        Organization
+                      </span>
+                      <p className="text-sm font-bold text-[var(--dashboard-text-primary)] truncate">
+                        {org?.name || "Personal Workspace"}
                       </p>
-                      <p className="text-sky-700 dark:text-sky-400 text-[11px]">
-                        Invite teammates and DevOps engineers to collaborate on defensive audits and monitoring.
+                      <p className="font-mono text-[11px] text-[var(--dashboard-text-muted)]">
+                        ID: {org?.id || "Not loaded"}
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setUpgradeModalOpen(true)}
-                      className="px-3.5 py-1.5 bg-sky-600 hover:bg-sky-500 text-white font-bold rounded-lg text-xs shadow-2xs transition-colors shrink-0 cursor-pointer"
-                    >
-                      Upgrade
-                    </button>
+
+                    <div className="p-4 rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)] space-y-1">
+                      <span className="text-[11px] uppercase font-semibold text-[var(--dashboard-text-muted)]">
+                        Account Created
+                      </span>
+                      <p className="text-sm font-bold text-[var(--dashboard-text-primary)]">
+                        {profile?.created_at
+                          ? new Date(profile.created_at).toLocaleDateString(undefined, {
+                              year: "numeric",
+                              month: "short",
+                              day: "numeric",
+                            })
+                          : "Not recorded"}
+                      </p>
+                      <p className="text-[11px] text-[var(--dashboard-text-secondary)]">
+                        Status: {profile?.is_active !== false ? "Active" : "Inactive"}
+                      </p>
+                    </div>
                   </div>
-                ) : (
-                  <div className="pt-2 flex justify-end">
-                    <Link
-                      href="/dashboard/team"
-                      className="text-xs font-bold text-sky-600 hover:text-sky-700 dark:text-sky-400 dark:hover:text-sky-300 flex items-center gap-1"
-                    >
-                      <span>Manage Workspace Collaborators</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </Link>
+
+                  <div className="flex justify-end">
+                    {plan === "free" ? (
+                      <button
+                        type="button"
+                        onClick={() => setUpgradeModalOpen(true)}
+                        className="inline-flex items-center gap-1.5 h-9 px-4 rounded-xl bg-[var(--dashboard-primary)] text-white text-xs font-semibold cursor-pointer"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Explore Paid Plans</span>
+                      </button>
+                    ) : (
+                      <Link
+                        href="/dashboard/billing"
+                        className="inline-flex items-center gap-1.5 h-9 px-4 rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)] text-xs font-semibold text-[var(--dashboard-text-primary)]"
+                      >
+                        <span>Manage Billing</span>
+                        <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                      </Link>
+                    )}
                   </div>
-                )}
+                </section>
+
+                {/* Honest Danger Zone */}
+                <section className="rounded-2xl border border-[var(--dashboard-warning-border)] bg-[var(--dashboard-warning-bg)] p-5 space-y-2.5">
+                  <div className="flex items-center gap-2 text-sm font-bold text-[var(--dashboard-warning)]">
+                    <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>Account Deletion &amp; Data Removal</span>
+                  </div>
+                  <p className="text-xs text-[var(--dashboard-text-secondary)] leading-relaxed">
+                    To protect billing audit trails and tenant security records, self-service permanent account deletion is not enabled directly in the UI. Submit a verified request through Support Center to initiate account deactivation or GDPR removal.
+                  </p>
+                  <Link
+                    href="/dashboard/support"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--dashboard-cyan)] hover:underline"
+                  >
+                    <span>Open Support Center</span>
+                    <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                  </Link>
+                </section>
               </div>
             )}
           </div>

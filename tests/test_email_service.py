@@ -65,7 +65,7 @@ def test_provider_factory_resolution():
 
 def test_production_fails_closed_on_missing_resend_key():
     """Production must refuse to start if RESEND_API_KEY is missing or placeholder."""
-    cfg_resend_missing = Settings(
+    cfg_resend_missing = Settings.create_isolated(
         ENVIRONMENT="production",
         SECRET_KEY="a" * 32,
         NEXT_PUBLIC_APP_URL="https://sitesecura.com",
@@ -75,7 +75,7 @@ def test_production_fails_closed_on_missing_resend_key():
         cfg_resend_missing.validate_production_configuration()
     assert "RESEND_API_KEY must be configured" in str(exc.value)
 
-    cfg_resend_placeholder = Settings(
+    cfg_resend_placeholder = Settings.create_isolated(
         ENVIRONMENT="production",
         SECRET_KEY="a" * 32,
         NEXT_PUBLIC_APP_URL="https://sitesecura.com",
@@ -85,10 +85,20 @@ def test_production_fails_closed_on_missing_resend_key():
         cfg_resend_placeholder.validate_production_configuration()
     assert "RESEND_API_KEY must be configured" in str(exc.value)
 
+    cfg_never_use = Settings.create_isolated(
+        ENVIRONMENT="production",
+        SECRET_KEY="a" * 32,
+        NEXT_PUBLIC_APP_URL="https://sitesecura.com",
+        RESEND_API_KEY="re_LIVE_PRODUCTION_KEY_NEVER_USE_PLACEHOLDER",
+    )
+    with pytest.raises(ValueError) as exc:
+        cfg_never_use.validate_production_configuration()
+    assert "RESEND_API_KEY must be configured" in str(exc.value)
+
 
 def test_production_fails_closed_on_unsafe_sender():
     """Production must refuse to start if EMAIL_FROM is empty or uses development placeholder domain."""
-    cfg_unsafe_sender = Settings(
+    cfg_unsafe_sender = Settings.create_isolated(
         ENVIRONMENT="production",
         SECRET_KEY="a" * 32,
         NEXT_PUBLIC_APP_URL="https://sitesecura.com",
@@ -99,7 +109,7 @@ def test_production_fails_closed_on_unsafe_sender():
         cfg_unsafe_sender.validate_production_configuration()
     assert "EMAIL_FROM cannot use development placeholder domain" in str(exc.value)
 
-    cfg_empty_sender = Settings(
+    cfg_empty_sender = Settings.create_isolated(
         ENVIRONMENT="production",
         SECRET_KEY="a" * 32,
         NEXT_PUBLIC_APP_URL="https://sitesecura.com",
@@ -109,6 +119,17 @@ def test_production_fails_closed_on_unsafe_sender():
     with pytest.raises(ValueError) as exc:
         cfg_empty_sender.validate_production_configuration()
     assert "EMAIL_FROM must be configured with a valid sender email address" in str(exc.value)
+
+    cfg_sandbox_sender = Settings.create_isolated(
+        ENVIRONMENT="production",
+        SECRET_KEY="a" * 32,
+        NEXT_PUBLIC_APP_URL="https://sitesecura.com",
+        RESEND_API_KEY="re_live_valid_production_key_12345",
+        EMAIL_FROM="SiteSecura <onboarding@resend.dev>",
+    )
+    with pytest.raises(ValueError) as exc:
+        cfg_sandbox_sender.validate_production_configuration()
+    assert "resend.dev" in str(exc.value)
 
 
 # =========================================================================
@@ -201,7 +222,7 @@ def test_fake_email_provider_capture():
 # =========================================================================
 
 def test_resend_provider_success_sdk_mock():
-    """Verifies Resend provider correctly formats request and calls official resend.Emails.send."""
+    """Verifies Resend provider formats request, passes SDK options idempotency_key, and separates MIME headers."""
     provider = ResendEmailProvider(
         api_key="re_live_test_key_abc123",
         from_email="alerts@sitesecura.com",
@@ -214,7 +235,9 @@ def test_resend_provider_success_sdk_mock():
         subject="Perimeter Security Alert",
         text_body="Score dropped 10 points",
         html_body="<p>Score dropped 10 points</p>",
+        headers={"X-Custom-Ref": "scan_42"},
         idempotency_key="idem_12345",
+        template_id="score_drop",
     )
 
     with patch.object(resend.Emails, "send") as mock_send:
@@ -230,13 +253,18 @@ def test_resend_provider_success_sdk_mock():
 
         mock_send.assert_called_once()
         params = mock_send.call_args[0][0]
+        call_kwargs = mock_send.call_args[1]
         assert params["to"] == ["admin@client.com"]
         assert params["from"] == "SiteSecura Security <alerts@sitesecura.com>"
         assert params["subject"] == "Perimeter Security Alert"
         assert params["text"] == "Score dropped 10 points"
         assert params["html"] == "<p>Score dropped 10 points</p>"
         assert params["reply_to"] == "support@sitesecura.com"
-        assert params["headers"]["Idempotency-Key"] == "idem_12345"
+        # HTTP Idempotency-Key goes through SDK options, NOT email MIME headers
+        assert call_kwargs["options"] == {"idempotency_key": "idem_12345"}
+        assert params["headers"] == {"X-Custom-Ref": "scan_42"}
+        assert "Idempotency-Key" not in params["headers"]
+        assert {"name": "category", "value": "monitoring"} in params["tags"]
 
 
 def test_resend_provider_error_classification():
@@ -280,14 +308,34 @@ def test_resend_provider_error_classification():
         assert res.is_transient is True
 
 
-def test_resend_provider_missing_key_runtime():
-    """Resend provider with missing key safely fails closed without unhandled crash."""
-    provider = ResendEmailProvider(api_key="")
-    msg = EmailMessage(to="user@example.com", subject="Test", text_body="Body")
-    result = provider.send(msg)
-    assert result.success is False
-    assert result.error_code == "MISSING_CREDENTIALS"
-    assert "RESEND_API_KEY is not configured" in result.error_message
+def test_resend_provider_missing_key_runtime(monkeypatch):
+    """Resend provider with missing, empty, or whitespace key fails safely without any outbound request."""
+    monkeypatch.setattr(settings, "RESEND_API_KEY", "re_live_env_should_never_leak_into_empty")
+
+    with patch.object(resend.Emails, "send") as mock_send:
+        # 1. Explicit empty string must NOT fall back to settings.RESEND_API_KEY
+        provider_empty = ResendEmailProvider(api_key="")
+        msg = EmailMessage(to="user@example.com", subject="Test", text_body="Body")
+        res_empty = provider_empty.send(msg)
+        assert res_empty.success is False
+        assert res_empty.error_code == "MISSING_CREDENTIALS"
+        assert "RESEND_API_KEY is not configured" in res_empty.error_message
+        mock_send.assert_not_called()
+
+        # 2. Whitespace-only string also rejected safely
+        provider_ws = ResendEmailProvider(api_key="   \t ")
+        res_ws = provider_ws.send(msg)
+        assert res_ws.success is False
+        assert res_ws.error_code == "MISSING_CREDENTIALS"
+        mock_send.assert_not_called()
+
+        # 3. Explicit None falls back to configured key cleanly when none set
+        monkeypatch.setattr(settings, "RESEND_API_KEY", None)
+        provider_none = ResendEmailProvider(api_key=None)
+        res_none = provider_none.send(msg)
+        assert res_none.success is False
+        assert res_none.error_code == "MISSING_CREDENTIALS"
+        mock_send.assert_not_called()
 
 
 # =========================================================================
@@ -367,8 +415,8 @@ def test_html_injection_prevention():
     # Test in Welcome
     _, h_welcome, _ = render_welcome_email(user_name=malicious_user)
     assert "<script>" not in h_welcome
-    assert "<img" not in h_welcome
-    assert "&lt;img" in h_welcome
+    assert "<img src=x" not in h_welcome
+    assert "&lt;img src=x onerror=alert(1)&gt;" in h_welcome
 
     # Test in SSL Expiry
     _, h_ssl, _ = render_ssl_expiry_alert(domain=malicious_domain, days_remaining=5)
@@ -644,6 +692,24 @@ async def test_get_current_user_token_dev_token_success():
 
 
 @pytest.mark.asyncio
+async def test_get_current_user_token_blocks_dev_tokens_in_production_and_staging(monkeypatch):
+    """Non-production dev/test token adapter MUST fail closed when ENVIRONMENT is production or staging."""
+    from app.core.security import verify_firebase_id_token
+    from app.core import security as security_mod
+
+    for blocked_env in ("production", "prod", "staging"):
+        monkeypatch.setattr(security_mod.settings, "ENVIRONMENT", blocked_env)
+        with pytest.raises(HTTPException) as exc_info:
+            verify_firebase_id_token("dev-token-attacker-admin")
+        assert exc_info.value.status_code == 401
+        assert exc_info.value.detail["error"]["code"] == "INVALID_AUTH_TOKEN"
+
+        with pytest.raises(HTTPException) as exc_info2:
+            verify_firebase_id_token("test-token-attacker-admin")
+        assert exc_info2.value.status_code == 401
+
+
+@pytest.mark.asyncio
 async def test_get_current_user_token_duplicate_bearer_prefix_normalized():
     """
     When Swagger UI sends 'Bearer Bearer <token>' (e.g. user entered 'Bearer <token>' in Authorize modal),
@@ -704,3 +770,324 @@ def test_notification_preferences_schema_validation():
 
     with pytest.raises(ValidationError):
         NotificationPreferencesUpdate(role="superuser")  # type: ignore
+
+
+# =========================================================================
+# 12. EMAIL-1 Core Hardening: SDK Options, Isolation, Validation, Templates & Network Guards
+# =========================================================================
+
+def test_resend_sdk_idempotency_omitted_and_repeated():
+    """Omitting idempotency_key passes no fabricated key; repeated sends retain original key."""
+    provider = ResendEmailProvider(api_key="re_live_mock_key_111111")
+    msg_no_key = EmailMessage(to="user@client.com", subject="No Key", text_body="Body")
+    msg_with_key = EmailMessage(
+        to="user@client.com",
+        subject="Repeated",
+        text_body="Body",
+        idempotency_key="alert_123_user_456",
+        headers={"X-Entity-Ref-ID": "entity_99", "Idempotency-Key": "should-be-stripped"},
+    )
+
+    with patch.object(resend.Emails, "send", return_value={"id": "msg_ok"}) as mock_send:
+        provider.send(msg_no_key)
+        assert "options" not in mock_send.call_args[1]
+        assert "headers" not in mock_send.call_args[0][0]
+
+        provider.send(msg_with_key)
+        provider.send(msg_with_key)
+        assert mock_send.call_count == 3
+        second_args, second_kwargs = mock_send.call_args_list[1]
+        third_args, third_kwargs = mock_send.call_args_list[2]
+        assert second_kwargs["options"] == {"idempotency_key": "alert_123_user_456"}
+        assert third_kwargs["options"] == {"idempotency_key": "alert_123_user_456"}
+        assert second_args[0]["headers"] == {"X-Entity-Ref-ID": "entity_99"}
+
+
+def test_resend_timeout_configuration_and_propagation(monkeypatch):
+    """EMAIL_TIMEOUT_SECONDS configures RequestsClient timeout cleanly and classifies timeouts as transient."""
+    import requests
+    from types import SimpleNamespace
+
+    with pytest.raises(ValueError, match="greater than 0"):
+        ResendEmailProvider(api_key="re_live_mock_key_123", timeout_seconds=0)
+    with pytest.raises(ValueError, match="greater than 0"):
+        ResendEmailProvider(api_key="re_live_mock_key_123", timeout_seconds=-5)
+
+    observed_timeouts = []
+    captured_auth_headers = []
+    captured_idempotency_headers = []
+
+    def _fake_requests_request(method, url, headers=None, json=None, files=None, data=None, timeout=None):
+        observed_timeouts.append(timeout)
+        captured_auth_headers.append(headers.get("Authorization") if headers else None)
+        captured_idempotency_headers.append(headers.get("Idempotency-Key") if headers else None)
+        return SimpleNamespace(
+            content=b'{"id": "res_timeout_test_ok"}',
+            status_code=200,
+            headers={"content-type": "application/json"},
+        )
+
+    monkeypatch.setattr("resend.http_client_requests.requests.request", _fake_requests_request)
+    # Restore real Emails.send bound to our mocked requests.request transport above
+    from conftest import _ORIGINAL_RESEND_EMAILS_SEND
+    monkeypatch.setattr(resend.Emails, "send", _ORIGINAL_RESEND_EMAILS_SEND)
+
+    provider = ResendEmailProvider(api_key="re_live_timeout_key_1234", timeout_seconds=7.5)
+    assert provider.timeout_seconds == 7.5
+    assert provider._http_client._timeout == 7.5
+
+    msg = EmailMessage(
+        to="timeout-check@client.com",
+        subject="Timeout Check",
+        text_body="Body",
+        idempotency_key="idem_real_sdk_hdr_01",
+    )
+    res = provider.send(msg)
+    assert res.success is True
+    assert res.provider_message_id == "res_timeout_test_ok"
+    assert observed_timeouts == [7.5]
+    assert captured_auth_headers == ["Bearer re_live_timeout_key_1234"]
+    assert captured_idempotency_headers == ["idem_real_sdk_hdr_01"]
+
+    # Also verify requests.Timeout propagates via RequestsClient -> transient TIMEOUT result
+    def _raise_timeout(*args, **kwargs):
+        raise requests.exceptions.ReadTimeout("Read timed out after 7.5s")
+
+    monkeypatch.setattr("resend.http_client_requests.requests.request", _raise_timeout)
+    res_timeout = provider.send(msg)
+    assert res_timeout.success is False
+    assert res_timeout.is_transient is True
+    assert res_timeout.error_code == "TIMEOUT"
+
+
+def test_resend_provider_instance_isolation():
+    """Multiple ResendEmailProvider instances never leak API keys across calls or mutate resend.api_key permanently."""
+    prior_global_key = resend.api_key
+    prior_global_client = resend.default_http_client
+
+    provider_a = ResendEmailProvider(api_key="re_live_provider_key_AAA", timeout_seconds=4.0)
+    provider_b = ResendEmailProvider(api_key="re_live_provider_key_BBB", timeout_seconds=9.0)
+
+    # Instantiation alone must NOT mutate global module state
+    assert resend.api_key == prior_global_key
+    assert resend.default_http_client is prior_global_client
+
+    seen_calls = []
+
+    def _capture_sdk_call(params, options=None):
+        seen_calls.append((resend.api_key, resend.default_http_client._timeout))
+        return {"id": f"msg_{len(seen_calls)}"}
+
+    msg = EmailMessage(to="team@client.com", subject="Isolation", text_body="Body")
+    with patch.object(resend.Emails, "send", side_effect=_capture_sdk_call):
+        provider_a.send(msg)
+        provider_b.send(msg)
+
+    assert seen_calls == [
+        ("re_live_provider_key_AAA", 4.0),
+        ("re_live_provider_key_BBB", 9.0),
+    ]
+    # Globals must be restored after send exits
+    assert resend.api_key == prior_global_key
+    assert resend.default_http_client is prior_global_client
+
+
+def test_safe_provider_logging_redacts_secrets_and_pii(caplog):
+    """Provider logs mask recipient addresses, API keys, and console previews never leak full tokens/bodies."""
+    import logging
+    from app.services.email_providers.console import ConsoleEmailProvider
+
+    secret_key = "re_live_super_secret_token_999"
+    recipient = "alice.sensitive@enterprise.com"
+
+    with caplog.at_level(logging.INFO):
+        provider = ResendEmailProvider(api_key=secret_key)
+        msg = EmailMessage(to=recipient, subject="Secret Test", text_body="Hello")
+        with patch.object(resend.Emails, "send", return_value={"id": "id_safe_1"}):
+            provider.send(msg)
+        with patch.object(
+            resend.Emails,
+            "send",
+            side_effect=resend.exceptions.InvalidApiKeyError(f"Bad {secret_key} for {recipient}", "invalid_api_key", 401),
+        ):
+            provider.send(msg)
+
+        console_p = ConsoleEmailProvider()
+        console_p.send(
+            EmailMessage(
+                to=recipient,
+                subject="Reset Link",
+                text_body="Click https://sitesecura.com/auth/action?oobCode=SECRET_OOB_123 to continue " + ("x" * 300),
+            )
+        )
+
+    full_logs = caplog.text
+    assert secret_key not in full_logs
+    assert recipient not in full_logs
+    assert "SECRET_OOB_123" not in full_logs
+    assert "[REDACTED_URL]" in full_logs
+
+
+def test_console_provider_dev_only_and_prod_blocked(monkeypatch):
+    """ConsoleEmailProvider may be selected in development, never in production or over fake test double."""
+    from app.services.email_providers.console import ConsoleEmailProvider
+
+    monkeypatch.setattr(settings, "ENVIRONMENT", "development")
+    monkeypatch.setattr(settings, "EMAIL_PROVIDER", "console")
+    dev_provider = get_email_provider()
+    assert isinstance(dev_provider, ConsoleEmailProvider)
+    assert isinstance(get_email_provider("fake"), FakeEmailProvider)
+
+    set_email_provider(None)
+    monkeypatch.setattr(settings, "ENVIRONMENT", "production")
+    with pytest.raises(ValueError, match="prohibited outside local development"):
+        get_email_provider("console")
+    set_email_provider(None)
+
+
+def test_email_message_extended_security_validation():
+    """Verifies CRLF, email-validator, header, tag, idempotency_key, and size limits on EmailMessage."""
+    # CRLF in reply_to / invalid reply_to
+    with pytest.raises(ValueError, match="prohibited newline"):
+        EmailMessage(to="a@b.com", subject="Sub", text_body="Body", reply_to="x@y.com\r\nBcc: evil@z.com")
+    with pytest.raises(ValueError, match="Invalid reply-to email"):
+        EmailMessage(to="a@b.com", subject="Sub", text_body="Body", reply_to="not-an-email")
+
+    # CRLF in headers (name & value)
+    with pytest.raises(ValueError, match="prohibited newline"):
+        EmailMessage(to="a@b.com", subject="Sub", text_body="Body", headers={"X-Ok": "val\nInjected: 1"})
+    with pytest.raises(ValueError, match="prohibited newline"):
+        EmailMessage(to="a@b.com", subject="Sub", text_body="Body", headers={"X-Bad\rHeader": "val"})
+
+    # Oversized subject and invalid idempotency keys
+    with pytest.raises(ValueError, match="maximum length"):
+        EmailMessage(to="a@b.com", subject="A" * 256, text_body="Body")
+    with pytest.raises(ValueError, match="prohibited newline"):
+        EmailMessage(to="a@b.com", subject="Sub", text_body="Body", idempotency_key="k1\r\nk2")
+    with pytest.raises(ValueError, match="whitespace-only"):
+        EmailMessage(to="a@b.com", subject="Sub", text_body="Body", idempotency_key="   ")
+    with pytest.raises(ValueError, match="maximum length"):
+        EmailMessage(to="a@b.com", subject="Sub", text_body="Body", idempotency_key="x" * 257)
+
+    # PII rejected in tags; spaces in legacy finding idempotency key preserved cleanly
+    with pytest.raises(ValueError, match="PII"):
+        EmailMessage(to="a@b.com", subject="Sub", text_body="Body", tags=[{"name": "user", "value": "alice@example.com"}])
+
+    valid = EmailMessage(
+        to="dev@sitesecura.com",
+        subject="Finding",
+        text_body="Body",
+        html_body="<p>Body</p>",
+        reply_to="support@sitesecura.com",
+        headers={"X-Correlation": "abc-123"},
+        tags=[{"name": "category", "value": "monitoring"}],
+        idempotency_key="finding_sitesecura.com_Missing Content-Secu_dev@sitesecura.com",
+    )
+    assert valid.reply_to == "support@sitesecura.com"
+    assert valid.tags == [{"name": "category", "value": "monitoring"}]
+
+
+def test_settings_secret_masking_and_isolated_construction():
+    """Settings masks secrets in repr/str and isolated construction ignores local .env files."""
+    iso = Settings.create_isolated(
+        ENVIRONMENT="production",
+        SECRET_KEY="super-secret-prod-key-value-32-chars-ok",
+        RESEND_API_KEY="re_live_secret_value_should_be_masked",
+        RESEND_WEBHOOK_SECRET="whsec_secret_value_should_be_masked",
+        RAZORPAY_KEY_SECRET="rzp_secret_value_should_be_masked",
+        GROQ1_API_KEY="gsk_secret_value_should_be_masked",
+    )
+    rendered = repr(iso) + " " + str(iso)
+    assert "re_live_secret_value_should_be_masked" not in rendered
+    assert "whsec_secret_value_should_be_masked" not in rendered
+    assert "rzp_secret_value_should_be_masked" not in rendered
+    assert "gsk_secret_value_should_be_masked" not in rendered
+    assert "super-secret-prod-key-value-32-chars-ok" not in rendered
+    assert "***REDACTED***" in rendered
+
+    # Isolated settings without explicit keys must not pick up apps/api/.env keys
+    bare = Settings.create_isolated()
+    assert bare.RESEND_API_KEY is None
+
+    # Timeout validation
+    with pytest.raises(ValueError, match="EMAIL_TIMEOUT_SECONDS"):
+        Settings.create_isolated(EMAIL_TIMEOUT_SECONDS=0)
+
+
+def test_template_cta_url_badge_and_severity_security(monkeypatch):
+    """Validates CTA URL scheme/host rules, badge hex enforcement, and severity HTML escaping."""
+    from app.services.email_templates import (
+        render_email_envelope,
+        validate_cta_url,
+        validate_badge_color,
+    )
+
+    monkeypatch.setattr(settings, "ENVIRONMENT", "development")
+    monkeypatch.setattr(settings, "NEXT_PUBLIC_APP_URL", "http://localhost:3000")
+
+    # Unsafe CTA schemes and untrusted external redirects rejected
+    for bad_url in (
+        "javascript:alert(1)",
+        "data:text/html,<script>alert(1)</script>",
+        "file:///etc/passwd",
+        "//evil.com/phish",
+        "https://evil.com/steal-token",
+    ):
+        with pytest.raises(ValueError):
+            validate_cta_url(bad_url)
+        with pytest.raises(ValueError):
+            render_email_envelope(headline="Alert", content_html="<p>Hi</p>", cta_text="Click", cta_url=bad_url)
+
+    # Valid HTTPS SiteSecura URL accepted in any environment
+    assert validate_cta_url("https://sitesecura.com/dashboard") == "https://sitesecura.com/dashboard"
+    assert validate_cta_url("https://app.sitesecura.com/scan/123") == "https://app.sitesecura.com/scan/123"
+
+    # Local HTTP accepted ONLY in development, rejected in production
+    assert validate_cta_url("http://localhost:3000/dashboard") == "http://localhost:3000/dashboard"
+    monkeypatch.setattr(settings, "ENVIRONMENT", "production")
+    with pytest.raises(ValueError, match="prohibited outside local development"):
+        validate_cta_url("http://localhost:3000/dashboard")
+
+    # Badge color injection rejected / safely falls back
+    with pytest.raises(ValueError, match="Invalid badge color"):
+        validate_badge_color("#fff; onclick=alert(1)")
+    safe_html = render_email_envelope(
+        headline="Notice",
+        content_html="<p>Safe body</p>",
+        badge_label="INFO",
+        badge_color="#DC2626; background:url(javascript:alert(1))",
+    )
+    assert "onclick" not in safe_html and "javascript:" not in safe_html
+    assert "#2563EB" in safe_html
+
+    # Severity HTML injection escaped safely in critical finding template
+    _, finding_html, finding_text = render_critical_finding_alert(
+        domain="example.com",
+        finding_title="Header Issue",
+        severity="<script>alert(9)</script>",
+        summary="Detail",
+    )
+    assert "<script>" not in finding_html
+    assert "&lt;SCRIPT&gt;ALERT(9)&lt;/SCRIPT&gt;" in finding_html
+    assert "Header Issue" in finding_text
+
+
+def test_network_isolation_guards_block_unmocked_io():
+    """Verifies pytest network guards fail loudly on unmocked Resend, HTTP, and SMTP attempts."""
+    import smtplib
+    import requests
+    import httpx
+
+    assert settings.RESEND_API_KEY is None
+
+    with pytest.raises(RuntimeError, match="Network isolation guard"):
+        resend.Emails.send({"from": "a@b.com", "to": ["c@d.com"], "subject": "X", "text": "Y"})
+
+    with pytest.raises(RuntimeError, match="Network isolation guard"):
+        requests.get("https://api.resend.com/emails", timeout=1)
+
+    with pytest.raises(RuntimeError, match="Network isolation guard"):
+        httpx.get("https://api.resend.com/emails", timeout=1)
+
+    with pytest.raises(RuntimeError, match="Network isolation guard"):
+        smtplib.SMTP("smtp.example.com", 587)

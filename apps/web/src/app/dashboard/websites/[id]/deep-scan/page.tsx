@@ -117,6 +117,7 @@ export default function DeepScanPage() {
   const [startingScan, setStartingScan] = useState(false);
   const [confirmModalOpen, setConfirmModalOpen] = useState(false);
   const [upgradeModalOpen, setUpgradeModalOpen] = useState(false);
+  const [upgradeContext, setUpgradeContext] = useState<"deep_scan" | "ai_guide">("deep_scan");
   const [activeTab, setActiveTab] = useState<"findings" | "advanced" | "frontend" | "appsec" | "identity" | "infra" | "privacy" | "risk_intelligence" | "pages" | "coverage" | "evidence">("findings");
   const [advancedSubTab, setAdvancedSubTab] = useState<"tls" | "dns" | "email" | "hsts_csp" | "headers">("tls");
   const [frontendSubTab, setFrontendSubTab] = useState<"overview" | "assets" | "endpoints" | "secrets" | "third_party" | "storage_dom" | "sourcemaps">("overview");
@@ -697,12 +698,13 @@ export default function DeepScanPage() {
                           </button>
                           <button
                             type="button"
+                            disabled={(currentScan?.status || "").toLowerCase() !== "completed"}
                             onClick={() => {
                               setSelectedAdvisorCheck(item);
                               setAdvisorInitialTab("fix");
                               setAdvisorDrawerOpen(true);
                             }}
-                            className="font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors"
+                            className="font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                           >
                             Fix Guide
                           </button>
@@ -1023,6 +1025,7 @@ export default function DeepScanPage() {
                           <FindingCard
                             check={check}
                             domain={website.normalized_domain}
+                            advisorDisabled={(currentScan?.status || "").toLowerCase() !== "completed"}
                             onOpenAdvisor={(c, tab) => {
                               setSelectedAdvisorCheck(c);
                               setAdvisorInitialTab(tab || "explain");
@@ -1068,6 +1071,7 @@ export default function DeepScanPage() {
                               key={check.id}
                               check={check}
                               domain={website.normalized_domain}
+                              advisorDisabled={(currentScan?.status || "").toLowerCase() !== "completed"}
                               onOpenAdvisor={(c, tab) => {
                                 setSelectedAdvisorCheck(c);
                                 setAdvisorInitialTab(tab || "explain");
@@ -6685,7 +6689,7 @@ export default function DeepScanPage() {
                                 </div>
                                 {pe.context && (
                                   <span className="text-[11px] text-slate-500 italic bg-white px-2 py-1 rounded border border-slate-200 dark:bg-[#111C2E] dark:text-slate-400 dark:border-slate-800">
-                                    "{pe.context}"
+                                    &quot;{pe.context}&quot;
                                   </span>
                                 )}
                               </div>
@@ -8591,7 +8595,7 @@ export default function DeepScanPage() {
         <UpgradeModal
           isOpen={upgradeModalOpen}
           onClose={() => setUpgradeModalOpen(false)}
-          contextType="deep_scan"
+          contextType={upgradeContext}
         />
 
         {/* AI Security Advisor Modal */}
@@ -8603,7 +8607,10 @@ export default function DeepScanPage() {
             setAdvisorModalOpen(false);
             setSelectedAdvisorCheck(null);
           }}
-          onUpgrade={() => setUpgradeModalOpen(true)}
+          onUpgrade={() => {
+            setUpgradeContext("ai_guide");
+            setUpgradeModalOpen(true);
+          }}
         />
 
         {/* AI Security Advisor Drawer */}
@@ -8618,7 +8625,10 @@ export default function DeepScanPage() {
           domain={website.normalized_domain}
           plan={plan}
           initialTab={advisorInitialTab}
-          onUpgrade={() => setUpgradeModalOpen(true)}
+          onUpgrade={() => {
+            setUpgradeContext("ai_guide");
+            setUpgradeModalOpen(true);
+          }}
         />
       </div>
     </DashboardLayout>

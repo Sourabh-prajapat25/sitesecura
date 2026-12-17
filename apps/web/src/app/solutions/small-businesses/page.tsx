@@ -20,7 +20,7 @@ import {
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { JsonLd } from "@/components/JsonLd";
-import { getSiteUrl } from "@/lib/seo";
+import { getSiteUrl, buildSocialMetadata } from "@/lib/seo";
 import {
   SolutionBreadcrumb,
   SolutionHero,
@@ -29,37 +29,19 @@ import {
   SolutionWorkflow,
   SolutionAudienceSection,
   SolutionFaqAccordion,
+  SolutionRelatedResources,
   SolutionFinalCta,
 } from "@/components/solutions/SolutionSharedComponents";
 
 export function generateMetadata(): Metadata {
-  const siteUrl = getSiteUrl();
-  const title = "Website Security Solutions for Small Businesses | SiteSecura";
-  const description =
-    "Simple, automated website security for small business owners. Check your security score, avoid 'Not Secure' browser warnings, and get plain-English fix guidance.";
-  const canonical = `${siteUrl}/solutions/small-businesses`;
-
-  return {
-    title: {
-      absolute: title,
-    },
-    description,
-    alternates: {
-      canonical,
-    },
-    openGraph: {
-      title,
-      description,
-      url: canonical,
-      siteName: "SiteSecura",
-      type: "website",
-    },
-    twitter: {
-      card: "summary_large_image",
-      title,
-      description,
-    },
-  };
+  return buildSocialMetadata({
+    title: "Website Security Solutions for Small Businesses | SiteSecura",
+    description:
+      "Simple, automated website security for small business owners. Check your security score, avoid 'Not Secure' browser warnings, and get plain-English fix guidance.",
+    path: "/solutions/small-businesses",
+    preset: "default",
+    absoluteTitle: true,
+  });
 }
 
 const SMALL_BIZ_PROBLEMS = [
@@ -501,6 +483,50 @@ export default function SmallBusinessSolutionsPage() {
           eyebrow="SMALL BUSINESS FAQ"
           heading="Frequently Asked Questions by Website Owners"
           faqs={SMALL_BIZ_FAQS}
+        />
+
+        {/* Related Tools, Features & Guides */}
+        <SolutionRelatedResources
+          heading="Practical Tools & Guides for Small Business Websites"
+          description="Check your current configuration for free or learn how automated monitoring helps protect your domain without technical maintenance."
+          items={[
+            {
+              category: "Tool",
+              title: "Free Website Security Checker",
+              description: "Check SSL/TLS, HTTPS redirects, headers, cookies, and email authentication in one scan.",
+              href: "/tools/website-security-checker",
+            },
+            {
+              category: "Tool",
+              title: "SSL Certificate & Expiry Checker",
+              description: "Inspect certificate validity and expiration windows before visitors hit browser warnings.",
+              href: "/tools/ssl-checker",
+            },
+            {
+              category: "Tool",
+              title: "Email Security Checker (SPF & DMARC)",
+              description: "Check whether your domain publishes SPF and DMARC protections against spoofing.",
+              href: "/tools/email-security-checker",
+            },
+            {
+              category: "Feature",
+              title: "Automated Background Monitoring",
+              description: "Run scheduled checks with email notifications when certificates or headers drift.",
+              href: "/features/automated-monitoring",
+            },
+            {
+              category: "Feature",
+              title: "SiteSecura Verified Trust Badge",
+              description: "Display a live security seal on your business website once checks pass.",
+              href: "/features/verified-badge",
+            },
+            {
+              category: "Guide",
+              title: "What Is Website Security? Beginner's Guide",
+              description: "Plain-English overview of HTTPS, headers, cookies, and DNS fundamentals.",
+              href: "/blog/what-is-website-security-beginners-guide",
+            },
+          ]}
         />
 
         {/* Final CTA */}

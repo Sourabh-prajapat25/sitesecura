@@ -18,6 +18,8 @@ import os
 import re
 import uuid
 import glob
+import hashlib
+from xml.sax.saxutils import escape as xml_escape
 from datetime import datetime, timezone
 from typing import Optional, List, Dict, Any
 
@@ -138,13 +140,17 @@ class NumberedCanvas(canvas.Canvas):
         self.restoreState()
 
 
-def _resolve_logo_flowable(org: Optional[Organization] = None) -> Optional[Any]:
+def _resolve_logo_flowable(
+    org: Optional[Organization] = None,
+    *,
+    allow_white_label: bool = True,
+) -> Optional[Any]:
     """
     Attempts to load and scale the custom agency logo (raster or SVG) or the default SiteSecura vector logo.
     Returns a scaled ReportLab Flowable (Image or Drawing), or None if unavailable.
     """
-    # 1. Check if organization has custom white-label logo configured
-    if org and org.logo_url:
+    # 1. Check if organization has custom white-label logo configured AND plan entitles it
+    if allow_white_label and org and org.logo_url:
         org_id_str = str(org.id)
         candidate_branding_dirs = [
             os.path.abspath(os.path.join(os.path.dirname(__file__), "../../..", "storage", "branding", org_id_str)),
@@ -262,6 +268,25 @@ def _get_check_severity(c: Any) -> str:
     return "info"
 
 
+def _is_actionable_pdf_issue(c: Any) -> bool:
+    """
+    Mirrors entitlement_service / UI classification:
+    INFO, UNKNOWN (when score_impact >= 0), PASS, and NOT_APPLICABLE are never counted as actionable failures.
+    """
+    st = (getattr(c, "status", None) or "").lower()
+    impact = getattr(c, "score_impact", 0) or 0
+    sev = (getattr(c, "severity", None) or "").lower()
+    if st in ("pass", "not_applicable"):
+        return False
+    if st in ("fail", "warning", "critical", "high"):
+        return True
+    if impact < 0:
+        return True
+    if sev in ("critical", "high", "warning", "medium") and st not in ("info", "unknown", "not_applicable"):
+        return True
+    return False
+
+
 def build_report_snapshot(
     scan: Scan,
     checks: List[ScanCheck],
@@ -279,8 +304,8 @@ def build_report_snapshot(
     f8_count = sum(1 for c in checks if "risk_chain" in (getattr(c, "check_type", "") or "").lower())
     deterministic = total_obs - f8_count
 
-    passed = [c for c in checks if c.status == "pass"]
-    failed = [c for c in checks if c.status != "pass"]
+    passed = [c for c in checks if (getattr(c, "status", None) or "").lower() == "pass"]
+    failed = [c for c in checks if _is_actionable_pdf_issue(c)]
 
     critical = sum(1 for c in failed if _get_check_severity(c) == "critical")
     high = sum(1 for c in failed if _get_check_severity(c) == "high")
@@ -344,6 +369,76 @@ def sanitize_report_filename(
     return f"{brand_clean}-Security-Report-{clean_target}{date_part}.pdf"
 
 
+def _xml_escape(value: Any, fallback: str = "") -> str:
+    """Safely escapes arbitrary text for ReportLab Paragraph XML markup."""
+    raw = fallback if value is None else str(value)
+    return xml_escape(raw, {"'": "&apos;", '"': "&quot;"})
+
+
+def _sanitize_hex_color(value: Optional[str], default: str = "#0284c7") -> str:
+    if value and re.fullmatch(r"#[0-9a-fA-F]{6}", str(value).strip()):
+        return str(value).strip()
+    return default
+
+
+def resolve_pdf_branding_signature(
+    org: Optional[Organization] = None,
+    plan: str = "free",
+) -> str:
+    """Returns a short deterministic hash capturing effective plan + white-label branding state."""
+    from app.services.entitlement_service import resolve_pdf_white_label_branding
+
+    branding = resolve_pdf_white_label_branding(org, plan)
+    logo_sig = ""
+    if branding["allow_white_label"] and org and org.logo_url:
+        org_id_str = str(org.id)
+        candidate_branding_dirs = [
+            os.path.abspath(os.path.join(os.path.dirname(__file__), "../../..", "storage", "branding", org_id_str)),
+            os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../..", "storage", "branding", org_id_str)),
+            os.path.abspath(os.path.join("storage", "branding", org_id_str)),
+        ]
+        for b_dir in candidate_branding_dirs:
+            matches = glob.glob(os.path.join(b_dir, "logo.*"))
+            if matches and os.path.exists(matches[0]):
+                try:
+                    st = os.stat(matches[0])
+                    logo_sig = f"{matches[0]}:{st.st_mtime_ns}:{st.st_size}"
+                except OSError:
+                    logo_sig = matches[0]
+                break
+
+    payload = "|".join(
+        [
+            str(branding["allow_white_label"]),
+            str(branding["brand_name"]),
+            str(branding["footer_text"]),
+            str(branding["primary_color"]),
+            str(getattr(org, "logo_url", "") or "") if branding["allow_white_label"] and org else "",
+            logo_sig,
+        ]
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:8]
+
+
+def is_pdf_artifact_current(
+    pdf_path: Optional[str],
+    org: Optional[Organization] = None,
+    plan: str = "free",
+) -> bool:
+    """Verifies physical existence, %PDF- magic bytes, plan tier match, and branding currency."""
+    if not pdf_path or not os.path.exists(pdf_path):
+        return False
+    plan_slug = re.sub(r"[^a-zA-Z0-9_-]", "_", (plan or "free").strip().lower())
+    sig = resolve_pdf_branding_signature(org, plan)
+    if not pdf_path.endswith(f"-{sig}-{plan_slug}.pdf"):
+        return False
+    try:
+        with open(pdf_path, "rb") as f:
+            return f.read(5) == b"%PDF-"
+    except OSError:
+        return False
+
+
 def generate_pdf_report(
     scan: Scan,
     checks: List[ScanCheck],
@@ -359,17 +454,22 @@ def generate_pdf_report(
     os.makedirs(output_directory, exist_ok=True)
     clean_domain_slug = re.sub(r"[^a-zA-Z0-9_-]", "_", scan.normalized_domain or scan.domain or "target")
     plan_slug = re.sub(r"[^a-zA-Z0-9_-]", "_", (plan or "free").strip().lower())
-    report_filename = f"SiteSecura-Security-Report-{clean_domain_slug}-{scan.id.hex[:8]}-{plan_slug}.pdf"
+    brand_sig = resolve_pdf_branding_signature(org, plan)
+    report_filename = f"SiteSecura-Security-Report-{clean_domain_slug}-{scan.id.hex[:8]}-{brand_sig}-{plan_slug}.pdf"
     file_path = os.path.join(output_directory, report_filename)
 
-    # White-labeling resolution
-    brand_name = org.brand_name if (org and org.brand_name) else "SiteSecura"
-    footer_text = org.footer_text if (org and org.footer_text) else "Website Security Should Be Simple."
-    primary_hex = org.primary_color if (org and org.primary_color) else "#0284c7"
+    # White-labeling resolution (strictly gated by server-side plan entitlement)
+    from app.services.entitlement_service import resolve_pdf_white_label_branding
+    branding = resolve_pdf_white_label_branding(org, plan)
+    allow_white_label = branding["allow_white_label"]
+    brand_name = branding["brand_name"]
+    footer_text = branding["footer_text"]
+    primary_hex = _sanitize_hex_color(branding["primary_color"], "#0284c7")
     try:
         brand_color = colors.HexColor(primary_hex)
     except Exception:
-        brand_color = colors.HexColor("#0284c7")
+        primary_hex = "#0284c7"
+        brand_color = colors.HexColor(primary_hex)
 
     doc_title = f"{brand_name} - Website Security Assessment Report"
     doc_author = brand_name
@@ -468,9 +568,9 @@ def generate_pdf_report(
     report_id = f"RPT-{scan.created_at.strftime('%Y%m%d')}-{scan.id.hex[:6].upper()}" if scan.created_at else f"RPT-{scan.id.hex[:10].upper()}"
     date_formatted = scan.created_at.strftime("%B %d, %Y") if scan.created_at else datetime.now(timezone.utc).strftime("%B %d, %Y")
 
-    # Group and sort checks
-    passed_checks = [c for c in checks if c.status == "pass"]
-    failed_checks = [c for c in checks if c.status != "pass"]
+    # Group and sort checks consistently with BuildReportSnapshot & UI
+    passed_checks = [c for c in checks if (getattr(c, "status", None) or "").lower() == "pass"]
+    failed_checks = [c for c in checks if _is_actionable_pdf_issue(c)]
 
     # Severity distribution
     critical_findings = [c for c in failed_checks if _get_check_severity(c) == "critical"]
@@ -486,7 +586,7 @@ def generate_pdf_report(
     # =========================================================================
     story.append(Spacer(1, 10))
 
-    logo_drawing = _resolve_logo_flowable(org)
+    logo_drawing = _resolve_logo_flowable(org, allow_white_label=allow_white_label)
     brand_header_cells = []
     logo_w = 45.0
     if logo_drawing:
@@ -495,7 +595,7 @@ def generate_pdf_report(
             logo_w = float(logo_drawing.drawWidth)
         elif hasattr(logo_drawing, "width"):
             logo_w = float(logo_drawing.width)
-    brand_header_cells.append(Paragraph(f"<b>{brand_name}</b>", cover_title_style))
+    brand_header_cells.append(Paragraph(f"<b>{_xml_escape(brand_name)}</b>", cover_title_style))
 
     col1 = max(42.0, min(logo_w + 14.0, 180.0))
     col2 = 532.0 - col1
@@ -508,38 +608,42 @@ def generate_pdf_report(
     story.append(Spacer(1, 15))
 
     story.append(Paragraph("Website Security Assessment Report", cover_title_style))
-    story.append(Paragraph("Automated Defensive Posture, Infrastructure & Vulnerability Analysis", cover_sub_style))
+    story.append(Paragraph("Automated Defensive Posture, Infrastructure &amp; Vulnerability Analysis", cover_sub_style))
     story.append(Spacer(1, 12))
     story.append(HRFlowable(width="100%", thickness=2.5, color=brand_color, spaceBefore=4, spaceAfter=18))
 
     is_deep_scan = (scan.scan_type or "").strip().lower() == "deep"
     scan_mode_label = "Deep Scan" if is_deep_scan else "Normal Scan"
+    safe_domain = _xml_escape(scan.normalized_domain or scan.domain or "")
+    safe_target_ip = _xml_escape(scan.target_ip or "Protected via CDN / Cloudflare")
+    safe_risk_level = _xml_escape(risk_level)
+    safe_brand_name = _xml_escape(brand_name)
 
     # Metadata & Target Card
     meta_data = [
         [
             Paragraph("<b>Assessed Target:</b>", body_bold),
-            Paragraph(f"<font color='{primary_hex}'><b>https://{scan.normalized_domain or scan.domain}</b></font>", body_bold),
+            Paragraph(f"<font color='{primary_hex}'><b>https://{safe_domain}</b></font>", body_bold),
             Paragraph("<b>Target IP Address:</b>", body_bold),
-            Paragraph(scan.target_ip or "Protected via CDN / Cloudflare", body_style),
+            Paragraph(safe_target_ip, body_style),
         ],
         [
             Paragraph("<b>Assessment Date:</b>", body_bold),
-            Paragraph(date_formatted, body_style),
+            Paragraph(_xml_escape(date_formatted), body_style),
             Paragraph("<b>Scan Type:</b>", body_bold),
-            Paragraph(scan_mode_label, body_style),
+            Paragraph(_xml_escape(scan_mode_label), body_style),
         ],
         [
             Paragraph("<b>Report Number:</b>", body_bold),
-            Paragraph(report_id, mono_style),
+            Paragraph(_xml_escape(report_id), mono_style),
             Paragraph("<b>Scan Duration:</b>", body_bold),
             Paragraph(f"{scan.scan_duration_ms or 0} ms", body_style),
         ],
         [
             Paragraph("<b>Unique Scan ID:</b>", body_bold),
-            Paragraph(str(scan.id), mono_style),
+            Paragraph(_xml_escape(str(scan.id)), mono_style),
             Paragraph("<b>Entitlement Tier:</b>", body_bold),
-            Paragraph(plan.capitalize(), body_style),
+            Paragraph(_xml_escape(plan.capitalize()), body_style),
         ],
     ]
     meta_table = Table(meta_data, colWidths=[110, 160, 110, 152])
@@ -619,9 +723,9 @@ def generate_pdf_report(
         Paragraph("OVERALL POSTURE SCORE", score_label_style),
     ]
     right_cell = [
-        Paragraph(f"<b>{risk_level.upper()}</b>", risk_title_style),
-        Paragraph(score_interpretation, risk_desc_style),
-        Paragraph(obs_summary_text, risk_obs_style),
+        Paragraph(f"<b>{safe_risk_level.upper()}</b>", risk_title_style),
+        Paragraph(_xml_escape(score_interpretation), risk_desc_style),
+        Paragraph(_xml_escape(obs_summary_text), risk_obs_style),
     ]
     score_card_data = [[left_cell, right_cell]]
     score_card_table = Table(score_card_data, colWidths=[150, 382])
@@ -644,7 +748,7 @@ def generate_pdf_report(
     confidential_box = [
         Paragraph("<b>CONFIDENTIAL SECURITY AUDIT REPORT</b>", ParagraphStyle("ConfTitle", parent=body_bold, textColor=colors.HexColor("#991b1b"))),
         Paragraph(
-            f"This automated security evaluation contains observable technical posture details regarding https://{scan.normalized_domain or scan.domain}. "
+            f"This automated security evaluation contains observable technical posture details regarding https://{safe_domain}. "
             "This report is prepared strictly for internal risk evaluation, stakeholder review, and remediation coordination. "
             "Unauthorized distribution or duplication is strictly restricted.",
             ParagraphStyle("ConfBody", parent=body_style, fontSize=7.5, leading=10, textColor=colors.HexColor("#7f1d1d"))
@@ -664,7 +768,7 @@ def generate_pdf_report(
     # =========================================================================
     # PAGE 2: EXECUTIVE SUMMARY & SCORECARD BREAKDOWN
     # =========================================================================
-    story.append(Paragraph("1. Executive Summary & Assessment Scorecard", h1_style))
+    story.append(Paragraph("1. Executive Summary &amp; Assessment Scorecard", h1_style))
     story.append(HRFlowable(width="100%", thickness=1, color=brand_color, spaceBefore=2, spaceAfter=8))
 
     if snapshot.correlated_count > 0:
@@ -673,11 +777,11 @@ def generate_pdf_report(
         checks_narrative = f"A total of <b>{snapshot.total_observations}</b> deterministic security checks were performed"
 
     exec_summary_text = (
-        f"{brand_name} conducted an automated defensive security evaluation of <b>https://{scan.normalized_domain or scan.domain}</b>. "
+        f"{safe_brand_name} conducted an automated defensive security evaluation of <b>https://{safe_domain}</b>. "
         f"The assessment systematically inspected transport layer encryption, SSL/TLS certificates, domain DNS infrastructure, "
         f"email spoofing defenses (SPF/DMARC), HTTP security response headers, session cookie hygiene, and exposed web technologies. "
         f"{checks_narrative}, yielding an overall security posture score of "
-        f"<b>{score}/100</b> ({risk_level}). The scan identified <b>{len(passed_checks)}</b> passing benchmarks and "
+        f"<b>{score}/100</b> ({safe_risk_level}). The scan identified <b>{len(passed_checks)}</b> passing benchmarks and "
         f"<b>{len(failed_checks)}</b> areas for security hardening."
     )
     story.append(Paragraph(exec_summary_text, body_style))
@@ -694,7 +798,7 @@ def generate_pdf_report(
         ],
         [
             Paragraph(f"<font size=12 color='{score_color_hex}'><b>{score}/100</b></font>", body_bold),
-            Paragraph(f"<b>{risk_level}</b>", body_bold),
+            Paragraph(f"<b>{safe_risk_level}</b>", body_bold),
             Paragraph(f"<font color='#16a34a'><b>{len(passed_checks)}</b></font> / {snapshot.total_observations}", body_style),
             Paragraph(f"<font color='#dc2626'><b>{len(failed_checks)}</b></font>", body_style),
             Paragraph(f"<b>{len(critical_findings)}</b> Critical, <b>{len(high_findings)}</b> High", body_style),
@@ -718,9 +822,9 @@ def generate_pdf_report(
 
     # Group checks into standard categories
     categories = {
-        "Transport & SSL/TLS": [c for c in checks if any(k in c.check_type.lower() for k in ("ssl", "tls", "https"))],
-        "DNS & Email Security": [c for c in checks if any(k in c.check_type.lower() for k in ("dns", "spf", "dmarc", "email"))],
-        "HTTP Security Headers": [c for c in checks if any(k in c.check_type.lower() for k in ("header", "hsts", "csp", "frame", "content_type", "xss", "permissions"))],
+        "Transport & SSL/TLS": [c for c in checks if any(k in c.check_type.lower() for k in ("ssl", "tls", "https", "http_redirect", "redirect"))],
+        "DNS & Email Security": [c for c in checks if any(k in c.check_type.lower() for k in ("dns", "spf", "dmarc", "dkim", "email"))],
+        "HTTP Security Headers": [c for c in checks if any(k in c.check_type.lower() for k in ("header", "hsts", "csp", "frame", "content_type", "referrer", "xss", "permissions"))],
         "Cookie Security Hygiene": [c for c in checks if "cookie" in c.check_type.lower()],
         "Technology & Server Exposure": [c for c in checks if any(k in c.check_type.lower() for k in ("tech", "server", "disclosure", "version"))],
         "Infrastructure & Cloud Posture": [c for c in checks if any(k in c.check_type.lower() for k in ("infra", "cloud", "cdn", "origin", "git", "deploy", "docker", "k8s", "kubernetes", "storage", "takeover", "mgmt", "management", "metric", "monitor", "actuator"))],
@@ -740,17 +844,29 @@ def generate_pdf_report(
     for cat_name, cat_checks in categories.items():
         if not cat_checks:
             continue
-        c_passed = sum(1 for c in cat_checks if c.status == "pass")
-        c_failed = len(cat_checks) - c_passed
+        c_passed = sum(1 for c in cat_checks if (getattr(c, "status", "") or "").lower() == "pass")
+        c_issues = [c for c in cat_checks if _is_actionable_pdf_issue(c)]
+        c_failed = len(c_issues)
+        c_inconclusive = sum(
+            1 for c in cat_checks
+            if (getattr(c, "status", "") or "").lower() == "unknown"
+            and not _is_actionable_pdf_issue(c)
+            and getattr(c, "check_type", "") != "dkim_status"
+        )
         if c_failed == 0:
-            cat_status = "<font color='#16a34a'><b>OPTIMAL (PASS)</b></font>"
-        elif any(getattr(c, "severity", "") in ("critical", "high") for c in cat_checks if c.status != "pass"):
+            if c_inconclusive > 0 and c_passed == 0:
+                cat_status = "<font color='#475569'><b>INCONCLUSIVE</b></font>"
+            elif c_passed == 0:
+                cat_status = "<font color='#0284c7'><b>INFORMATIONAL</b></font>"
+            else:
+                cat_status = "<font color='#16a34a'><b>OPTIMAL (PASS)</b></font>"
+        elif any(getattr(c, "severity", "") in ("critical", "high") for c in c_issues):
             cat_status = "<font color='#dc2626'><b>ACTION REQUIRED</b></font>"
         else:
             cat_status = "<font color='#d97706'><b>IMPROVEMENT NEEDED</b></font>"
 
         cat_rows.append([
-            Paragraph(f"<b>{cat_name}</b>", body_style),
+            Paragraph(f"<b>{_xml_escape(cat_name)}</b>", body_style),
             Paragraph(f"<font color='#16a34a'>{c_passed}</font>", body_style),
             Paragraph(f"<font color='{('#dc2626' if c_failed > 0 else '#64748b')}'>{c_failed}</font>", body_style),
             Paragraph(cat_status, body_style),
@@ -788,10 +904,10 @@ def generate_pdf_report(
                 sev_color = "#dc2626" if c_sev == "CRITICAL" else ("#ea580c" if c_sev == "HIGH" else "#d97706")
                 assets = ", ".join(ch.get("affected_assets", [])[:2]) or "Target Host"
                 chain_rows.append([
-                    Paragraph(f"<b>{ch.get('title', '').replace('Correlated Risk Chain: ', '')}</b>", body_style),
-                    Paragraph(f"<font color='{sev_color}'><b>{c_sev}</b></font>", body_style),
-                    Paragraph(ch.get("confidence", "HIGH"), body_style),
-                    Paragraph(assets, mono_style),
+                    Paragraph(f"<b>{_xml_escape(str(ch.get('title', '')).replace('Correlated Risk Chain: ', ''))}</b>", body_style),
+                    Paragraph(f"<font color='{sev_color}'><b>{_xml_escape(c_sev)}</b></font>", body_style),
+                    Paragraph(_xml_escape(ch.get("confidence", "HIGH")), body_style),
+                    Paragraph(_xml_escape(assets), mono_style),
                 ])
             chain_table = Table(chain_rows, colWidths=[210, 65, 65, 192])
             chain_table.setStyle(TableStyle([
@@ -834,8 +950,8 @@ def generate_pdf_report(
     issue_index = 0
     for check in sorted_findings:
         finding_index += 1
-        is_pass = (getattr(check, "status", "") or "").lower() == "pass"
-        if not is_pass:
+        is_actionable = _is_actionable_pdf_issue(check)
+        if is_actionable:
             issue_index += 1
             is_locked_finding = (is_free and issue_index > 3)
         else:
@@ -863,25 +979,27 @@ def generate_pdf_report(
             badge_bg = "#f8fafc"
             badge_border = "#e2e8f0"
 
-        status_text = "PASS" if check.status == "pass" else (check.status or "WARN").upper()
+        status_text = _xml_escape("PASS" if check.status == "pass" else (check.status or "WARN").upper())
+        safe_check_title = _xml_escape(check.title or "Security Check")
+        safe_check_type = _xml_escape(check.check_type or "general")
 
         if is_locked_finding:
             # Free Tier Redaction
             card_rows = [
                 [
-                    Paragraph(f"<font color='{badge_color}'><b>[{sev.upper()}]</b></font> <b>Finding #{finding_index}: {check.title}</b>", body_bold),
+                    Paragraph(f"<font color='{badge_color}'><b>[{_xml_escape(sev.upper())}]</b></font> <b>Finding #{finding_index}: {safe_check_title}</b>", body_bold),
                     Paragraph("<font color='#dc2626'><b>LOCKED (UPGRADE REQUIRED)</b></font>", ParagraphStyle("RAlign", parent=body_bold, alignment=2)),
                 ],
                 [
                     Paragraph("<b>Affected Area:</b>", body_bold),
-                    Paragraph(f"{check.check_type}", body_style),
+                    Paragraph(safe_check_type, body_style),
                 ],
                 [
                     Paragraph("<b>Summary:</b>", body_bold),
                     Paragraph("<i>Finding identified during automated scan. Technical summary and impact analysis locked on Free plan.</i>", body_style),
                 ],
                 [
-                    Paragraph("<b>Evidence & Remediation:</b>", body_bold),
+                    Paragraph("<b>Evidence &amp; Remediation:</b>", body_bold),
                     Paragraph(
                         "<b>[CONTENT LOCKED]</b> Remediation steps, technical evidence, and step-by-step developer guides "
                         "are locked on the Free plan. Upgrade to SiteSecura Basic, Pro, or Agency to view complete findings and automated fix guides.",
@@ -898,34 +1016,34 @@ def generate_pdf_report(
 
             card_rows = [
                 [
-                    Paragraph(f"<font color='{badge_color}'><b>[{sev.upper()}]</b></font> <b>Finding #{finding_index}: {check.title}</b>", body_bold),
+                    Paragraph(f"<font color='{badge_color}'><b>[{_xml_escape(sev.upper())}]</b></font> <b>Finding #{finding_index}: {safe_check_title}</b>", body_bold),
                     Paragraph(f"<font color='{badge_color}'><b>{status_text}</b></font>", ParagraphStyle("RAlign", parent=body_bold, alignment=2)),
                 ],
                 [
                     Paragraph("<b>Affected Area:</b>", body_bold),
-                    Paragraph(f"{check.check_type} &nbsp;&nbsp;|&nbsp;&nbsp; Est. Fix Time: {check.estimated_fix_minutes} min", body_style),
+                    Paragraph(f"{safe_check_type} &nbsp;&nbsp;|&nbsp;&nbsp; Est. Fix Time: {check.estimated_fix_minutes} min", body_style),
                 ],
                 [
                     Paragraph("<b>Summary:</b>", body_bold),
-                    Paragraph(check.summary or "Evaluation completed.", body_style),
+                    Paragraph(_xml_escape(check.summary or "Evaluation completed."), body_style),
                 ],
                 [
                     Paragraph("<b>Why it Matters:</b>", body_bold),
-                    Paragraph(why_it_matters, body_style),
+                    Paragraph(_xml_escape(why_it_matters[:1500]), body_style),
                 ],
                 [
                     Paragraph("<b>Observed Evidence:</b>", body_bold),
-                    Paragraph(f"<font color='#0f172a'><code>{evidence_text[:280]}</code></font>", mono_style),
+                    Paragraph(f"<font color='#0f172a'><code>{_xml_escape(evidence_text[:280])}</code></font>", mono_style),
                 ],
                 [
                     Paragraph("<b>Remediation:</b>", body_bold),
-                    Paragraph(how_to_fix, body_style),
+                    Paragraph(_xml_escape(how_to_fix[:1800]), body_style),
                 ],
             ]
             if doc_url:
                 card_rows.append([
                     Paragraph("<b>Reference URL:</b>", body_bold),
-                    Paragraph(f"<font color='{primary_hex}'>{doc_url}</font>", body_style),
+                    Paragraph(f"<font color='{primary_hex}'>{_xml_escape(doc_url)}</font>", body_style),
                 ])
 
         card_table = Table(card_rows, colWidths=[120, 412])
@@ -942,10 +1060,10 @@ def generate_pdf_report(
     # Free plan upgrade callout block
     if is_free and len(checks) > 3:
         upgrade_box = [
-            Paragraph("<b>Unlock All Findings, Automated Fix Guides & Compliance Reports</b>", body_bold),
+            Paragraph("<b>Unlock All Findings, Automated Fix Guides &amp; Compliance Reports</b>", body_bold),
             Paragraph(
                 "Your website assessment identified additional technical findings that are locked on the Free tier. "
-                f"Upgrade to a {brand_name} paid subscription (Basic, Pro, Agency) to download fully unlocked reports, "
+                f"Upgrade to a {safe_brand_name} paid subscription (Basic, Pro, Agency) to download fully unlocked reports, "
                 "schedule automated continuous monitoring, and export white-labeled executive reports.",
                 body_style
             ),
@@ -983,9 +1101,9 @@ def generate_pdf_report(
     ]
 
     # Filter actionable recommendations
-    actionable_checks = [c for c in checks if c.status != "pass" and c.how_to_fix]
+    actionable_checks = [c for c in checks if _is_actionable_pdf_issue(c) and c.how_to_fix]
     if not actionable_checks:
-        actionable_checks = [c for c in checks if c.status != "pass"]
+        actionable_checks = [c for c in checks if _is_actionable_pdf_issue(c)]
 
     for idx, c in enumerate(actionable_checks[:14]):
         sev = (getattr(c, "severity", "") or "low").lower()
@@ -997,17 +1115,21 @@ def generate_pdf_report(
             p_label = "<font color='#0284c7'><b>Medium Priority</b></font>"
 
         if is_free and idx >= 3:
-            action_text = f"Security Hardening: {c.title} <font color='#64748b'>(Remediation details locked on Free tier)</font>"
+            action_text = f"Security Hardening: {_xml_escape(c.title)} <font color='#64748b'>(Remediation details locked on Free tier)</font>"
             fix_time_text = "—"
         else:
-            action_text = f"<b>{c.title}</b>: {c.how_to_fix[:110]}..." if c.how_to_fix else c.title
+            action_text = (
+                f"<b>{_xml_escape(c.title)}</b>: {_xml_escape(c.how_to_fix[:110])}..."
+                if c.how_to_fix
+                else _xml_escape(c.title)
+            )
             fix_time_text = f"{c.estimated_fix_minutes} min" if c.estimated_fix_minutes else "15 min"
 
         remediation_rows.append([
             Paragraph(p_label, body_style),
             Paragraph(action_text, body_style),
-            Paragraph(c.check_type, body_style),
-            Paragraph(fix_time_text, body_style),
+            Paragraph(_xml_escape(c.check_type), body_style),
+            Paragraph(_xml_escape(fix_time_text), body_style),
         ])
 
     if len(remediation_rows) == 1:
@@ -1037,12 +1159,12 @@ def generate_pdf_report(
 
     appendix_data = [
         [Paragraph("<b>Observable Parameter</b>", body_bold), Paragraph("<b>Recorded Audit Value</b>", body_bold)],
-        [Paragraph("Target URL", body_bold), Paragraph(f"https://{scan.normalized_domain or scan.domain}", mono_style)],
-        [Paragraph("Resolved Target IP", body_bold), Paragraph(scan.target_ip or "CDN / Protected Reverse Proxy", mono_style)],
-        [Paragraph("Scan Execution Mode", body_bold), Paragraph(f"{scan_mode_label} audit pipeline", body_style)],
-        [Paragraph("Assessment Date (UTC)", body_bold), Paragraph(scan.created_at.strftime("%Y-%m-%d %H:%M:%S UTC") if scan.created_at else "N/A", mono_style)],
+        [Paragraph("Target URL", body_bold), Paragraph(f"https://{safe_domain}", mono_style)],
+        [Paragraph("Resolved Target IP", body_bold), Paragraph(safe_target_ip, mono_style)],
+        [Paragraph("Scan Execution Mode", body_bold), Paragraph(f"{_xml_escape(scan_mode_label)} audit pipeline", body_style)],
+        [Paragraph("Assessment Date (UTC)", body_bold), Paragraph(_xml_escape(scan.created_at.strftime("%Y-%m-%d %H:%M:%S UTC") if scan.created_at else "N/A"), mono_style)],
         [Paragraph("Assessment Duration", body_bold), Paragraph(f"{scan.scan_duration_ms or 0} ms", body_style)],
-        [Paragraph("Report Digest Identifier", body_bold), Paragraph(report_id, mono_style)],
+        [Paragraph("Report Digest Identifier", body_bold), Paragraph(_xml_escape(report_id), mono_style)],
     ]
     app_table = Table(appendix_data, colWidths=[180, 352])
     app_table.setStyle(TableStyle([
@@ -1058,11 +1180,11 @@ def generate_pdf_report(
     # =========================================================================
     # METHODOLOGY & LEGAL DISCLAIMER
     # =========================================================================
-    story.append(Paragraph("5. Methodology & Legal Disclaimer", h1_style))
+    story.append(Paragraph("5. Methodology &amp; Legal Disclaimer", h1_style))
     story.append(HRFlowable(width="100%", thickness=1, color=brand_color, spaceBefore=2, spaceAfter=8))
 
     disclaimer_text = (
-        f"<b>Assessment Methodology:</b> This security evaluation was generated by the {brand_name} automated scanner. "
+        f"<b>Assessment Methodology:</b> This security evaluation was generated by the {safe_brand_name} automated scanner. "
         "The system executes non-destructive, defensive probes against public HTTP/HTTPS interfaces and DNS configurations. "
         "Testing includes verification of TLS handshakes, certificate validity, HTTP response headers, cookie security flags, "
         "and email authentication DNS records (SPF, DMARC).<br/><br/>"

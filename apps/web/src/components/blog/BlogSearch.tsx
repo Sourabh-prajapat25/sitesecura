@@ -27,6 +27,8 @@ export function BlogSearch({
     <form
       role="search"
       aria-label="Search articles"
+      action="/blog"
+      method="GET"
       onSubmit={handleSubmit}
       className={`relative flex items-center w-full ${className}`}
     >
@@ -36,6 +38,7 @@ export function BlogSearch({
 
       <input
         type="search"
+        name="q"
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}

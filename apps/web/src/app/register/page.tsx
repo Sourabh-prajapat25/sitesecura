@@ -12,23 +12,21 @@ import {
 } from "@/lib/auth";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { api } from "@/lib/api";
+import { trackContentEvent, trackFunnelEventOnce } from "@/lib/analytics";
 import { sanitizeDomain, savePendingScan } from "@/lib/scanContext";
+import {
+  buildAuthFlowUrl,
+  normalizeCurrencyParam,
+  readPreferredCurrency,
+  sanitizeInternalRedirect,
+  savePreferredCurrency,
+} from "@/lib/currency";
 import { AuthSplitLayout } from "@/components/auth/AuthSplitLayout";
 import { PasswordInput } from "@/components/auth/PasswordInput";
 import { PasswordStrengthIndicator } from "@/components/auth/PasswordStrengthIndicator";
 import { AuthSocialButton } from "@/components/auth/AuthSocialButton";
 import { AuthErrorAlert } from "@/components/auth/AuthErrorAlert";
 import { AuthPageFooter } from "@/components/auth/AuthPageFooter";
-
-function sanitizeRedirect(target?: string | null): string | null {
-  if (!target) return null;
-  const trimmed = target.trim();
-  // Strictly enforce internal relative path starting with single '/'
-  if (trimmed.startsWith("/") && !trimmed.startsWith("//") && !trimmed.includes("\\")) {
-    return trimmed;
-  }
-  return null;
-}
 
 function RegisterForm() {
   const router = useRouter();
@@ -37,9 +35,18 @@ function RegisterForm() {
 
   const planParam = searchParams.get("plan");
   const intervalParam = searchParams.get("interval");
+  const rawCurrencyParam = searchParams.get("currency");
   const domainParam = searchParams.get("domain");
   const scanIdParam = searchParams.get("scan_id");
-  const redirectParam = sanitizeRedirect(searchParams.get("redirect"));
+  const redirectParam = sanitizeInternalRedirect(searchParams.get("redirect"));
+  const currencyParam = normalizeCurrencyParam(rawCurrencyParam) ?? readPreferredCurrency();
+  const isInviteRedirect = Boolean(
+    redirectParam &&
+      (redirectParam === "/accept-invite" ||
+        redirectParam.startsWith("/accept-invite?") ||
+        redirectParam === "/partner" ||
+        redirectParam.startsWith("/partner/")),
+  );
   const cleanDomain = sanitizeDomain(domainParam);
 
   useEffect(() => {
@@ -48,16 +55,65 @@ function RegisterForm() {
     }
   }, [cleanDomain, scanIdParam]);
 
+  useEffect(() => {
+    const valid = normalizeCurrencyParam(rawCurrencyParam);
+    if (valid) {
+      savePreferredCurrency(valid);
+    }
+  }, [rawCurrencyParam]);
+
+  const onboardingHref = useMemo(
+    () =>
+      buildAuthFlowUrl("/onboarding/plan", {
+        plan: planParam,
+        interval: intervalParam,
+        currency: currencyParam,
+        domain: cleanDomain,
+        scanId: scanIdParam,
+      }),
+    [planParam, intervalParam, currencyParam, cleanDomain, scanIdParam],
+  );
+
+  const verifyEmailHref = useMemo(
+    () =>
+      buildAuthFlowUrl("/verify-email", {
+        plan: planParam,
+        interval: intervalParam,
+        currency: currencyParam,
+        domain: cleanDomain,
+        scanId: scanIdParam,
+        redirect: redirectParam,
+      }),
+    [planParam, intervalParam, currencyParam, cleanDomain, scanIdParam, redirectParam],
+  );
+
   const targetQuery = useMemo(() => {
     const params = new URLSearchParams();
     if (planParam) params.set("plan", planParam);
     if (intervalParam) params.set("interval", intervalParam);
+    if (currencyParam) params.set("currency", currencyParam);
     if (cleanDomain) params.set("domain", cleanDomain);
     if (scanIdParam) params.set("scan_id", scanIdParam);
     if (redirectParam) params.set("redirect", redirectParam);
     const str = params.toString();
     return str ? `?${str}` : "";
-  }, [planParam, intervalParam, cleanDomain, scanIdParam, redirectParam]);
+  }, [planParam, intervalParam, currencyParam, cleanDomain, scanIdParam, redirectParam]);
+
+  const resolvedRedirectHref = useMemo(() => {
+    if (!redirectParam) return null;
+    if (
+      currencyParam &&
+      (redirectParam === "/pricing" ||
+        redirectParam.startsWith("/pricing?") ||
+        redirectParam === "/onboarding/plan" ||
+        redirectParam.startsWith("/onboarding/plan?") ||
+        redirectParam === "/dashboard/billing" ||
+        redirectParam.startsWith("/dashboard/billing?"))
+    ) {
+      return buildAuthFlowUrl(redirectParam, { currency: currencyParam });
+    }
+    return redirectParam;
+  }, [redirectParam, currencyParam]);
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -71,10 +127,12 @@ function RegisterForm() {
   useEffect(() => {
     if (!authLoading && isAuthenticated) {
       if (isEmailVerified) {
-        if (onboardingStatus === "pending_plan_selection" || planParam) {
-          router.push(`/onboarding/plan${targetQuery}`);
-        } else if (redirectParam) {
+        if (isInviteRedirect && redirectParam) {
           router.push(redirectParam);
+        } else if (onboardingStatus === "pending_plan_selection" || planParam) {
+          router.push(onboardingHref);
+        } else if (resolvedRedirectHref) {
+          router.push(resolvedRedirectHref);
         } else {
           router.push(`/dashboard${targetQuery}`);
         }
@@ -114,14 +172,30 @@ function RegisterForm() {
     }
 
     setLoading(true);
+    trackContentEvent({
+      event_name: "start_registration",
+      content_type: "auth",
+      content_id: "email",
+      source: "register_page",
+    });
 
     try {
       // 1. Create Firebase Auth credential
       const cred = await signUpWithEmail(email, password, name);
+      trackFunnelEventOnce("signup_email", {
+        event_name: "complete_registration",
+        content_type: "auth",
+        content_id: "email",
+        source: "register_page",
+      });
 
       // 2. Trigger Firebase email verification link
       try {
-        await sendUserEmailVerification(cred.user, { plan: planParam, interval: intervalParam });
+        await sendUserEmailVerification(cred.user, {
+          plan: planParam,
+          interval: intervalParam,
+          currency: currencyParam,
+        });
       } catch (emailErr) {
         console.warn("Notice: Initial email verification trigger note:", emailErr);
       }
@@ -139,7 +213,7 @@ function RegisterForm() {
       }
 
       // 4. Direct user to dedicated verification screen preserving plan selection intent
-      router.push(`/verify-email${targetQuery}`);
+      router.push(verifyEmailHref);
     } catch (err: any) {
       setError(getAuthErrorMessage(err));
       setLoading(false);
@@ -158,15 +232,27 @@ function RegisterForm() {
 
     setSocialLoading(true);
     setError(null);
+    trackContentEvent({
+      event_name: "start_registration",
+      content_type: "auth",
+      content_id: "google",
+      source: "register_page",
+    });
 
     try {
       await signInWithGoogle();
+      trackFunnelEventOnce("signup_google", {
+        event_name: "complete_registration",
+        content_type: "auth",
+        content_id: "google",
+        source: "register_page",
+      });
 
       // Safe user synchronization with retry
       try {
         const syncRes = await api.syncUser();
-        if (syncRes.onboarding_status === "pending_plan_selection" || planParam) {
-          router.push(`/onboarding/plan${targetQuery}`);
+        if (!isInviteRedirect && (syncRes.onboarding_status === "pending_plan_selection" || planParam)) {
+          router.push(onboardingHref);
           return;
         }
       } catch (syncErr) {
@@ -180,9 +266,9 @@ function RegisterForm() {
 
       // If user had selected a plan, direct to onboarding with preselected plan
       if (planParam) {
-        router.push(`/onboarding/plan${targetQuery}`);
-      } else if (redirectParam) {
-        router.push(redirectParam);
+        router.push(onboardingHref);
+      } else if (resolvedRedirectHref) {
+        router.push(resolvedRedirectHref);
       } else {
         router.push(`/dashboard${targetQuery}`);
       }
@@ -363,7 +449,13 @@ function RegisterForm() {
       </div>
 
       {/* Footer */}
-      <AuthPageFooter mode="register" redirect={redirectParam} />
+      <AuthPageFooter
+        mode="register"
+        redirect={redirectParam}
+        currency={currencyParam}
+        plan={planParam}
+        interval={intervalParam}
+      />
     </AuthSplitLayout>
   );
 }

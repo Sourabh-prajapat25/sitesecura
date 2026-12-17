@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, Suspense } from "react";
+import React, { useState, useEffect, useCallback, useRef, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -10,192 +10,302 @@ import {
   ArrowRight,
   RefreshCw,
   Clock,
-  ExternalLink,
-  ShieldAlert,
+  Receipt,
 } from "lucide-react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { api } from "@/lib/api";
+import { trackFunnelEventOnce } from "@/lib/analytics";
 import { BrandLogo } from "@/components/BrandLogo";
+import { BillingFailureView } from "@/components/billing/BillingFailureView";
+import {
+  BillingVerificationState,
+  extractSessionCorrelationCandidates,
+  formatAmountFromMinorUnits,
+  formatProviderDisplayName,
+  pollBillingSessionVerification,
+} from "@/lib/checkout";
+import { SessionStatusResponse } from "@/types";
 
 function BillingSuccessContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { user, refreshProfile, isAuthenticated, loading: authLoading } = useAuth();
+  const { refreshProfile, isAuthenticated, loading: authLoading } = useAuth();
 
-  const sessionId = searchParams.get("session_id");
-  const providerParam = searchParams.get("provider");
-  const providerLabel = providerParam === "razorpay" ? "Razorpay" : providerParam === "stripe" ? "Stripe" : "our payment gateway";
+  const correlationCandidates = React.useMemo(
+    () => extractSessionCorrelationCandidates(searchParams),
+    [searchParams]
+  );
+  const correlationKey = correlationCandidates.join("|");
+  const providerHint = searchParams.get("provider");
 
-  const [status, setStatus] = useState<"verifying" | "active" | "delayed" | "failed">("verifying");
-  const [activePlan, setActivePlan] = useState<string>("basic");
-  const [pollCount, setPollCount] = useState<number>(0);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [viewState, setViewState] = useState<BillingVerificationState>("verifying");
+  const [verifiedSession, setVerifiedSession] = useState<SessionStatusResponse | null>(null);
+  const [attemptInfo, setAttemptInfo] = useState<{ attempt: number; maxAttempts: number }>({
+    attempt: 1,
+    maxAttempts: 8,
+  });
+  const [retryToken, setRetryToken] = useState<number>(0);
 
-  // Verification Poller
-  const checkSessionStatus = useCallback(async () => {
-    if (!sessionId) {
-      // If no session ID in URL, check current billing status
+  const isPollingRef = useRef<boolean>(false);
+
+  const startVerification = useCallback(
+    async (signal: AbortSignal) => {
+      if (isPollingRef.current) return;
+      isPollingRef.current = true;
+      setViewState("verifying");
+
       try {
-        const billing = await api.getBilling();
-        if (billing.plan !== "free") {
-          setActivePlan(billing.plan);
-          setStatus("active");
-          await refreshProfile();
+        const result = await pollBillingSessionVerification({
+          candidates: correlationCandidates,
+          fetchSessionStatus: (id) => api.getBillingSessionStatus(id),
+          signal,
+          onAttempt: (attempt, maxAttempts) => {
+            if (!signal.aborted) {
+              setAttemptInfo({ attempt, maxAttempts });
+            }
+          },
+        });
+
+        if (signal.aborted) return;
+
+        if (result.state === "auth_expired") {
+          const primaryRef = correlationCandidates[0];
+          const safeReturnPath = primaryRef
+            ? `/billing/success?session_ref=${encodeURIComponent(primaryRef)}`
+            : "/billing/success";
+          router.push(`/login?redirect=${encodeURIComponent(safeReturnPath)}`);
           return;
         }
-      } catch (err) {
-        // Fallback
-      }
-      setStatus("delayed");
-      return;
-    }
 
-    try {
-      const res = await api.getBillingSessionStatus(sessionId);
-      if (res.status === "complete" || res.is_active) {
-        setActivePlan(res.plan);
-        setStatus("active");
-        await refreshProfile();
-      } else {
-        // Still pending webhook confirmation
-        if (pollCount >= 10) {
-          // Bounded timeout after 10 attempts (20 seconds)
-          setStatus("delayed");
-        } else {
-          setPollCount((prev) => prev + 1);
+        if (result.data) {
+          setVerifiedSession(result.data);
         }
+        setViewState(result.state);
+
+        if (result.state === "active" && result.data) {
+          const dedupId = result.data.checkout_session_id || result.data.session_id || correlationCandidates[0] || "confirmed";
+          trackFunnelEventOnce(
+            `purchase_${dedupId}`,
+            {
+              event_name: "purchase",
+              content_type: "billing",
+              content_id: (result.data.plan || "paid").toLowerCase(),
+              source: "billing_success",
+            },
+            { persistLocal: true }
+          );
+          try {
+            await refreshProfile();
+          } catch {
+            // Non-blocking UI profile refresh
+          }
+        }
+      } finally {
+        isPollingRef.current = false;
       }
-    } catch (err: any) {
-      console.warn("Polling billing status notice:", err);
-      if (pollCount >= 10) {
-        setStatus("delayed");
-      } else {
-        setPollCount((prev) => prev + 1);
-      }
-    }
-  }, [sessionId, pollCount, refreshProfile]);
+    },
+    [correlationKey, correlationCandidates, refreshProfile, router]
+  );
 
   useEffect(() => {
-    if (!authLoading && !isAuthenticated) {
-      router.push(`/login?redirect=/billing/success${sessionId ? `?session_id=${sessionId}` : ""}`);
+    if (authLoading) return;
+    if (!isAuthenticated) {
+      const primaryRef = correlationCandidates[0];
+      const safeReturnPath = primaryRef
+        ? `/billing/success?session_ref=${encodeURIComponent(primaryRef)}`
+        : "/billing/success";
+      router.push(`/login?redirect=${encodeURIComponent(safeReturnPath)}`);
       return;
     }
 
-    if (status === "verifying") {
-      const timer = setTimeout(() => {
-        checkSessionStatus();
-      }, 2000);
-      return () => clearTimeout(timer);
-    }
-  }, [authLoading, isAuthenticated, status, checkSessionStatus, router, sessionId]);
+    const controller = new AbortController();
+    startVerification(controller.signal);
+
+    return () => {
+      controller.abort();
+      isPollingRef.current = false;
+    };
+  }, [authLoading, isAuthenticated, retryToken, startVerification, router, correlationCandidates]);
+
+  const handleManualRetry = () => {
+    if (isPollingRef.current) return;
+    setRetryToken((prev) => prev + 1);
+  };
+
+  if (viewState === "failed" || viewState === "canceled" || viewState === "expired" || viewState === "unverified" || viewState === "unavailable") {
+    return (
+      <BillingFailureView
+        scenario={viewState}
+        provider={verifiedSession?.provider || providerHint}
+        verifiedPlan={verifiedSession?.plan}
+        hasActivePaidSubscription={false}
+        onRetryVerification={
+          viewState === "unavailable" || viewState === "unverified"
+            ? handleManualRetry
+            : undefined
+        }
+        retryHref="/pricing"
+      />
+    );
+  }
+
+  const formattedAmount = verifiedSession
+    ? formatAmountFromMinorUnits(verifiedSession.amount, verifiedSession.currency)
+    : null;
+  const resolvedProviderName = formatProviderDisplayName(verifiedSession?.provider || providerHint);
+  const intervalLabel =
+    verifiedSession?.billing_interval === "year"
+      ? "Yearly"
+      : verifiedSession?.billing_interval === "month"
+      ? "Monthly"
+      : null;
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col justify-center items-center p-4 sm:p-6 selection:bg-sky-500 selection:text-white">
-      {/* Brand Header */}
       <div className="mb-8">
         <Link href="/">
           <BrandLogo size="md" />
         </Link>
       </div>
 
-      <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-6 sm:p-8 shadow-2xl shadow-sky-950/20 text-center space-y-6">
-        {/* State A: Verifying / Polling Webhook */}
-        {status === "verifying" && (
+      <main className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-6 sm:p-8 shadow-2xl shadow-sky-950/20 text-center space-y-6">
+        {/* State 1: Verifying / Bounded Sequential Polling */}
+        {viewState === "verifying" && (
           <div className="space-y-4">
             <div className="relative w-16 h-16 mx-auto">
               <div className="w-16 h-16 border-4 border-sky-900 border-t-sky-400 rounded-full animate-spin" />
-              <ShieldCheck className="w-7 h-7 text-sky-400 absolute inset-0 m-auto" />
+              <ShieldCheck className="w-7 h-7 text-sky-400 absolute inset-0 m-auto" aria-hidden="true" />
             </div>
 
             <div className="space-y-2">
               <h1 className="text-xl font-bold text-white tracking-tight">
-                Confirming Your Subscription
+                Verifying your payment
               </h1>
               <p className="text-xs text-slate-400 leading-relaxed max-w-xs mx-auto">
-                We are validating your payment confirmation and provisioning your plan entitlements. This usually takes just a few seconds...
+                We are securely confirming your payment and subscription activation with {resolvedProviderName}. This usually takes a few seconds.
               </p>
             </div>
 
             <div className="pt-2">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-800 text-[11px] text-slate-400 font-mono">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-800 text-[11px] text-slate-300 font-mono">
                 <Loader2 className="w-3 h-3 animate-spin text-sky-400" />
-                Synchronizing subscription claims...
+                Checking confirmation ({attemptInfo.attempt}/{attemptInfo.maxAttempts})
               </span>
             </div>
           </div>
         )}
 
-        {/* State B: Confirmed & Active Plan */}
-        {status === "active" && (
+        {/* State 2: Authoritatively Confirmed & Active Subscription */}
+        {viewState === "active" && verifiedSession && (
           <div className="space-y-5">
             <div className="w-16 h-16 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center justify-center mx-auto shadow-sm">
-              <CheckCircle2 className="w-8 h-8" />
+              <CheckCircle2 className="w-8 h-8" aria-hidden="true" />
             </div>
 
             <div className="space-y-2">
               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
                 Payment Confirmed
               </span>
-              <h1 className="text-2xl font-extrabold text-white tracking-tight">
-                Your SiteSecura {activePlan.toUpperCase()} Plan is Active!
+              <h1 className="text-2xl font-extrabold text-white tracking-tight capitalize">
+                {verifiedSession.plan} Plan Active
               </h1>
               <p className="text-xs text-slate-400 leading-relaxed max-w-xs mx-auto">
-                Thank you for subscribing. Your enhanced scan quotas, continuous monitoring, and security capabilities are now ready in your workspace.
+                Your payment has been confirmed and your workspace subscription entitlements are ready.
               </p>
             </div>
 
-            <div className="pt-2">
+            <div className="rounded-xl bg-slate-950/70 border border-slate-800 p-4 text-left text-xs space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-slate-400">Plan</span>
+                <span className="font-bold text-white capitalize">{verifiedSession.plan}</span>
+              </div>
+              {intervalLabel && (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-slate-400">Billing Cycle</span>
+                  <span className="font-semibold text-slate-200">{intervalLabel}</span>
+                </div>
+              )}
+              {formattedAmount && (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-slate-400">Confirmed Amount</span>
+                  <span className="font-semibold text-emerald-300">
+                    {formattedAmount} {verifiedSession.currency ? verifiedSession.currency.toUpperCase() : ""}
+                  </span>
+                </div>
+              )}
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-slate-400">Status</span>
+                <span className="font-semibold text-emerald-400 capitalize">
+                  {verifiedSession.subscription_status || "Active"}
+                </span>
+              </div>
+              {verifiedSession.provider && (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-slate-400">Provider</span>
+                  <span className="font-semibold text-slate-200">{resolvedProviderName}</span>
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-2.5 pt-1">
               <Link
                 href="/dashboard"
-                className="w-full py-3 px-4 rounded-xl bg-sky-500 hover:bg-sky-400 active:bg-sky-600 text-slate-950 font-extrabold text-xs transition-all flex items-center justify-center gap-2 shadow-lg shadow-sky-500/20"
+                className="w-full min-h-[44px] py-3 px-4 rounded-xl bg-sky-500 hover:bg-sky-400 active:bg-sky-600 text-slate-950 font-extrabold text-xs transition-all flex items-center justify-center gap-2 shadow-lg shadow-sky-500/20"
               >
                 <span>Go to Security Dashboard</span>
                 <ArrowRight className="w-4 h-4" />
+              </Link>
+              <Link
+                href="/dashboard/billing"
+                className="w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold flex items-center justify-center gap-2 transition-all border border-slate-700"
+              >
+                <Receipt className="w-3.5 h-3.5 text-sky-400" />
+                <span>View Billing &amp; Payment History</span>
               </Link>
             </div>
           </div>
         )}
 
-        {/* State C: Delayed Webhook Notice */}
-        {status === "delayed" && (
+        {/* State 3: Bounded Polling Completed While Backend Reports Pending/Processing */}
+        {viewState === "pending" && (
           <div className="space-y-5">
-            <div className="w-16 h-16 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center mx-auto shadow-sm">
-              <Clock className="w-8 h-8" />
+            <div className="w-16 h-16 rounded-2xl bg-sky-500/10 border border-sky-500/20 text-sky-400 flex items-center justify-center mx-auto shadow-sm">
+              <Clock className="w-8 h-8" aria-hidden="true" />
             </div>
 
             <div className="space-y-2">
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-sky-500/20 text-sky-300 border border-sky-500/30">
+                Confirmation Pending
+              </span>
               <h1 className="text-xl font-bold text-white tracking-tight">
-                Payment Received • Activation Processing
+                Payment is still processing
               </h1>
               <p className="text-xs text-slate-400 leading-relaxed max-w-xs mx-auto">
-                Your payment was received by {providerLabel}. The backend synchronization is taking slightly longer than usual to complete.
+                Final confirmation from {resolvedProviderName} is taking slightly longer than usual. Your subscription will activate automatically once verified—do not start another checkout yet.
               </p>
             </div>
 
             <div className="space-y-3 pt-2">
               <button
                 type="button"
-                onClick={() => {
-                  setStatus("verifying");
-                  setPollCount(0);
-                }}
-                className="w-full py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold flex items-center justify-center gap-2 transition-all border border-slate-700"
+                onClick={handleManualRetry}
+                className="w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-extrabold flex items-center justify-center gap-2 transition-all cursor-pointer"
               >
-                <RefreshCw className="w-3.5 h-3.5 text-sky-400" />
-                <span>Check Status Again</span>
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Check Confirmation Status</span>
               </button>
 
               <Link
-                href="/dashboard"
-                className="w-full py-2.5 px-4 rounded-xl bg-transparent hover:bg-slate-800 text-slate-400 hover:text-white text-xs font-semibold flex items-center justify-center gap-1 transition-all"
+                href="/dashboard/billing"
+                className="w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold flex items-center justify-center gap-1.5 transition-all border border-slate-700"
               >
-                <span>Continue to Dashboard anyway</span>
-                <ArrowRight className="w-3 h-3" />
+                <span>Return to Billing</span>
+                <ArrowRight className="w-3.5 h-3.5" />
               </Link>
             </div>
           </div>
         )}
-      </div>
+      </main>
     </div>
   );
 }

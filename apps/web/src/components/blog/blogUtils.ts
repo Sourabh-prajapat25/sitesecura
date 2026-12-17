@@ -11,10 +11,13 @@ export interface TocItem {
  */
 export function slugify(text: string): string {
   if (!text) return "";
-  return text
-    .toLowerCase()
-    .trim()
-    .replace(/[^\w\s-]/g, "")
+  let cleaned = text.toLowerCase().trim();
+  try {
+    cleaned = cleaned.replace(new RegExp("[^\\p{L}\\p{N}\\s-]", "gu"), "");
+  } catch {
+    cleaned = cleaned.replace(/[^\w\s-]/g, "");
+  }
+  return cleaned
     .replace(/[\s_-]+/g, "-")
     .replace(/^-+|-+$/g, "");
 }
@@ -90,6 +93,43 @@ export function calculateReadingTime(content?: string | null): number {
   if (!content) return 1;
   const words = content.trim().split(/\s+/).filter(Boolean).length;
   return Math.max(1, Math.ceil(words / 220));
+}
+
+/**
+ * Resolves the authoritative backend-computed reading time when available,
+ * falling back to content/excerpt estimation cleanly.
+ */
+export function getPostReadingTime(post: {
+  reading_time_minutes?: number | null;
+  content?: string | null;
+  excerpt?: string | null;
+}): number {
+  if (typeof post.reading_time_minutes === "number" && post.reading_time_minutes >= 1) {
+    return post.reading_time_minutes;
+  }
+  return calculateReadingTime(post.content || post.excerpt || "");
+}
+
+/**
+ * Validates Markdown URLs against safe protocols (http, https, mailto, relative, hash).
+ */
+export function isSafeMarkdownUrl(url?: string): boolean {
+  if (!url || typeof url !== "string") return false;
+  const trimmed = url.trim().toLowerCase();
+  if (
+    trimmed.startsWith("javascript:") ||
+    trimmed.startsWith("vbscript:") ||
+    trimmed.startsWith("data:")
+  ) {
+    return false;
+  }
+  return (
+    trimmed.startsWith("http://") ||
+    trimmed.startsWith("https://") ||
+    trimmed.startsWith("mailto:") ||
+    trimmed.startsWith("/") ||
+    trimmed.startsWith("#")
+  );
 }
 
 /**

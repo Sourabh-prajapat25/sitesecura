@@ -1,191 +1,210 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
-  HelpCircle,
-  Mail,
-  MessageSquare,
+  AlertCircle,
+  ArrowRight,
   BookOpen,
-  Send,
   Check,
-  Search,
-  ShieldCheck,
-  Radar,
+  CheckCircle2,
+  Clock,
+  Compass,
   CreditCard,
   Globe,
-  Users,
-  Settings,
-  ArrowRight,
-  ExternalLink,
-  AlertCircle,
+  HelpCircle,
   Loader2,
+  Mail,
+  MessageSquare,
+  Radar,
+  RefreshCw,
+  Search,
+  Send,
+  Settings,
+  ShieldCheck,
+  Ticket,
+  Users,
   X,
-  Sparkles,
 } from "lucide-react";
 import { DashboardLayout } from "@/components/DashboardLayout";
-import { PageHeader } from "@/components/EmptyState";
+import { DashboardMetricCard } from "@/components/dashboard/DashboardMetricCard";
+import { useDashboardTour } from "@/components/dashboard/tour/DashboardTourContext";
+import {
+  DashboardLoadError,
+  DashboardLoadErrorBanner,
+  extractDashboardLoadError,
+} from "@/components/dashboard/DashboardLoadErrorBanner";
 import { api } from "@/lib/api";
+import { useAuth } from "@/components/auth/AuthProvider";
+import type { SupportTicketDetail, SupportTicketItem } from "@/types";
 
-interface SupportCategory {
-  id: string;
-  title: string;
-  description: string;
-  href: string;
-  icon: React.ComponentType<{ className?: string }>;
-  tag: string;
-  iconColor: string;
-  keywords: string[];
-}
-
-interface SupportResource {
-  id: string;
-  title: string;
-  description: string;
-  href: string;
-  actionLabel: string;
-  icon: React.ComponentType<{ className?: string }>;
-  iconColor: string;
-  emailValue?: string;
-  isExternal?: boolean;
-  keywords: string[];
-}
-
-const CATEGORIES: SupportCategory[] = [
+const CATEGORIES = [
   {
     id: "security",
     title: "Website Security & Checks",
-    description: "Understand vulnerability classifications, SSL/TLS, headers, and remediation specs.",
+    description: "SSL/TLS checks, headers, DNS posture, and remediation details.",
     href: "/docs",
     icon: ShieldCheck,
     tag: "Documentation",
-    iconColor: "text-emerald-600 bg-emerald-50 border-emerald-100",
-    keywords: ["security", "checks", "vulnerability", "cve", "ssl", "tls", "hsts", "remediation", "headers"],
+    keywords: ["security", "checks", "ssl", "tls", "hsts", "remediation", "headers"],
   },
   {
     id: "scanning",
     title: "Scanning Engine & Reports",
-    description: "Learn about scan queues, deep scan coverage, timeout policies, and PDF report downloads.",
-    href: "/docs",
+    description: "Deep scans, score breakdowns, and executive PDF report downloads.",
+    href: "/dashboard/reports",
     icon: Radar,
-    tag: "Engine & Docs",
-    iconColor: "text-sky-600 bg-sky-50 border-sky-100",
-    keywords: ["scan", "scanner", "engine", "reports", "pdf", "deep scan", "normal scan", "queue"],
+    tag: "Reports",
+    keywords: ["scan", "scanner", "reports", "pdf", "deep scan"],
   },
   {
     id: "billing",
     title: "Billing & Subscriptions",
-    description: "Manage your plan, invoices, upgrade tiers, billing cycle, and payment methods.",
+    description: "Plans, Razorpay/Dodo receipts, billing cycle, and quotas.",
     href: "/dashboard/billing",
     icon: CreditCard,
-    tag: "Account Billing",
-    iconColor: "text-indigo-600 bg-indigo-50 border-indigo-100",
-    keywords: ["billing", "subscription", "stripe", "razorpay", "invoices", "pricing", "plans", "payment", "receipts"],
+    tag: "Billing",
+    keywords: ["billing", "subscription", "razorpay", "dodo", "invoices", "pricing"],
   },
   {
     id: "websites",
-    title: "Websites & Assets",
-    description: "Configure monitored domains, discovery settings, schedules, and asset lists.",
+    title: "Websites & Monitoring",
+    description: "Monitored domains, automated schedules, and security alerts.",
     href: "/dashboard/websites",
     icon: Globe,
-    tag: "Asset Inventory",
-    iconColor: "text-amber-600 bg-amber-50 border-amber-100",
-    keywords: ["websites", "domains", "monitoring", "assets", "targets", "uptime", "urls"],
+    tag: "Assets",
+    keywords: ["websites", "domains", "monitoring", "alerts"],
   },
   {
     id: "team",
-    title: "Team & Workspace",
-    description: "Manage workspace members, role permissions, invite teammates, and access controls.",
+    title: "Team & Access Control",
+    description: "Collaborators, role permissions, and team invitations.",
     href: "/dashboard/team",
     icon: Users,
-    tag: "Access Control",
-    iconColor: "text-blue-600 bg-blue-50 border-blue-100",
-    keywords: ["team", "members", "workspace", "roles", "collaboration", "invites", "permissions"],
+    tag: "Team",
+    keywords: ["team", "members", "roles", "invites"],
   },
   {
     id: "settings",
     title: "Account & Settings",
-    description: "Update your profile credentials, notification alerts, digest preferences, and security.",
+    description: "Profile identity, notification toggles, and theme preferences.",
     href: "/dashboard/settings",
     icon: Settings,
-    tag: "Profile & Preferences",
-    iconColor: "text-slate-600 bg-slate-100 border-slate-200",
-    keywords: ["settings", "account", "profile", "notifications", "email", "security", "preferences"],
+    tag: "Account",
+    keywords: ["settings", "profile", "notifications", "theme"],
   },
 ];
 
-const RESOURCES: SupportResource[] = [
+const RESOURCES = [
   {
     id: "docs",
     title: "Documentation",
-    description: "Learn how SiteSecura scans websites, interprets findings, and recommends security improvements.",
+    description: "Read how SiteSecura inspects domains and recommends defensive fixes.",
     href: "/docs",
-    actionLabel: "Read Documentation",
+    actionLabel: "Open Documentation",
     icon: BookOpen,
-    iconColor: "text-sky-600 bg-sky-50 border-sky-100",
-    keywords: ["documentation", "docs", "specifications", "manual", "guide"],
   },
   {
     id: "articles",
-    title: "Security Articles",
-    description: "Deep dives into HTTPS, SSL/TLS, SPF, DMARC, security headers, and common web risks.",
+    title: "Security Guides",
+    description: "Practical articles covering HTTPS, CSP, SPF, DMARC, and headers.",
     href: "/blog",
-    actionLabel: "Browse Security Guides",
+    actionLabel: "Browse Guides",
     icon: MessageSquare,
-    iconColor: "text-emerald-600 bg-emerald-50 border-emerald-100",
-    keywords: ["articles", "blog", "guides", "https", "ssl", "tls", "spf", "dmarc", "headers"],
   },
   {
     id: "email",
     title: "Direct Email",
-    description: "Need direct assistance or enterprise inquiries? Reach our engineering team directly.",
+    description: "Email support@sitesecura.com directly for compliance or account inquiries.",
     href: "mailto:support@sitesecura.com",
-    actionLabel: "Email Support",
-    emailValue: "support@sitesecura.com",
+    actionLabel: "Email support@sitesecura.com",
     icon: Mail,
-    iconColor: "text-purple-600 bg-purple-50 border-purple-100",
     isExternal: true,
-    keywords: ["email", "direct", "support@sitesecura.com", "contact", "helpdesk"],
   },
 ];
 
 export default function SupportPage() {
+  const { isAuthenticated, loading: authLoading } = useAuth();
+  const { startTour } = useDashboardTour();
+
   const [subject, setSubject] = useState("");
   const [message, setMessage] = useState("");
-  const [priority, setPriority] = useState("normal");
+  const [priority, setPriority] = useState<"low" | "normal" | "high" | "urgent">("normal");
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+
   const [searchQuery, setSearchQuery] = useState("");
+  const [ticketStatusFilter, setTicketStatusFilter] = useState<"all" | "open" | "in_progress" | "resolved">("all");
+  const [tickets, setTickets] = useState<SupportTicketItem[]>([]);
+  const [ticketsLoading, setTicketsLoading] = useState(true);
+  const [ticketsError, setTicketsError] = useState<DashboardLoadError | null>(null);
 
-  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const [selectedTicket, setSelectedTicket] = useState<SupportTicketDetail | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState<string | null>(null);
+  const [replyText, setReplyText] = useState("");
+  const [replySending, setReplySending] = useState(false);
 
-  const filteredCategories = CATEGORIES.filter((category) => {
-    if (!normalizedQuery) return true;
-    return (
-      category.title.toLowerCase().includes(normalizedQuery) ||
-      category.description.toLowerCase().includes(normalizedQuery) ||
-      category.keywords.some((k) => k.includes(normalizedQuery))
-    );
-  });
+  const loadTickets = useCallback(async () => {
+    setTicketsLoading(true);
+    setTicketsError(null);
+    try {
+      const list = await api.getSupportTickets(50, 0);
+      setTickets(list || []);
+    } catch (err) {
+      setTicketsError(extractDashboardLoadError(err, "Unable to load support tickets."));
+    } finally {
+      setTicketsLoading(false);
+    }
+  }, []);
 
-  const filteredResources = RESOURCES.filter((resource) => {
-    if (!normalizedQuery) return true;
-    return (
-      resource.title.toLowerCase().includes(normalizedQuery) ||
-      resource.description.toLowerCase().includes(normalizedQuery) ||
-      (resource.emailValue && resource.emailValue.toLowerCase().includes(normalizedQuery)) ||
-      resource.keywords.some((k) => k.includes(normalizedQuery))
-    );
-  });
+  useEffect(() => {
+    if (!authLoading && isAuthenticated) {
+      void loadTickets();
+    }
+  }, [authLoading, isAuthenticated, loadTickets]);
 
-  const hasMatches = filteredCategories.length > 0 || filteredResources.length > 0;
+  const openTicket = async (ticketId: string) => {
+    setDetailLoading(true);
+    setDetailError(null);
+    try {
+      const detail = await api.getSupportTicketDetail(ticketId);
+      setSelectedTicket(detail);
+    } catch (err: unknown) {
+      setDetailError(err instanceof Error ? err.message : "Failed to load ticket conversation.");
+    } finally {
+      setDetailLoading(false);
+    }
+  };
+
+  const handleCustomerReply = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedTicket || !replyText.trim()) return;
+    setReplySending(true);
+    setFormError(null);
+    try {
+      const created = await api.replyToSupportTicket(selectedTicket.id, replyText.trim());
+      setSelectedTicket((prev) =>
+        prev ? { ...prev, messages: [...prev.messages, created] } : prev
+      );
+      setReplyText("");
+      await loadTickets();
+    } catch (err: unknown) {
+      setFormError(err instanceof Error ? err.message : "Failed to send support reply.");
+    } finally {
+      setReplySending(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!subject.trim() || !message.trim()) return;
+    if (subject.trim().length < 3 || message.trim().length < 5) {
+      setFormError("Please enter a subject (3+ characters) and description (5+ characters).");
+      return;
+    }
     setSubmitting(true);
-    setErrorMessage(null);
+    setFormError(null);
     try {
       await api.createSupportTicket({
         subject: subject.trim(),
@@ -195,138 +214,195 @@ export default function SupportPage() {
       setSubmitted(true);
       setSubject("");
       setMessage("");
-    } catch (err: any) {
-      setErrorMessage(err.message || "Failed to submit support ticket. Please try again.");
+      await loadTickets();
+    } catch (err: unknown) {
+      setFormError(err instanceof Error ? err.message : "Failed to submit support ticket.");
     } finally {
       setSubmitting(false);
     }
   };
 
+  const ticketMetrics = useMemo(() => {
+    const openCount = tickets.filter((t) => t.status === "open").length;
+    const pendingCount = tickets.filter(
+      (t) => t.status === "in_progress" || t.status === "pending"
+    ).length;
+    const resolvedCount = tickets.filter(
+      (t) => t.status === "resolved" || t.status === "closed"
+    ).length;
+    return { openCount, pendingCount, resolvedCount };
+  }, [tickets]);
+
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const filteredCategories = CATEGORIES.filter((cat) => {
+    if (!normalizedQuery) return true;
+    return (
+      cat.title.toLowerCase().includes(normalizedQuery) ||
+      cat.description.toLowerCase().includes(normalizedQuery) ||
+      cat.keywords.some((k) => k.includes(normalizedQuery))
+    );
+  });
+
+  const filteredTickets = useMemo(() => {
+    return tickets.filter((t) => {
+      if (ticketStatusFilter !== "all") {
+        const st = (t.status || "").toLowerCase();
+        if (ticketStatusFilter === "resolved" && st !== "resolved" && st !== "closed") return false;
+        if (ticketStatusFilter === "in_progress" && st !== "in_progress" && st !== "pending") return false;
+        if (ticketStatusFilter === "open" && st !== "open") return false;
+      }
+      if (normalizedQuery) {
+        return (
+          t.subject.toLowerCase().includes(normalizedQuery) ||
+          t.message.toLowerCase().includes(normalizedQuery)
+        );
+      }
+      return true;
+    });
+  }, [tickets, ticketStatusFilter, normalizedQuery]);
+
   return (
     <DashboardLayout>
-      <div className="space-y-10 max-w-5xl">
-        {/* Support Center Header */}
-        <div>
-          <PageHeader
-            title="Support Center"
-            description="Get help with SiteSecura, security scans, reports, billing, and your account."
-          />
-
-          {/* Prominent Search Bar */}
-          <div className="relative mt-2">
-            <div className="relative flex items-center">
-              <Search className="w-5 h-5 text-slate-400 dark:text-slate-500 absolute left-4 pointer-events-none" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search help topics, guides, or categories (e.g., SSL, billing, scan)..."
-                className="w-full pl-12 pr-10 py-3.5 bg-white dark:bg-[#111C2E] border border-slate-200 dark:border-slate-800 rounded-2xl text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 shadow-xs transition-all"
-                aria-label="Search help topics"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery("")}
-                  className="absolute right-3.5 p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                  aria-label="Clear search"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              )}
-            </div>
-
-            {searchQuery && (
-              <div className="mt-2.5 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 px-1">
-                <span>
-                  Showing {filteredCategories.length + filteredResources.length} matching result
-                  {filteredCategories.length + filteredResources.length === 1 ? "" : "s"} for &ldquo;
-                  <span className="font-semibold text-slate-700 dark:text-slate-200">{searchQuery}</span>&rdquo;
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery("")}
-                  className="text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 font-medium underline underline-offset-2"
-                >
-                  Clear search
-                </button>
-              </div>
-            )}
+      <div className="space-y-6 pb-8">
+        {/* Header */}
+        <section
+          aria-labelledby="support-page-title"
+          className="flex flex-col xl:flex-row xl:items-center justify-between gap-4"
+        >
+          <div className="space-y-1.5">
+            <h1
+              id="support-page-title"
+              className="text-2xl sm:text-[30px] font-bold tracking-tight text-[var(--dashboard-text-primary)] leading-tight"
+            >
+              Support Center
+            </h1>
+            <p className="text-sm text-[var(--dashboard-text-secondary)] max-w-2xl">
+              Search help topics, track customer support tickets, and contact the SiteSecura team.
+            </p>
           </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={startTour}
+              className="inline-flex items-center gap-1.5 h-10 px-3.5 rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)] hover:bg-[var(--dashboard-card-hover)] text-xs font-semibold text-[var(--dashboard-text-primary)] cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--dashboard-focus-ring)]"
+            >
+              <Compass className="w-3.5 h-3.5 text-[var(--dashboard-cyan)]" aria-hidden="true" />
+              <span>Take Dashboard Tour</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void loadTickets()}
+              disabled={ticketsLoading}
+              className="inline-flex items-center gap-1.5 h-10 px-3.5 rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)] hover:bg-[var(--dashboard-card-hover)] text-xs font-semibold text-[var(--dashboard-text-secondary)] hover:text-[var(--dashboard-text-primary)] cursor-pointer"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${ticketsLoading ? "animate-spin" : ""}`} aria-hidden="true" />
+              <span>Refresh Tickets</span>
+            </button>
+
+            <a
+              href="#contact-support"
+              className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl bg-[var(--dashboard-primary)] hover:bg-[var(--dashboard-primary-hover)] text-xs font-semibold text-white"
+            >
+              <Send className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Contact Support</span>
+            </a>
+          </div>
+        </section>
+
+        {/* Real Ticket Metrics */}
+        <section aria-label="Support ticket metrics" className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <DashboardMetricCard
+            title="Open Tickets"
+            value={ticketMetrics.openCount}
+            statusLabel={ticketMetrics.openCount > 0 ? "Active" : "None open"}
+            statusTone={ticketMetrics.openCount > 0 ? "info" : "neutral"}
+            subtitle="Submitted inquiries awaiting triage"
+            icon={Ticket}
+            iconTone="primary"
+            loading={ticketsLoading}
+          />
+          <DashboardMetricCard
+            title="Pending Responses"
+            value={ticketMetrics.pendingCount}
+            statusLabel="In Progress"
+            statusTone={ticketMetrics.pendingCount > 0 ? "warning" : "neutral"}
+            subtitle="Currently under review by support"
+            icon={Clock}
+            iconTone="warning"
+            loading={ticketsLoading}
+          />
+          <DashboardMetricCard
+            title="Resolved Tickets"
+            value={ticketMetrics.resolvedCount}
+            statusLabel="Closed"
+            statusTone="success"
+            subtitle="Completed support requests"
+            icon={CheckCircle2}
+            iconTone="success"
+            loading={ticketsLoading}
+          />
+        </section>
+
+        {/* Search Input */}
+        <div className="relative">
+          <Search
+            className="w-4 h-4 text-[var(--dashboard-text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+            aria-hidden="true"
+          />
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search help topics or your support tickets (e.g., SSL, billing, PDF)..."
+            aria-label="Search help topics and support tickets"
+            className="w-full h-11 pl-10 pr-10 rounded-2xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card)] text-sm text-[var(--dashboard-text-primary)] placeholder:text-[var(--dashboard-text-muted)] focus:outline-none focus:border-[var(--dashboard-cyan)]"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery("")}
+              aria-label="Clear support search"
+              className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-[var(--dashboard-text-muted)] hover:text-[var(--dashboard-text-primary)] cursor-pointer"
+            >
+              <X className="w-4 h-4" aria-hidden="true" />
+            </button>
+          )}
         </div>
 
-        {/* If searching and no results found */}
-        {searchQuery && !hasMatches && (
-          <div className="p-8 bg-slate-50 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-800 rounded-2xl text-center space-y-3">
-            <div className="w-10 h-10 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-400 flex items-center justify-center mx-auto">
-              <HelpCircle className="w-5 h-5" />
-            </div>
-            <h3 className="text-sm font-bold text-slate-900 dark:text-white">No matching help topics found</h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
-              We couldn&apos;t find any documentation or categories matching &ldquo;{searchQuery}&rdquo;. You can reset
-              your search or send a direct support inquiry using the form below.
-            </p>
-            <div className="pt-2 flex items-center justify-center gap-3">
-              <button
-                type="button"
-                onClick={() => setSearchQuery("")}
-                className="px-4 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 shadow-xs"
-              >
-                Reset Search
-              </button>
-              <a
-                href="#contact-support"
-                className="px-4 py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-xl text-xs font-semibold shadow-xs"
-              >
-                Contact Support ↓
-              </a>
-            </div>
-          </div>
-        )}
-
-        {/* Section: How can we help? (Support Categories) */}
+        {/* Help Categories */}
         {filteredCategories.length > 0 && (
-          <section className="space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="text-base font-bold text-slate-900 dark:text-white tracking-tight">How can we help?</h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Quickly navigate to guides, tools, and management portals.
-                </p>
-              </div>
-            </div>
-
+          <section className="space-y-3">
+            <h2 className="text-base font-bold text-[var(--dashboard-text-primary)]">Quick Navigation</h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {filteredCategories.map((category) => {
-                const Icon = category.icon;
+              {filteredCategories.map((cat) => {
+                const Icon = cat.icon;
                 return (
                   <Link
-                    key={category.id}
-                    href={category.href}
-                    className="group p-5 bg-white dark:bg-[#111C2E] rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-xs hover:border-sky-300 dark:hover:border-sky-700 hover:shadow-md transition-all duration-200 flex flex-col justify-between"
+                    key={cat.id}
+                    href={cat.href}
+                    className="group rounded-2xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card)] hover:border-[var(--dashboard-cyan)] p-5 shadow-[var(--dashboard-shadow-sm)] flex flex-col justify-between transition-colors"
                   >
                     <div>
                       <div className="flex items-center justify-between mb-3">
-                        <div
-                          className={`w-9 h-9 rounded-xl flex items-center justify-center border ${category.iconColor}`}
-                        >
-                          <Icon className="w-4 h-4" />
+                        <div className="w-9 h-9 rounded-xl border border-[var(--dashboard-info-border)] bg-[var(--dashboard-info-bg)] text-[var(--dashboard-cyan)] flex items-center justify-center">
+                          <Icon className="w-4 h-4" aria-hidden="true" />
                         </div>
-                        <span className="text-[10px] font-semibold tracking-wide text-slate-500 dark:text-slate-400 uppercase bg-slate-50 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700 px-2 py-0.5 rounded-full">
-                          {category.tag}
+                        <span className="text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full border border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)] text-[var(--dashboard-text-muted)]">
+                          {cat.tag}
                         </span>
                       </div>
-                      <h3 className="font-bold text-slate-900 dark:text-white text-sm group-hover:text-sky-600 dark:group-hover:text-sky-400 transition-colors">
-                        {category.title}
+                      <h3 className="text-sm font-bold text-[var(--dashboard-text-primary)] group-hover:text-[var(--dashboard-cyan)]">
+                        {cat.title}
                       </h3>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5 leading-relaxed">
-                        {category.description}
+                      <p className="text-xs text-[var(--dashboard-text-secondary)] mt-1 leading-relaxed">
+                        {cat.description}
                       </p>
                     </div>
-
-                    <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs font-medium text-slate-600 dark:text-slate-400 group-hover:text-sky-600 dark:group-hover:text-sky-400">
-                      <span>View details</span>
-                      <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                    <div className="mt-4 pt-3 border-t border-[var(--dashboard-border-subtle)] flex items-center justify-between text-xs font-semibold text-[var(--dashboard-text-secondary)] group-hover:text-[var(--dashboard-cyan)]">
+                      <span>Open</span>
+                      <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                     </div>
                   </Link>
                 );
@@ -335,219 +411,314 @@ export default function SupportPage() {
           </section>
         )}
 
-        {/* Section: Support Resources */}
-        {filteredResources.length > 0 && (
-          <section className="space-y-4">
+        {/* Resources */}
+        <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {RESOURCES.map((res) => {
+            const Icon = res.icon;
+            return (
+              <div
+                key={res.id}
+                className="rounded-2xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card)] p-5 shadow-[var(--dashboard-shadow-sm)] flex flex-col justify-between space-y-4"
+              >
+                <div>
+                  <div className="w-10 h-10 rounded-xl border border-[var(--dashboard-info-border)] bg-[var(--dashboard-info-bg)] text-[var(--dashboard-cyan)] flex items-center justify-center mb-3">
+                    <Icon className="w-5 h-5" aria-hidden="true" />
+                  </div>
+                  <h3 className="text-sm font-bold text-[var(--dashboard-text-primary)]">{res.title}</h3>
+                  <p className="text-xs text-[var(--dashboard-text-secondary)] mt-1">{res.description}</p>
+                </div>
+                {res.isExternal ? (
+                  <a
+                    href={res.href}
+                    className="inline-flex items-center justify-center h-9 px-3 rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)] hover:bg-[var(--dashboard-card-hover)] text-xs font-semibold text-[var(--dashboard-text-primary)]"
+                  >
+                    {res.actionLabel}
+                  </a>
+                ) : (
+                  <Link
+                    href={res.href}
+                    className="inline-flex items-center justify-center h-9 px-3 rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)] hover:bg-[var(--dashboard-card-hover)] text-xs font-semibold text-[var(--dashboard-text-primary)]"
+                  >
+                    {res.actionLabel}
+                  </Link>
+                )}
+              </div>
+            );
+          })}
+        </section>
+
+        {/* Your Support Tickets */}
+        <section id="my-tickets" className="rounded-2xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card)] p-5 sm:p-6 shadow-[var(--dashboard-shadow-sm)] space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-base font-bold text-slate-900 dark:text-white tracking-tight">Support Resources</h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Official documentation, deep-dive guides, and direct engineering contact.
+              <h2 className="text-base font-bold text-[var(--dashboard-text-primary)]">Your Support Tickets</h2>
+              <p className="text-xs text-[var(--dashboard-text-secondary)]">
+                Tenant-scoped ticket history and staff replies.
               </p>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-              {filteredResources.map((resource) => {
-                const Icon = resource.icon;
-                const isMail = resource.id === "email";
-
-                return (
-                  <div
-                    key={resource.id}
-                    className="p-6 bg-white dark:bg-[#111C2E] rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-xs flex flex-col justify-between hover:border-slate-300 dark:hover:border-slate-700 transition-colors"
-                  >
-                    <div>
-                      <div
-                        className={`w-11 h-11 rounded-2xl flex items-center justify-center border mb-4 ${resource.iconColor}`}
-                      >
-                        <Icon className="w-5 h-5" />
-                      </div>
-                      <h3 className="font-bold text-slate-900 dark:text-white text-sm">{resource.title}</h3>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-2 leading-relaxed">
-                        {resource.description}
-                      </p>
-                      {resource.emailValue && (
-                        <p className="text-xs font-mono font-medium text-purple-700 dark:text-purple-300 bg-purple-50/70 dark:bg-purple-950/60 border border-purple-100 dark:border-purple-800 px-2.5 py-1 rounded-lg mt-3 inline-block">
-                          {resource.emailValue}
-                        </p>
-                      )}
-                    </div>
-
-                    <div className="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800">
-                      {isMail ? (
-                        <a
-                          href={resource.href}
-                          className="inline-flex items-center justify-center w-full py-2 px-3 bg-purple-50 dark:bg-purple-950/60 hover:bg-purple-100 dark:hover:bg-purple-900/60 text-purple-700 dark:text-purple-300 border border-purple-200/80 dark:border-purple-800 rounded-xl text-xs font-semibold transition-colors gap-1.5"
-                        >
-                          <Mail className="w-3.5 h-3.5" />
-                          <span>{resource.actionLabel}</span>
-                        </a>
-                      ) : (
-                        <Link
-                          href={resource.href}
-                          className="inline-flex items-center justify-center w-full py-2 px-3 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-slate-700 rounded-xl text-xs font-semibold transition-colors gap-1.5 group"
-                        >
-                          <span>{resource.actionLabel}</span>
-                          <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
-                        </Link>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  { id: "all", label: "All" },
+                  { id: "open", label: "Open" },
+                  { id: "in_progress", label: "Pending" },
+                  { id: "resolved", label: "Resolved" },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setTicketStatusFilter(tab.id)}
+                  className={`px-3 py-1.5 rounded-xl border text-xs font-semibold cursor-pointer ${
+                    ticketStatusFilter === tab.id
+                      ? "bg-[var(--dashboard-primary)] text-white border-[var(--dashboard-primary)]"
+                      : "bg-[var(--dashboard-card-elevated)] text-[var(--dashboard-text-secondary)] border-[var(--dashboard-border)]"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
             </div>
-          </section>
-        )}
-
-        {/* Section: Need more help? / Contact Support Form */}
-        <section id="contact-support" className="space-y-4 pt-2">
-          <div>
-            <h2 className="text-base font-bold text-slate-900 dark:text-white tracking-tight">Need more help?</h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Can&apos;t find what you need? Send us a support request.
-            </p>
           </div>
 
-          <div className="bg-white dark:bg-[#111C2E] p-6 sm:p-8 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-xs space-y-6">
-            <div className="flex items-start justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-5">
-              <div>
-                <h3 className="text-base font-bold text-slate-900 dark:text-white">Contact Support</h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                  Submit an inquiry directly to our engineering and support specialists.
-                </p>
-              </div>
-              <div className="hidden sm:flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/80 px-2.5 py-1 rounded-lg border border-slate-200/60 dark:border-slate-700">
-                <Sparkles className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
-                <span>Priority Response Available</span>
-              </div>
+          {ticketsError ? (
+            <DashboardLoadErrorBanner
+              title="Could not load support tickets"
+              error={ticketsError}
+              onRetry={() => void loadTickets()}
+            />
+          ) : ticketsLoading ? (
+            <div className="space-y-2.5">
+              {Array.from({ length: 3 }).map((_, idx) => (
+                <div key={idx} className="h-14 rounded-xl bg-[var(--dashboard-card-elevated)] animate-pulse" />
+              ))}
             </div>
-
-            {/* Error Feedback Banner */}
-            {errorMessage && (
-              <div
-                role="status"
-                className="p-4 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/50 rounded-xl text-xs text-rose-800 dark:text-rose-300 flex items-start justify-between gap-3 animate-in fade-in"
-              >
-                <div className="flex items-start gap-2.5">
-                  <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
-                  <div>
-                    <span className="font-bold">Error submitting inquiry:</span>
-                    <p className="mt-0.5 text-rose-700 dark:text-rose-400">{errorMessage}</p>
+          ) : filteredTickets.length === 0 ? (
+            <div className="p-6 text-center rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)] text-xs text-[var(--dashboard-text-secondary)] space-y-1">
+              <HelpCircle className="w-5 h-5 mx-auto text-[var(--dashboard-text-muted)]" aria-hidden="true" />
+              <p className="font-semibold text-[var(--dashboard-text-primary)]">
+                {tickets.length === 0 ? "No support tickets submitted yet" : "No tickets match your filter"}
+              </p>
+              <p>Use the form below whenever you need help from our team.</p>
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {filteredTickets.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => void openTicket(t.id)}
+                  className={`w-full text-left p-4 rounded-xl border transition-colors cursor-pointer ${
+                    selectedTicket?.id === t.id
+                      ? "border-[var(--dashboard-cyan)] bg-[var(--dashboard-info-bg)]"
+                      : "border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)] hover:bg-[var(--dashboard-card-hover)]"
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-bold text-xs text-[var(--dashboard-text-primary)]">{t.subject}</span>
+                    <div className="flex items-center gap-2 text-[11px]">
+                      <span className="px-2 py-0.5 rounded-full border border-[var(--dashboard-border)] bg-[var(--dashboard-card)] font-semibold uppercase text-[var(--dashboard-text-secondary)]">
+                        {t.status}
+                      </span>
+                      <span className="text-[var(--dashboard-text-muted)]">
+                        {new Date(t.created_at).toLocaleDateString()}
+                      </span>
+                    </div>
                   </div>
-                </div>
+                  <p className="text-xs text-[var(--dashboard-text-secondary)] line-clamp-1 mt-1">{t.message}</p>
+                </button>
+              ))}
+            </div>
+          )}
+
+          {detailError && (
+            <div className="p-3 rounded-xl border border-[var(--dashboard-critical-border)] bg-[var(--dashboard-critical-bg)] text-xs text-[var(--dashboard-critical)]">
+              {detailError}
+            </div>
+          )}
+
+          {detailLoading && (
+            <p className="text-xs text-[var(--dashboard-text-secondary)]">Loading conversation thread...</p>
+          )}
+
+          {selectedTicket && !detailLoading && (
+            <div className="pt-4 border-t border-[var(--dashboard-border-subtle)] space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-bold text-[var(--dashboard-text-primary)]">{selectedTicket.subject}</h3>
                 <button
                   type="button"
-                  onClick={() => setErrorMessage(null)}
-                  className="text-rose-500 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-200 p-0.5"
-                  aria-label="Dismiss error"
+                  onClick={() => setSelectedTicket(null)}
+                  className="text-xs text-[var(--dashboard-text-muted)] hover:text-[var(--dashboard-text-primary)] cursor-pointer"
                 >
-                  <X className="w-4 h-4" />
+                  Close Thread
                 </button>
               </div>
-            )}
 
-            {/* Success State */}
-            {submitted ? (
-              <div
-                role="status"
-                className="p-6 bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900/50 rounded-2xl text-xs text-emerald-800 dark:text-emerald-300 space-y-3 animate-in fade-in"
-              >
-                <div className="flex items-center gap-2.5 font-bold text-emerald-800 dark:text-emerald-300 text-sm">
-                  <div className="w-8 h-8 rounded-full bg-emerald-100 dark:bg-emerald-900/80 flex items-center justify-center shrink-0">
-                    <Check className="w-4 h-4 text-emerald-700 dark:text-emerald-300" />
+              <div className="space-y-2.5 max-h-80 overflow-y-auto">
+                <div className="p-3.5 rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)] text-xs">
+                  <div className="flex justify-between text-[11px] text-[var(--dashboard-text-muted)] mb-1">
+                    <span className="font-semibold text-[var(--dashboard-text-primary)]">You</span>
+                    <span>{new Date(selectedTicket.created_at).toLocaleString()}</span>
                   </div>
-                  <span>Ticket Submitted Successfully</span>
+                  <p className="text-[var(--dashboard-text-secondary)] whitespace-pre-wrap">{selectedTicket.message}</p>
                 </div>
-                <p className="text-xs text-emerald-700 dark:text-emerald-400 leading-relaxed max-w-xl">
-                  Our engineering team has received your ticket and will reply to your registered email address shortly.
-                </p>
-                <div className="pt-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSubmitted(false);
-                      setErrorMessage(null);
-                    }}
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-800 dark:text-emerald-300 hover:text-emerald-950 dark:hover:text-white underline underline-offset-4"
+
+                {selectedTicket.messages.map((m) => (
+                  <div
+                    key={m.id}
+                    className={`p-3.5 rounded-xl border text-xs ${
+                      m.author_type === "staff"
+                        ? "border-[var(--dashboard-info-border)] bg-[var(--dashboard-info-bg)]"
+                        : "border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)]"
+                    }`}
                   >
-                    Submit another inquiry
-                  </button>
-                </div>
+                    <div className="flex justify-between text-[11px] text-[var(--dashboard-text-muted)] mb-1">
+                      <span className="font-semibold text-[var(--dashboard-text-primary)]">
+                        {m.author_type === "staff" ? m.author_name || "SiteSecura Support" : "You"}
+                      </span>
+                      <span>{new Date(m.created_at).toLocaleString()}</span>
+                    </div>
+                    <p className="text-[var(--dashboard-text-secondary)] whitespace-pre-wrap">{m.body}</p>
+                  </div>
+                ))}
               </div>
-            ) : (
-              <form onSubmit={handleSubmit} className="space-y-5 text-xs">
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-                  <div className="md:col-span-2 space-y-1.5">
-                    <label htmlFor="support-subject" className="block font-semibold text-slate-700 dark:text-slate-300">
-                      Subject <span className="text-rose-500">*</span>
-                    </label>
-                    <input
-                      id="support-subject"
-                      type="text"
-                      required
-                      value={subject}
-                      onChange={(e) => setSubject(e.target.value)}
-                      placeholder="e.g. Assistance with HSTS configuration on Nginx"
-                      className="w-full px-3.5 py-2.5 bg-white dark:bg-[#0B1220] border border-slate-300 dark:border-slate-700 rounded-xl text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 transition-all"
-                    />
-                  </div>
 
-                  <div className="space-y-1.5">
-                    <label htmlFor="support-priority" className="block font-semibold text-slate-700 dark:text-slate-300">
-                      Priority <span className="text-rose-500">*</span>
-                    </label>
-                    <select
-                      id="support-priority"
-                      value={priority}
-                      onChange={(e) => setPriority(e.target.value)}
-                      className="w-full px-3.5 py-2.5 bg-white dark:bg-[#0B1220] border border-slate-300 dark:border-slate-700 rounded-xl text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 transition-all cursor-pointer"
-                    >
-                      <option value="normal">Normal</option>
-                      <option value="high">High (Service Disruption)</option>
-                      <option value="urgent">Urgent</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div className="space-y-1.5">
-                  <label htmlFor="support-message" className="block font-semibold text-slate-700 dark:text-slate-300">
-                    Message Description <span className="text-rose-500">*</span>
-                  </label>
-                  <textarea
-                    id="support-message"
-                    required
-                    rows={5}
-                    value={message}
-                    onChange={(e) => setMessage(e.target.value)}
-                    placeholder="Provide details about your domain or the specific check you have questions about..."
-                    className="w-full px-3.5 py-2.5 bg-white dark:bg-[#0B1220] border border-slate-300 dark:border-slate-700 rounded-xl text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 transition-all leading-relaxed"
-                  />
-                </div>
-
-                <div className="pt-2 flex flex-col sm:flex-row items-center justify-between gap-4">
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 order-2 sm:order-1">
-                    Replies are delivered to your registered email address.
-                  </p>
+              <form onSubmit={handleCustomerReply} className="space-y-2.5 text-xs">
+                <textarea
+                  rows={3}
+                  required
+                  maxLength={5000}
+                  value={replyText}
+                  onChange={(e) => setReplyText(e.target.value)}
+                  placeholder="Write a reply to your support ticket..."
+                  className="w-full p-3 rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-input)] text-xs text-[var(--dashboard-text-primary)] focus:outline-none focus:border-[var(--dashboard-cyan)]"
+                />
+                <div className="flex justify-end">
                   <button
                     type="submit"
-                    disabled={submitting || !subject.trim() || !message.trim()}
-                    className="w-full sm:w-auto px-6 py-2.5 bg-sky-600 hover:bg-sky-700 text-white font-semibold rounded-xl text-sm transition-colors shadow-xs disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 order-1 sm:order-2 cursor-pointer"
+                    disabled={replySending || !replyText.trim()}
+                    className="inline-flex items-center gap-1.5 h-9 px-4 rounded-xl bg-[var(--dashboard-primary)] hover:bg-[var(--dashboard-primary-hover)] text-white font-semibold disabled:opacity-50 cursor-pointer"
                   >
-                    {submitting ? (
-                      <>
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                        <span>Sending...</span>
-                      </>
-                    ) : (
-                      <>
-                        <Send className="w-4 h-4" />
-                        <span>Send Support Request</span>
-                      </>
-                    )}
+                    <Send className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{replySending ? "Sending..." : "Send Reply"}</span>
                   </button>
                 </div>
               </form>
-            )}
+            </div>
+          )}
+        </section>
+
+        {/* Contact Support Form */}
+        <section id="contact-support" className="rounded-2xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card)] p-5 sm:p-7 shadow-[var(--dashboard-shadow-sm)] space-y-5">
+          <div>
+            <h2 className="text-base font-bold text-[var(--dashboard-text-primary)]">Submit a Support Request</h2>
+            <p className="text-xs text-[var(--dashboard-text-secondary)] mt-0.5">
+              Creates a tracked ticket scoped to your organization and notifies SiteSecura support.
+            </p>
           </div>
+
+          {formError && (
+            <div role="alert" className="p-3.5 rounded-xl border border-[var(--dashboard-critical-border)] bg-[var(--dashboard-critical-bg)] text-xs text-[var(--dashboard-critical)] flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>{formError}</span>
+            </div>
+          )}
+
+          {submitted ? (
+            <div role="status" className="p-5 rounded-2xl border border-[var(--dashboard-success-border)] bg-[var(--dashboard-success-bg)] text-xs text-[var(--dashboard-success)] space-y-2.5">
+              <div className="flex items-center gap-2 font-bold text-sm">
+                <Check className="w-4 h-4" aria-hidden="true" />
+                <span>Support Ticket Submitted</span>
+              </div>
+              <p>Your inquiry has been saved and queued for our team.</p>
+              <button
+                type="button"
+                onClick={() => {
+                  setSubmitted(false);
+                  setFormError(null);
+                }}
+                className="underline font-semibold cursor-pointer"
+              >
+                Submit another request
+              </button>
+            </div>
+          ) : (
+            <form onSubmit={handleSubmit} className="space-y-4 text-xs">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div className="md:col-span-2 space-y-1.5">
+                  <label htmlFor="support-subject" className="block font-semibold text-[var(--dashboard-text-primary)]">
+                    Subject *
+                  </label>
+                  <input
+                    id="support-subject"
+                    type="text"
+                    required
+                    minLength={3}
+                    maxLength={200}
+                    value={subject}
+                    onChange={(e) => setSubject(e.target.value)}
+                    placeholder="e.g. Question about HSTS or monitoring alerts"
+                    className="w-full h-10 px-3.5 rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-input)] text-sm text-[var(--dashboard-text-primary)] focus:outline-none focus:border-[var(--dashboard-cyan)]"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label htmlFor="support-priority" className="block font-semibold text-[var(--dashboard-text-primary)]">
+                    Priority
+                  </label>
+                  <select
+                    id="support-priority"
+                    value={priority}
+                    onChange={(e) => setPriority(e.target.value as "low" | "normal" | "high" | "urgent")}
+                    className="w-full h-10 px-3 rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-input)] text-sm text-[var(--dashboard-text-primary)]"
+                  >
+                    <option value="low">Low</option>
+                    <option value="normal">Normal</option>
+                    <option value="high">High</option>
+                    <option value="urgent">Urgent</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex justify-between">
+                  <label htmlFor="support-message" className="font-semibold text-[var(--dashboard-text-primary)]">
+                    Description *
+                  </label>
+                  <span className="text-[11px] text-[var(--dashboard-text-muted)] tabular-nums">
+                    {message.length}/5000
+                  </span>
+                </div>
+                <textarea
+                  id="support-message"
+                  required
+                  minLength={5}
+                  maxLength={5000}
+                  rows={5}
+                  value={message}
+                  onChange={(e) => setMessage(e.target.value)}
+                  placeholder="Describe the domain, finding, or issue in detail..."
+                  className="w-full p-3.5 rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-input)] text-sm text-[var(--dashboard-text-primary)] focus:outline-none focus:border-[var(--dashboard-cyan)]"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <span className="text-[11px] text-[var(--dashboard-text-muted)]">
+                  Replies appear above and are sent to your verified account email.
+                </span>
+                <button
+                  type="submit"
+                  disabled={submitting || !subject.trim() || !message.trim()}
+                  data-testid="submit-support-btn"
+                  className="inline-flex items-center gap-2 h-10 px-5 rounded-xl bg-[var(--dashboard-primary)] hover:bg-[var(--dashboard-primary-hover)] text-white font-semibold text-xs disabled:opacity-50 cursor-pointer"
+                >
+                  {submitting ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Send className="w-4 h-4" aria-hidden="true" />}
+                  <span>{submitting ? "Submitting..." : "Send Support Request"}</span>
+                </button>
+              </div>
+            </form>
+          )}
         </section>
       </div>
     </DashboardLayout>

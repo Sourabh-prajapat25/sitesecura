@@ -25,6 +25,19 @@ export function SeverityBadge({ status, severity, className = "" }: SeverityBadg
     );
   }
 
+  if (normStatus === "unknown") {
+    return (
+      <span
+        role="status"
+        aria-label="Severity: Unknown"
+        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-100 text-slate-800 border border-slate-300 dark:bg-slate-800/80 dark:text-slate-300 dark:border-slate-700 shadow-2xs ${className}`}
+      >
+        <span className="font-mono text-xs leading-none font-bold">?</span>
+        <span>UNKNOWN</span>
+      </span>
+    );
+  }
+
   if (normStatus === "info" || normStatus === "not_applicable" || normSeverity === "info") {
     return (
       <span

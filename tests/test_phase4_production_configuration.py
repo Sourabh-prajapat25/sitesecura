@@ -161,7 +161,7 @@ def create_tenant_helper(client: TestClient, plan: str = "free", role: str = "ow
 
 def test_production_config_rejects_default_secret_key():
     """In production, default development SECRET_KEY must trigger fail-fast ValueError."""
-    prod_settings = Settings(
+    prod_settings = Settings.create_isolated(
         ENVIRONMENT="production",
         SECRET_KEY="development-secret-key-scanly-replace-in-production",
         DATABASE_URL="postgresql+asyncpg://prod_user:strong_prod_pass@db.internal:5432/scanly",
@@ -174,7 +174,7 @@ def test_production_config_rejects_default_secret_key():
 
 def test_production_config_rejects_short_secret_key():
     """In production, SECRET_KEY shorter than 32 characters must fail fast."""
-    prod_settings = Settings(
+    prod_settings = Settings.create_isolated(
         ENVIRONMENT="production",
         SECRET_KEY="too-short-secret-key",
         DATABASE_URL="postgresql+asyncpg://prod_user:strong_prod_pass@db.internal:5432/scanly",
@@ -187,7 +187,7 @@ def test_production_config_rejects_short_secret_key():
 
 def test_production_config_rejects_dev_database_password():
     """In production, default 'scanly_dev_password' in DATABASE_URL must trigger fail-fast."""
-    prod_settings = Settings(
+    prod_settings = Settings.create_isolated(
         ENVIRONMENT="production",
         SECRET_KEY="a" * 48,
         DATABASE_URL="postgresql+asyncpg://scanly:scanly_dev_password@db.internal:5432/scanly",
@@ -200,7 +200,7 @@ def test_production_config_rejects_dev_database_password():
 
 def test_production_config_rejects_localhost_frontend_url():
     """In production, NEXT_PUBLIC_APP_URL pointing to localhost must fail fast."""
-    prod_settings = Settings(
+    prod_settings = Settings.create_isolated(
         ENVIRONMENT="production",
         SECRET_KEY="a" * 48,
         DATABASE_URL="postgresql+asyncpg://prod_user:strong_prod_pass@db.internal:5432/scanly",
@@ -213,7 +213,7 @@ def test_production_config_rejects_localhost_frontend_url():
 
 def test_production_config_passes_with_proper_credentials_and_tolerates_deferred_gateway():
     """Valid production settings pass validation and yield non-blocking warnings for deferred gateway."""
-    prod_settings = Settings(
+    prod_settings = Settings.create_isolated(
         ENVIRONMENT="production",
         SECRET_KEY="super-secret-random-production-key-at-least-32-chars",
         DATABASE_URL="postgresql+asyncpg://prod_user:strong_prod_pass@db.internal:5432/scanly",
@@ -222,7 +222,8 @@ def test_production_config_passes_with_proper_credentials_and_tolerates_deferred
         FIREBASE_PROJECT_ID="sitesecura-prod",
         NEXT_PUBLIC_APP_URL="https://app.sitesecura.com",
         API_URL="https://api.sitesecura.com",
-        EMAIL_MODE="console",
+        RESEND_API_KEY="re_live_valid_production_key_12345",
+        EMAIL_FROM="SiteSecura Security <alerts@sitesecura.com>",
     )
     warnings = prod_settings.validate_production_configuration()
     assert isinstance(warnings, list)
@@ -231,7 +232,7 @@ def test_production_config_passes_with_proper_credentials_and_tolerates_deferred
 
 def test_development_config_bypasses_production_restrictions():
     """Development environment must not raise errors for local defaults."""
-    dev_settings = Settings(
+    dev_settings = Settings.create_isolated(
         ENVIRONMENT="development",
         SECRET_KEY="development-secret-key-scanly-replace-in-production",
         DATABASE_URL="postgresql+asyncpg://scanly:scanly_dev_password@localhost:5432/scanly",
@@ -484,21 +485,28 @@ async def test_redis_rate_limit_bounded_memory_fallback_in_dev(monkeypatch):
 
 
 # =========================================================================
-# 6. TRANSACTIONAL EMAIL / SMTP FAILURE ISOLATION
+# 6. TRANSACTIONAL EMAIL / RESEND FAILURE ISOLATION
 # =========================================================================
 
-def test_send_email_catches_smtp_failure_without_crashing(monkeypatch):
-    """SMTP network error must be safely caught, logged, and return False without crashing caller."""
-    monkeypatch.setattr(settings, "EMAIL_MODE", "smtp")
-    monkeypatch.setattr(settings, "SMTP_PASSWORD", "mock-password")
-    monkeypatch.setattr(settings, "SMTP_HOST", "invalid-smtp-host.internal")
+def test_send_email_catches_resend_failure_without_crashing():
+    """Mocked Resend transport failure must be safely caught, logged, and return False without crashing caller."""
+    from app.services.email_providers import set_email_provider
+    from app.services.email_providers.resend import ResendEmailProvider
+    import resend
 
-    success = send_email(
-        to_email="test@sitesecura.com",
-        subject="Test Alert",
-        text_content="Content",
-    )
-    assert success is False
+    provider = ResendEmailProvider(api_key="re_live_mock_isolation_key_12345")
+    set_email_provider(provider)
+    try:
+        with patch.object(resend.Emails, "send", side_effect=RuntimeError("Simulated Resend network failure")) as mock_send:
+            success = send_email(
+                to_email="test@sitesecura.com",
+                subject="Test Alert",
+                text_content="Content",
+            )
+            assert success is False
+            mock_send.assert_called_once()
+    finally:
+        set_email_provider(None)
 
 
 # =========================================================================

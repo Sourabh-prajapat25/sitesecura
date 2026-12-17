@@ -25,37 +25,22 @@ import {
 } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
-import { getSiteUrl } from "@/lib/seo";
+import { getSiteUrl, buildSocialMetadata } from "@/lib/seo";
 import { JsonLd } from "@/components/JsonLd";
 import { RobotsSitemapApp } from "@/components/tools/robots-sitemap/RobotsSitemapApp";
 import { RobotsSitemapFaqAccordion } from "@/components/tools/robots-sitemap/RobotsSitemapFaqAccordion";
 import { ROBOTS_SITEMAP_FAQS } from "@/components/tools/robots-sitemap/faqData";
 
-export const metadata: Metadata = {
-  title: {
-    absolute: "Robots.txt & Sitemap Checker — RFC 9309 | SiteSecura",
-  },
+export const metadata: Metadata = buildSocialMetadata({
+  title: "Robots.txt & Sitemap Checker — RFC 9309 | SiteSecura",
   description:
     "Free online robots.txt and XML sitemap validator. Test crawler directives under RFC 9309, simulate path access, and validate XML sitemap structure safely.",
-  alternates: {
-    canonical: `${getSiteUrl()}/tools/robots-sitemap-checker`,
-  },
-  openGraph: {
-    title: "Robots.txt & Sitemap Checker — RFC 9309 | SiteSecura",
-    description:
-      "Free online robots.txt and XML sitemap validator. Test crawler directives under RFC 9309, simulate path access, and validate XML sitemap structure safely.",
-    url: `${getSiteUrl()}/tools/robots-sitemap-checker`,
-    siteName: "SiteSecura",
-    locale: "en_US",
-    type: "website",
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "Robots.txt & Sitemap Checker — RFC 9309 | SiteSecura",
-    description:
-      "Validate robots.txt directives under RFC 9309, simulate path access, and inspect XML sitemaps safely over HTTPS.",
-  },
-};
+  path: "/tools/robots-sitemap-checker",
+  preset: "scanner",
+  absoluteTitle: true,
+  twitterDescription:
+    "Validate robots.txt directives under RFC 9309, simulate path access, and inspect XML sitemaps safely over HTTPS.",
+});
 
 export default function RobotsSitemapCheckerPage() {
   const siteUrl = getSiteUrl();
@@ -73,8 +58,8 @@ export default function RobotsSitemapCheckerPage() {
       {
         "@type": "ListItem",
         position: 2,
-        name: "Resources",
-        item: `${siteUrl}/resources`,
+        name: "Tools",
+        item: `${siteUrl}/tools`,
       },
       {
         "@type": "ListItem",
@@ -278,10 +263,10 @@ export default function RobotsSitemapCheckerPage() {
               </Link>
               <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
               <Link
-                href="/resources"
+                href="/tools"
                 className="hover:text-slate-900 transition-colors"
               >
-                Resources
+                Tools
               </Link>
               <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
               <span className="text-slate-900 font-bold" aria-current="page">
@@ -304,7 +289,7 @@ export default function RobotsSitemapCheckerPage() {
                 Robots.txt & Sitemap Checker
               </h1>
               <p className="text-base sm:text-lg text-slate-600 leading-relaxed max-w-3xl">
-                Inspect your website's <code className="text-xs bg-slate-100 px-1.5 py-0.5 rounded font-mono">robots.txt</code> against the official <strong>RFC 9309 Robots Exclusion Protocol</strong>, test crawler access with an interactive path simulator, and validate <strong>XML Sitemaps</strong> for search engine compliance.
+                Inspect your website&apos;s <code className="text-xs bg-slate-100 px-1.5 py-0.5 rounded font-mono">robots.txt</code> against the official <strong>RFC 9309 Robots Exclusion Protocol</strong>, test crawler access with an interactive path simulator, and validate <strong>XML Sitemaps</strong> for search engine compliance.
               </p>
             </div>
 

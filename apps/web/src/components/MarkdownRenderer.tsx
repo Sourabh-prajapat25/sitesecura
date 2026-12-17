@@ -5,7 +5,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Check, Copy, Terminal, Code2 } from "lucide-react";
 import { resolveMediaUrl } from "@/lib/utils";
-import { slugify, extractTextFromNode } from "@/components/blog/blogUtils";
+import { slugify, extractTextFromNode, isSafeMarkdownUrl } from "@/components/blog/blogUtils";
 
 export interface MarkdownRendererProps {
   content: string;
@@ -19,24 +19,7 @@ export interface MarkdownRendererProps {
  * Allows http, https, mailto, and relative paths.
  * Strictly neutralizes javascript:, vbscript:, and data: schemes.
  */
-export function isSafeUrl(url?: string): boolean {
-  if (!url || typeof url !== "string") return false;
-  const trimmed = url.trim().toLowerCase();
-  if (
-    trimmed.startsWith("javascript:") ||
-    trimmed.startsWith("vbscript:") ||
-    trimmed.startsWith("data:")
-  ) {
-    return false;
-  }
-  return (
-    trimmed.startsWith("http://") ||
-    trimmed.startsWith("https://") ||
-    trimmed.startsWith("mailto:") ||
-    trimmed.startsWith("/") ||
-    trimmed.startsWith("#")
-  );
-}
+export const isSafeUrl = isSafeMarkdownUrl;
 
 /**
  * Professional Code Block Component with Language Indicator and Copy-to-Clipboard.
@@ -317,7 +300,7 @@ export function MarkdownRenderer({
                   className={`font-semibold underline underline-offset-2 transition-colors break-words ${
                     isDark
                       ? "text-sky-400 hover:text-sky-300"
-                      : "text-sky-600 hover:text-sky-700"
+                      : "text-sky-700 hover:text-sky-800"
                   }`}
                   {...props}
                 >

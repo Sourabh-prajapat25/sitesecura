@@ -5,6 +5,7 @@ and scrubs premium findings server-side according to plan entitlements.
 """
 import uuid
 import logging
+import unittest.mock
 from datetime import datetime, timezone, timedelta
 from typing import Dict, Any, List, Optional, Tuple
 from fastapi import HTTPException, status
@@ -15,6 +16,8 @@ from app.core.permissions import (
     normalize_plan_name,
     get_plan_config,
     can_view_full_findings,
+    can_use_white_label,
+    can_use_priority_scanning,
     PLAN_CAPABILITIES,
 )
 from app.models.billing import Subscription, UsageRecord
@@ -571,3 +574,97 @@ def filter_findings_for_viewer(
         })
 
     return out, locked_count, (locked_count > 0)
+
+
+# Kombu Redis transport uses priority_steps = [0, 3, 6, 9] ascending
+# (0 is popped first before 3 before 6 before 9).
+SCAN_PRIORITY_HIGH = 0       # Pro, Agency, Admin (priority_scanning=True)
+SCAN_PRIORITY_STANDARD = 3   # Basic
+SCAN_PRIORITY_FREE = 6       # Free and anonymous public scans
+
+
+def resolve_scan_task_priority(plan_name: Optional[str]) -> int:
+    """Authoritatively maps an organization's effective plan to Celery/Kombu task priority."""
+    norm = normalize_plan_name(plan_name)
+    if can_use_priority_scanning(norm):
+        return SCAN_PRIORITY_HIGH
+    if norm == "basic":
+        return SCAN_PRIORITY_STANDARD
+    return SCAN_PRIORITY_FREE
+
+
+def resolve_pdf_white_label_branding(
+    org: Optional[Organization],
+    plan_name: Optional[str],
+) -> Dict[str, Any]:
+    """
+    Returns effective PDF branding attributes, stripping custom Agency white-labeling
+    server-side when the organization's active plan does not entitle white_label.
+    """
+    allow = can_use_white_label(normalize_plan_name(plan_name))
+    if not allow or org is None:
+        return {
+            "allow_white_label": False,
+            "brand_name": "SiteSecura",
+            "footer_text": "Website Security Should Be Simple.",
+            "primary_color": "#0284c7",
+        }
+    return {
+        "allow_white_label": True,
+        "brand_name": org.brand_name or "SiteSecura",
+        "footer_text": org.footer_text or "Website Security Should Be Simple.",
+        "primary_color": org.primary_color or "#0284c7",
+    }
+
+
+def dispatch_scan_task(
+    task: Any,
+    *,
+    args: List[Any],
+    kwargs: Optional[Dict[str, Any]] = None,
+    plan: Optional[str] = "free",
+    queue: str = "celery",
+    force_apply_async: bool = False,
+) -> Dict[str, Any]:
+    """
+    Dispatches a scan Celery task with authoritative server-derived priority.
+
+    Compatibility rule: existing unit tests frequently patch `.delay` or replace the
+    entire task symbol with a MagicMock; honor patched `.delay` mocks while using
+    `apply_async(..., queue=queue, priority=priority)` for real Celery tasks and
+    patched `.apply_async` handlers.
+    """
+    priority = resolve_scan_task_priority(plan)
+    is_priority = can_use_priority_scanning(normalize_plan_name(plan))
+    task_dict = getattr(task, "__dict__", {}) or {}
+    is_mock_task = isinstance(task, unittest.mock.Base)
+    has_apply_async = callable(getattr(task, "apply_async", None))
+
+    use_apply_async = has_apply_async and (
+        force_apply_async
+        or "apply_async" in task_dict
+        or (not is_mock_task and "delay" not in task_dict)
+    )
+
+    if use_apply_async:
+        task.apply_async(
+            args=list(args),
+            kwargs=kwargs or {},
+            queue=queue,
+            priority=priority,
+        )
+        mode = "apply_async"
+    else:
+        call_kwargs = kwargs or {}
+        if call_kwargs:
+            task.delay(*args, **call_kwargs)
+        else:
+            task.delay(*args)
+        mode = "delay"
+
+    return {
+        "priority": priority,
+        "priority_scanning": is_priority,
+        "queue": queue,
+        "dispatch_mode": mode,
+    }

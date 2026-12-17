@@ -47,6 +47,7 @@ from app.models.cms import BlogPost, BlogCategory, MediaAsset
 from app.models.alert import AuditLog
 from app.core.rate_limit import _memory_rate_limits
 from app.core.config import settings
+from app.services.media_storage import media_storage
 
 TEST_CMS_DB_FILE = os.path.abspath(os.path.join(os.path.dirname(__file__), "test_cms_e3.sqlite3"))
 TEST_DB_URL = f"sqlite+aiosqlite:///{TEST_CMS_DB_FILE}"
@@ -120,7 +121,8 @@ def setup_test_database():
             pass
     os.makedirs(TEST_MEDIA_DIR, exist_ok=True)
 
-    # Point settings.MEDIA_ROOT to TEST_MEDIA_DIR
+    # Point settings.MEDIA_ROOT to TEST_MEDIA_DIR and restore on teardown
+    orig_media_root = settings.MEDIA_ROOT
     settings.MEDIA_ROOT = TEST_MEDIA_DIR
 
     Base.metadata.create_all(bind=test_sync_engine)
@@ -131,22 +133,24 @@ def setup_test_database():
 
     asyncio.run(init_async())
 
-    yield
-
     try:
-        test_sync_engine.dispose()
-    except Exception:
-        pass
-    if os.path.exists(TEST_CMS_DB_FILE):
+        yield
+    finally:
+        settings.MEDIA_ROOT = orig_media_root
         try:
-            os.remove(TEST_CMS_DB_FILE)
-        except OSError:
+            test_sync_engine.dispose()
+        except Exception:
             pass
-    if os.path.exists(TEST_MEDIA_DIR):
-        try:
-            shutil.rmtree(TEST_MEDIA_DIR)
-        except OSError:
-            pass
+        if os.path.exists(TEST_CMS_DB_FILE):
+            try:
+                os.remove(TEST_CMS_DB_FILE)
+            except OSError:
+                pass
+        if os.path.exists(TEST_MEDIA_DIR):
+            try:
+                shutil.rmtree(TEST_MEDIA_DIR)
+            except OSError:
+                pass
 
 
 @pytest.fixture(autouse=True)
@@ -157,6 +161,7 @@ def clean_state(monkeypatch):
     monkeypatch.setattr(session_module, "SyncSessionLocal", TestingSyncSessionLocal)
     monkeypatch.setattr(session_module, "get_sync_db", override_get_sync_db)
     monkeypatch.setattr(settings, "MEDIA_ROOT", TEST_MEDIA_DIR)
+    monkeypatch.setattr(media_storage, "root_dir", TEST_MEDIA_DIR)
     _memory_rate_limits.clear()
     yield
     app.dependency_overrides.pop(get_db, None)

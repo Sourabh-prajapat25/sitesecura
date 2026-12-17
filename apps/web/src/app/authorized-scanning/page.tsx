@@ -173,6 +173,21 @@ export default function AuthorizedScanningPage() {
           <p><strong>Security Reports &amp; Abuse:</strong> <a href={`mailto:${LEGAL_CONFIG.SECURITY_EMAIL}`} className="text-sky-600 underline">{LEGAL_CONFIG.SECURITY_EMAIL_PLACEHOLDER}</a></p>
           <p><strong>Address:</strong> {LEGAL_CONFIG.BUSINESS_ADDRESS}</p>
         </div>
+        <p className="text-xs sm:text-sm text-slate-600 pt-2">
+          Learn how targets are verified in{" "}
+          <Link href="/docs/getting-started/adding-and-verifying-domains" className="text-sky-600 hover:text-sky-700 underline font-medium">
+            Adding and Verifying Domain Targets
+          </Link>
+          , review{" "}
+          <Link href="/security" className="text-sky-600 hover:text-sky-700 underline font-medium">
+            SiteSecura&apos;s Security &amp; SSRF Defenses
+          </Link>
+          , or run an authorized passive scan via the{" "}
+          <Link href="/tools/website-security-checker" className="text-sky-600 hover:text-sky-700 underline font-medium">
+            Website Security Checker
+          </Link>
+          .
+        </p>
       </section>
     </LegalPageLayout>
   );

@@ -20,7 +20,7 @@ import {
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { JsonLd } from "@/components/JsonLd";
-import { getSiteUrl } from "@/lib/seo";
+import { getSiteUrl, buildSocialMetadata } from "@/lib/seo";
 import {
   SolutionBreadcrumb,
   SolutionHero,
@@ -29,37 +29,19 @@ import {
   SolutionWorkflow,
   SolutionAudienceSection,
   SolutionFaqAccordion,
+  SolutionRelatedResources,
   SolutionFinalCta,
 } from "@/components/solutions/SolutionSharedComponents";
 
 export function generateMetadata(): Metadata {
-  const siteUrl = getSiteUrl();
-  const title = "Website Security Solutions for Digital Agencies | SiteSecura";
-  const description =
-    "Scale client security management with SiteSecura. Monitor up to 100 client domains, automate perimeter audits, and deliver branded white-label PDF security reports.";
-  const canonical = `${siteUrl}/solutions/agencies`;
-
-  return {
-    title: {
-      absolute: title,
-    },
-    description,
-    alternates: {
-      canonical,
-    },
-    openGraph: {
-      title,
-      description,
-      url: canonical,
-      siteName: "SiteSecura",
-      type: "website",
-    },
-    twitter: {
-      card: "summary_large_image",
-      title,
-      description,
-    },
-  };
+  return buildSocialMetadata({
+    title: "Website Security Solutions for Digital Agencies | SiteSecura",
+    description:
+      "Scale client security management with SiteSecura. Monitor up to 100 client domains, automate perimeter audits, and deliver branded white-label PDF security reports.",
+    path: "/solutions/agencies",
+    preset: "pricing",
+    absoluteTitle: true,
+  });
 }
 
 const AGENCY_PROBLEMS = [
@@ -584,6 +566,50 @@ export default function AgencySolutionsPage() {
           eyebrow="AGENCY FREQUENTLY ASKED QUESTIONS"
           heading="Everything Agencies Need to Know About SiteSecura"
           faqs={AGENCY_FAQS}
+        />
+
+        {/* Related Agency Capabilities & Docs */}
+        <SolutionRelatedResources
+          heading="Agency Portfolio & Client Reporting Capabilities"
+          description="Scale multi-client onboarding, organized folder grouping, branded PDF audits, and scheduled monitoring."
+          items={[
+            {
+              category: "Feature",
+              title: "Client Grouping & Portfolio Folders",
+              description: "Isolate scan histories and status tracking cleanly per retainer client.",
+              href: "/features/client-portfolio-management",
+            },
+            {
+              category: "Feature",
+              title: "CSV Bulk Website Import",
+              description: "Onboard lists of client domains together instead of adding domains one by one.",
+              href: "/features/bulk-website-import",
+            },
+            {
+              category: "Feature",
+              title: "Bulk CSV Export",
+              description: "Export multi-domain posture findings and numerical scores into spreadsheets.",
+              href: "/features/bulk-csv-export",
+            },
+            {
+              category: "Feature",
+              title: "Executive PDF Security Reports",
+              description: "Generate structured audit reports ready for client review.",
+              href: "/features/pdf-security-reports",
+            },
+            {
+              category: "Feature",
+              title: "Dedicated Agency Support",
+              description: "Direct agency onboarding and team role setup assistance.",
+              href: "/features/agency-support",
+            },
+            {
+              category: "Documentation",
+              title: "Agency White-Labeling & Roles Docs",
+              description: "Configure custom logos, brand colors, and team seat permissions.",
+              href: "/docs/agency/team-roles-and-whitelabeling",
+            },
+          ]}
         />
 
         {/* Final CTA */}

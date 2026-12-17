@@ -109,7 +109,7 @@ export function BlogFilters({
 
           {activeQuery && (
             <span className="inline-flex items-center gap-1.5 bg-sky-50 text-sky-700 px-2.5 py-1 rounded-md font-medium border border-sky-200 shadow-2xs">
-              <span>Query: "{activeQuery}"</span>
+              <span>Query: &quot;{activeQuery}&quot;</span>
               <button
                 type="button"
                 onClick={onClearQuery}

@@ -10,6 +10,9 @@ export interface GlossaryTerm {
   toolUrl?: string;
   toolLabel?: string;
   docUrl?: string;
+  docLabel?: string;
+  blogUrl?: string;
+  blogLabel?: string;
 }
 
 export type GlossaryCategory =
@@ -843,3 +846,267 @@ export const GLOSSARY_TERMS: GlossaryTerm[] = [
     relatedTerms: ["Reverse Proxy", "Web Application Firewall (WAF)", "Attack Surface"],
   },
 ];
+
+export interface GlossaryResolvedLinks {
+  toolUrl?: string;
+  toolLabel?: string;
+  docUrl?: string;
+  docLabel?: string;
+  blogUrl?: string;
+  blogLabel?: string;
+}
+
+/**
+ * Curated topic-to-resource enrichments connecting key glossary entries across
+ * SiteSecura's standalone tools, documentation guides, and educational blog posts.
+ */
+export const GLOSSARY_RESOURCE_ENRICHMENTS: Record<string, GlossaryResolvedLinks> = {
+  "website-security": {
+    docUrl: "/docs/getting-started/first-security-scan",
+    docLabel: "Security Scan Docs",
+    blogUrl: "/blog/what-is-website-security-beginners-guide",
+    blogLabel: "Beginner's Guide",
+  },
+  "attack-surface": {
+    docUrl: "/docs/getting-started/adding-and-verifying-domains",
+    docLabel: "Domain Verification Docs",
+    blogUrl: "/blog/how-to-check-your-website-security",
+    blogLabel: "Security Audit Workflow",
+  },
+  "risk-assessment": {
+    toolUrl: "/tools/website-security-checker",
+    toolLabel: "Check Security Score",
+    docUrl: "/docs/getting-started/understanding-security-scores",
+    docLabel: "Score Methodology",
+  },
+  threat: {
+    blogUrl: "/blog/what-is-website-security-beginners-guide",
+    blogLabel: "Website Security Guide",
+  },
+  "passive-security-scanning": {
+    docUrl: "/docs/getting-started/first-security-scan",
+    docLabel: "Scan Architecture",
+    blogUrl: "/blog/how-to-check-your-website-security",
+    blogLabel: "How to Audit Security",
+  },
+  https: {
+    docUrl: "/docs/security-checks/ssl-tls-certificates",
+    docLabel: "SSL/TLS Docs",
+    blogUrl: "/blog/how-to-fix-http-not-redirecting-to-https",
+    blogLabel: "Fix HTTP to HTTPS",
+  },
+  ssl: {
+    docUrl: "/docs/security-checks/ssl-tls-certificates",
+    docLabel: "SSL/TLS Docs",
+    blogUrl: "/blog/https-vs-ssl-vs-tls-difference",
+    blogLabel: "HTTPS vs SSL vs TLS",
+  },
+  tls: {
+    docUrl: "/docs/security-checks/ssl-tls-certificates",
+    docLabel: "SSL/TLS Docs",
+    blogUrl: "/blog/https-vs-ssl-vs-tls-difference",
+    blogLabel: "HTTPS vs SSL vs TLS",
+  },
+  "ssl-certificate": {
+    docUrl: "/docs/security-checks/ssl-tls-certificates",
+    docLabel: "Certificate Docs",
+    blogUrl: "/blog/ssl-certificate-errors-explained-causes-and-fixes",
+    blogLabel: "Fix SSL Cert Errors",
+  },
+  "certificate-chain": {
+    blogUrl: "/blog/ssl-certificate-errors-explained-causes-and-fixes",
+    blogLabel: "Chain Error Fixes",
+  },
+  "certificate-expiration": {
+    docUrl: "/docs/monitoring/scheduled-scans-and-alerts",
+    docLabel: "Expiry Alerts Docs",
+  },
+  "wildcard-certificate": {
+    toolUrl: "/tools/ssl-checker",
+    toolLabel: "Inspect Certificate SANs",
+    docUrl: "/docs/security-checks/ssl-tls-certificates",
+    docLabel: "SSL/TLS Docs",
+  },
+  hsts: {
+    docUrl: "/docs/security-checks/http-security-headers",
+    docLabel: "Headers Docs",
+    blogUrl: "/blog/how-to-configure-hsts-without-breaking-subdomains",
+    blogLabel: "Safe HSTS Rollout",
+  },
+  "strict-transport-security": {
+    docUrl: "/docs/tools/security-config-generator",
+    docLabel: "Config Generator",
+    blogUrl: "/blog/how-to-configure-hsts-without-breaking-subdomains",
+    blogLabel: "Configure HSTS Safely",
+  },
+  "content-security-policy": {
+    docUrl: "/docs/security-checks/content-security-policy",
+    docLabel: "CSP Docs",
+    blogUrl: "/blog/content-security-policy-csp-guide-for-developers",
+    blogLabel: "Developer CSP Guide",
+  },
+  "x-frame-options": {
+    docUrl: "/docs/security-checks/http-security-headers",
+    docLabel: "Headers Docs",
+    blogUrl: "/blog/what-are-security-headers-and-why-they-matter",
+    blogLabel: "Security Headers Guide",
+  },
+  clickjacking: {
+    docUrl: "/docs/security-checks/http-security-headers",
+    docLabel: "Clickjacking Defense Docs",
+  },
+  cors: {
+    toolUrl: "/tools/security-headers-checker",
+    toolLabel: "Inspect Headers",
+    docUrl: "/docs/security-checks/http-security-headers",
+    docLabel: "HTTP Headers Docs",
+  },
+  dnssec: {
+    docUrl: "/docs/security-checks/dns-and-email-security",
+    docLabel: "DNS Security Docs",
+  },
+  "caa-record": {
+    docUrl: "/docs/security-checks/ssl-tls-certificates",
+    docLabel: "Certificate Docs",
+  },
+  spf: {
+    docUrl: "/docs/security-checks/dns-and-email-security",
+    docLabel: "Email Security Docs",
+    blogUrl: "/blog/spf-vs-dkim-vs-dmarc-comparison-and-alignment-guide",
+    blogLabel: "SPF vs DKIM vs DMARC",
+  },
+  dkim: {
+    docUrl: "/docs/security-checks/dns-and-email-security",
+    docLabel: "Email Security Docs",
+    blogUrl: "/blog/spf-vs-dkim-vs-dmarc-comparison-and-alignment-guide",
+    blogLabel: "SPF vs DKIM vs DMARC",
+  },
+  dmarc: {
+    docUrl: "/docs/security-checks/dns-and-email-security",
+    docLabel: "DMARC Enforcement Docs",
+    blogUrl: "/blog/what-is-dmarc-guide-to-email-security",
+    blogLabel: "Practical DMARC Guide",
+  },
+  "email-alignment": {
+    blogUrl: "/blog/spf-vs-dkim-vs-dmarc-comparison-and-alignment-guide",
+    blogLabel: "Alignment Guide",
+  },
+  "secure-cookie": {
+    toolUrl: "/tools/website-security-checker",
+    toolLabel: "Check Cookie Flags",
+    docUrl: "/docs/security-checks/cookie-security-flags",
+    docLabel: "Cookie Flags Docs",
+    blogUrl: "/blog/how-to-secure-session-cookies-httponly-secure-samesite",
+    blogLabel: "Cookie Security Guide",
+  },
+  httponly: {
+    toolUrl: "/tools/website-security-checker",
+    toolLabel: "Audit Set-Cookie Headers",
+    docUrl: "/docs/security-checks/cookie-security-flags",
+    docLabel: "Cookie Flags Docs",
+    blogUrl: "/blog/how-to-secure-session-cookies-httponly-secure-samesite",
+    blogLabel: "HttpOnly Cookie Guide",
+  },
+  samesite: {
+    toolUrl: "/tools/website-security-checker",
+    toolLabel: "Check SameSite Flags",
+    docUrl: "/docs/security-checks/cookie-security-flags",
+    docLabel: "Cookie Flags Docs",
+    blogUrl: "/blog/how-to-secure-session-cookies-httponly-secure-samesite",
+    blogLabel: "SameSite Cookie Guide",
+  },
+  "session-cookie": {
+    toolUrl: "/tools/website-security-checker",
+    toolLabel: "Scan Session Cookies",
+    docUrl: "/docs/security-checks/cookie-security-flags",
+    docLabel: "Cookie Docs",
+  },
+  "cookie-flags": {
+    toolUrl: "/tools/website-security-checker",
+    toolLabel: "Check Cookie Attributes",
+    docUrl: "/docs/security-checks/cookie-security-flags",
+    docLabel: "Cookie Flags Docs",
+    blogUrl: "/blog/how-to-secure-session-cookies-httponly-secure-samesite",
+    blogLabel: "Securing Session Cookies",
+  },
+  "browser-security": {
+    toolUrl: "/tools/security-headers-checker",
+    toolLabel: "Check Browser Headers",
+    blogUrl: "/blog/what-are-security-headers-and-why-they-matter",
+    blogLabel: "Security Headers Guide",
+  },
+  "security-monitoring": {
+    docUrl: "/docs/monitoring/scheduled-scans-and-alerts",
+    docLabel: "Monitoring Docs",
+    blogUrl: "/features/automated-monitoring",
+    blogLabel: "Monitoring Feature",
+  },
+  "configuration-drift": {
+    toolUrl: "/tools/website-security-checker",
+    toolLabel: "Check Configuration",
+    docUrl: "/docs/monitoring/scheduled-scans-and-alerts",
+    docLabel: "Drift Alerts Docs",
+    blogUrl: "/features/change-notifications",
+    blogLabel: "Change Notifications",
+  },
+  "security-score": {
+    docUrl: "/docs/getting-started/understanding-security-scores",
+    docLabel: "Scoring Methodology",
+  },
+  remediation: {
+    toolUrl: "/docs/tools/security-config-generator",
+    toolLabel: "Config Generator",
+    docUrl: "/features/ai-security-advisor",
+    docLabel: "AI Security Advisor",
+  },
+  "security-finding": {
+    docUrl: "/docs/getting-started/understanding-security-scores",
+    docLabel: "Understanding Findings",
+  },
+  "security-report": {
+    docUrl: "/docs/agency/team-roles-and-whitelabeling",
+    docLabel: "PDF & Agency Reports",
+    blogUrl: "/features/white-label-branding",
+    blogLabel: "White-Label Reports",
+  },
+  "api-security": {
+    toolUrl: "/tools/security-headers-checker",
+    toolLabel: "Test API Headers",
+    docUrl: "/docs/security-checks/http-security-headers",
+    docLabel: "Security Headers Docs",
+  },
+  "reverse-proxy": {
+    toolUrl: "/tools/http-status-checker",
+    toolLabel: "Trace Proxy Redirects",
+    docUrl: "/docs/tools/security-config-generator",
+    docLabel: "Nginx/Caddy Generator",
+    blogUrl: "/blog/how-to-fix-http-not-redirecting-to-https",
+    blogLabel: "Proxy Redirect Fixes",
+  },
+  waf: {
+    docUrl: "/docs/security-checks/content-security-policy",
+    docLabel: "XSS & CSP Docs",
+  },
+  cdn: {
+    toolUrl: "/tools/dns-checker",
+    toolLabel: "Check CDN DNS Records",
+    blogUrl: "/blog/how-to-fix-http-not-redirecting-to-https",
+    blogLabel: "Cloudflare & CDN Redirects",
+  },
+};
+
+export function getGlossaryTermLinks(term: GlossaryTerm): GlossaryResolvedLinks {
+  const extra = GLOSSARY_RESOURCE_ENRICHMENTS[term.id] || {};
+  const resolvedDocUrl =
+    extra.docUrl ||
+    (term.docUrl && term.docUrl.startsWith("/docs") ? term.docUrl : undefined) ||
+    term.docUrl;
+  return {
+    toolUrl: term.toolUrl || extra.toolUrl,
+    toolLabel: term.toolLabel || extra.toolLabel,
+    docUrl: resolvedDocUrl,
+    docLabel: term.docLabel || extra.docLabel,
+    blogUrl: term.blogUrl || extra.blogUrl,
+    blogLabel: term.blogLabel || extra.blogLabel,
+  };
+}

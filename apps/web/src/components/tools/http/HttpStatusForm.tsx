@@ -91,10 +91,10 @@ export function HttpStatusForm({
   };
 
   return (
-    <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/90 shadow-sm space-y-6 text-left">
+    <div className="bg-white rounded-3xl p-4 sm:p-8 border border-slate-200/90 shadow-sm space-y-6 text-left">
       <form onSubmit={handleFormSubmit} className="space-y-4">
         <div className="space-y-2">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <label htmlFor="target-url-input" className="text-sm font-bold text-slate-800">
               Website URL to Inspect
             </label>
@@ -112,7 +112,7 @@ export function HttpStatusForm({
               onChange={handleInputChange}
               disabled={isLoading}
               placeholder="https://example.com/login or example.com"
-              className="w-full pl-11 pr-24 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl text-slate-900 placeholder:text-slate-400 font-mono text-sm sm:text-base focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 transition-all disabled:opacity-60"
+              className="w-full pl-11 pr-16 sm:pr-24 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl text-slate-900 placeholder:text-slate-400 font-mono text-sm sm:text-base focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 transition-all disabled:opacity-60"
             />
             {url && (
               <button
@@ -169,7 +169,7 @@ export function HttpStatusForm({
             <button
               type="submit"
               disabled={isLoading || !url.trim() || !!validationError}
-              className="w-full sm:w-auto px-6 py-3 bg-sky-600 hover:bg-sky-500 text-white rounded-xl text-sm font-bold shadow-sm shadow-sky-600/20 hover:shadow-sky-600/30 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+              className="min-h-[44px] w-full sm:w-auto px-6 py-3 bg-sky-600 hover:bg-sky-500 text-white rounded-xl text-sm font-bold shadow-sm shadow-sky-600/20 hover:shadow-sky-600/30 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
             >
               {isLoading ? (
                 <>

@@ -1,0 +1,86 @@
+# ==============================================================================
+# SiteSecura — Isolated Staging Docker Compose Override (Phase 11)
+# Usage:
+#   COMPOSE_PROJECT_NAME=sitesecura-staging docker compose \
+#     --env-file .env.staging \
+#     -f docker-compose.prod.yml \
+#     -f docker-compose.staging.override.yml <command>
+#
+# Purpose:
+# - Clears fixed `scanly-prod-*` container_name values so Compose project scoping
+#   prevents collisions and shares zero containers/networks/volumes with prod.
+# - Overrides hardcoded `ENVIRONMENT: production` in docker-compose.prod.yml
+#   with `staging` on `api`, `worker`, `email_worker`, and `beat`.
+# - Remaps Nginx ports away from host 80/443 onto loopback staging ports
+#   (for reverse proxy / Cloudflare Tunnel / SSH port-forward without prod conflicts).
+# - Mounts `./infra/nginx.staging.conf` enforcing `X-Robots-Tag: noindex, nofollow`.
+# ==============================================================================
+
+services:
+  postgres:
+    container_name: !reset null
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres_staging}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Staging database password required}
+      POSTGRES_DB: ${POSTGRES_DB:-scanly_staging}
+
+  redis:
+    container_name: !reset null
+
+  api:
+    image: scanly-staging-api:${RELEASE_TAG:-staging}
+    container_name: !reset null
+    env_file:
+      - ${ENV_FILE:-.env.staging}
+    environment:
+      ENVIRONMENT: staging
+      DODO_ENVIRONMENT: test_mode
+      POSTGRES_DB: ${POSTGRES_DB:-scanly_staging}
+
+  worker:
+    image: scanly-staging-worker:${RELEASE_TAG:-staging}
+    container_name: !reset null
+    env_file:
+      - ${ENV_FILE:-.env.staging}
+    environment:
+      ENVIRONMENT: staging
+      DODO_ENVIRONMENT: test_mode
+      POSTGRES_DB: ${POSTGRES_DB:-scanly_staging}
+
+  email_worker:
+    image: scanly-staging-worker:${RELEASE_TAG:-staging}
+    container_name: !reset null
+    env_file:
+      - ${ENV_FILE:-.env.staging}
+    environment:
+      ENVIRONMENT: staging
+      DODO_ENVIRONMENT: test_mode
+      POSTGRES_DB: ${POSTGRES_DB:-scanly_staging}
+
+  beat:
+    image: scanly-staging-worker:${RELEASE_TAG:-staging}
+    container_name: !reset null
+    env_file:
+      - ${ENV_FILE:-.env.staging}
+    environment:
+      ENVIRONMENT: staging
+      DODO_ENVIRONMENT: test_mode
+      POSTGRES_DB: ${POSTGRES_DB:-scanly_staging}
+
+  web:
+    image: scanly-staging-web:${RELEASE_TAG:-staging}
+    container_name: !reset null
+    environment:
+      INTERNAL_API_URL: http://api:8000/api/v1
+
+  nginx:
+    container_name: !reset null
+    ports: !override
+      - "${STAGING_BIND_HOST:-127.0.0.1}:${STAGING_HTTP_PORT:-8080}:80"
+    volumes: !override
+      - ./infra/nginx.staging.conf:/etc/nginx/nginx.conf:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:80/nginx-health || exit 1"]
+      interval: 15s
+      timeout: 3s
+      retries: 3

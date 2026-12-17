@@ -117,7 +117,7 @@ export function GuestConversionModal({
     >
       <div
         ref={modalRef}
-        className="relative w-full max-w-lg bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/90 shadow-2xl space-y-6 animate-in zoom-in-95 duration-200 overflow-hidden"
+        className="relative w-full max-w-lg max-h-[90vh] overflow-y-auto bg-white rounded-3xl p-5 sm:p-8 border border-slate-200/90 shadow-2xl space-y-5 sm:space-y-6 animate-in zoom-in-95 duration-200"
       >
         {/* Subtle decorative background gradient */}
         <div className="absolute top-0 right-0 -translate-y-8 translate-x-8 w-48 h-48 bg-sky-500/10 rounded-full blur-2xl pointer-events-none" />
@@ -128,7 +128,7 @@ export function GuestConversionModal({
           type="button"
           onClick={onClose}
           aria-label="Close dialog and return to report"
-          className="absolute top-5 right-5 p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors focus:outline-hidden focus:ring-2 focus:ring-sky-500"
+          className="absolute top-5 right-5 z-20 p-2 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0B5ED7]"
         >
           <X className="w-5 h-5" />
         </button>
@@ -184,16 +184,16 @@ export function GuestConversionModal({
             <Link
               href={loginUrl}
               onClick={handleActionClick}
-              className="inline-flex items-center gap-1.5 text-sky-600 hover:text-sky-700 font-semibold hover:underline"
+              className="inline-flex items-center gap-1.5 text-[#0B5ED7] hover:text-[#094DB5] font-semibold hover:underline"
             >
-              <LogIn className="w-3.5 h-3.5" />
+              <LogIn className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Already have an account? Sign In</span>
             </Link>
 
             <button
               type="button"
               onClick={onClose}
-              className="text-slate-400 hover:text-slate-600 transition-colors py-1 hover:underline text-[11px]"
+              className="text-slate-600 hover:text-slate-900 transition-colors py-1 hover:underline text-[11px] font-medium"
             >
               Continue viewing public report
             </button>
@@ -201,10 +201,10 @@ export function GuestConversionModal({
         </div>
 
         {/* Privacy & Methodology Footer Note */}
-        <div className="pt-3 border-t border-slate-100 text-[11px] text-slate-400 flex items-center justify-between">
+        <div className="pt-3 border-t border-slate-100 text-[11px] text-slate-600 flex items-center justify-between">
           <span>Free account • No credit card required</span>
           <span className="flex items-center gap-1">
-            <Lock className="w-3 h-3 text-slate-400" />
+            <Lock className="w-3 h-3 text-slate-500" aria-hidden="true" />
             <span>Encrypted Session</span>
           </span>
         </div>

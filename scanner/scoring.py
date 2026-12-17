@@ -3,13 +3,21 @@ Scanly Scanner Engine - Deterministic Scoring Engine
 Calculates security scores (0–100) and maps them to clear risk levels based on verified check results.
 """
 from typing import Dict, Any, List, Tuple
-from .models import Finding, RiskLevel, CheckStatus
+from .models import Finding, RiskLevel, CheckStatus, SCORING_VERSION
+
+
+NON_DEDUCTIBLE_STATUSES = {
+    CheckStatus.PASS,
+    CheckStatus.INFO,
+    CheckStatus.UNKNOWN,
+    CheckStatus.NOT_APPLICABLE,
+}
 
 
 # Configurable category weights summing to 100
 DEFAULT_CATEGORY_WEIGHTS = {
     "https_ssl": 30,         # HTTPS & SSL/TLS validity and expiration
-    "security_headers": 25,  # HSTS, CSP, X-Frame-Options, X-Content-Type-Options
+    "security_headers": 25,  # HSTS, CSP, X-Frame-Options, X-Content-Type-Options, Referrer-Policy
     "dns_email": 20,         # SPF, DMARC, DNSSEC
     "cookie_security": 10,   # Secure, HttpOnly, SameSite
     "server_hygiene": 15,    # Redirections, info exposure, timeouts
@@ -20,7 +28,7 @@ def calculate_score(findings: List[Finding]) -> Tuple[int, RiskLevel, Dict[str, 
     """
     Computes deterministic security score:
     - Base score = 100
-    - Deductions applied from each finding's score_impact
+    - Deductions applied only for actionable findings (never INFO, UNKNOWN, or NOT_APPLICABLE)
     - Clamped strictly between 0 and 100
     - Categorized into exact risk levels
     Returns: (score, risk_level, breakdown, passed_checks, total_checks)
@@ -40,7 +48,7 @@ def calculate_score(findings: List[Finding]) -> Tuple[int, RiskLevel, Dict[str, 
     total_count = 0
 
     for finding in findings:
-        # Ignore NOT_APPLICABLE and informational UNKNOWN from strict pass/fail stats
+        # Ignore NOT_APPLICABLE from total check stats
         if finding.status == CheckStatus.NOT_APPLICABLE:
             continue
 
@@ -63,7 +71,7 @@ def calculate_score(findings: List[Finding]) -> Tuple[int, RiskLevel, Dict[str, 
         if finding.status == CheckStatus.PASS:
             category_scores[cat]["passed"] += 1
 
-        if finding.score_impact < 0:
+        if finding.score_impact < 0 and finding.status not in NON_DEDUCTIBLE_STATUSES:
             deduction = abs(finding.score_impact)
             total_deduction += deduction
             category_scores[cat]["deductions"] += deduction

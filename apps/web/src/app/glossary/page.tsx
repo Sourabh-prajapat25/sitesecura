@@ -5,22 +5,18 @@ import { BookOpen, Shield, ArrowRight, Sparkles } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { JsonLd } from "@/components/JsonLd";
-import { getSiteUrl } from "@/lib/seo";
+import { getSiteUrl, buildSocialMetadata } from "@/lib/seo";
 import { GlossaryClient } from "@/components/glossary/GlossaryClient";
 import { GLOSSARY_TERMS } from "@/data/glossaryData";
 
 export function generateMetadata(): Metadata {
-  const siteUrl = getSiteUrl();
-  const title = "Cybersecurity Glossary: Website Security Terms Explained | SiteSecura";
-  const description =
-    "Understand website security and cybersecurity terminology with the SiteSecura glossary. Explore SSL, TLS, DNS, CSP, HSTS, SPF, DKIM, DMARC and more.";
-  const canonical = `${siteUrl}/glossary`;
-
-  return {
-    title: {
-      absolute: title,
-    },
-    description,
+  return buildSocialMetadata({
+    title: "Cybersecurity Glossary: Website Security Terms Explained | SiteSecura",
+    description:
+      "Understand website security and cybersecurity terminology with the SiteSecura glossary. Explore SSL, TLS, DNS, CSP, HSTS, SPF, DKIM, DMARC and more.",
+    path: "/glossary",
+    preset: "docs",
+    absoluteTitle: true,
     keywords: [
       "Cybersecurity glossary",
       "website security terms",
@@ -31,22 +27,7 @@ export function generateMetadata(): Metadata {
       "email authentication terms",
       "web security dictionary",
     ],
-    alternates: {
-      canonical,
-    },
-    openGraph: {
-      title,
-      description,
-      url: canonical,
-      siteName: "SiteSecura",
-      type: "website",
-    },
-    twitter: {
-      card: "summary_large_image",
-      title,
-      description,
-    },
-  };
+  });
 }
 
 export default function GlossaryPage() {

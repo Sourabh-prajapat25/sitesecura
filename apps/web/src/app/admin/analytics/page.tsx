@@ -13,16 +13,26 @@ import {
 } from "lucide-react";
 import { AdminLayout } from "@/components/AdminLayout";
 import { api } from "@/lib/api";
+import { ContentAnalyticsSummary } from "@/types";
 
 export default function AdminAnalyticsPage() {
   const [data, setData] = useState<any>(null);
+  const [contentAnalytics, setContentAnalytics] = useState<ContentAnalyticsSummary | null>(null);
   const [loading, setLoading] = useState(true);
 
   const loadAnalytics = async () => {
     try {
       setLoading(true);
-      const res = await api.getAdminAnalytics();
-      setData(res);
+      const [platformResult, contentResult] = await Promise.allSettled([
+        api.getAdminAnalytics(),
+        api.getAdminContentAnalytics(30),
+      ]);
+      if (platformResult.status === "fulfilled") {
+        setData(platformResult.value);
+      }
+      if (contentResult.status === "fulfilled") {
+        setContentAnalytics(contentResult.value);
+      }
     } catch (err) {
       console.error("Failed to load analytics:", err);
     } finally {
@@ -159,6 +169,106 @@ export default function AdminAnalyticsPage() {
                 <p className="text-lg font-bold text-white mt-1">{count}</p>
               </div>
             ))}
+          </div>
+        </div>
+
+        {/* SEO Content & Conversion Funnel Telemetry (30 Days) */}
+        <div className="bg-slate-950 p-6 rounded-2xl border border-slate-800 space-y-5">
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <h3 className="font-bold text-white text-sm flex items-center gap-2">
+                <TrendingUp className="w-4 h-4 text-sky-400" />
+                SEO Content &amp; Conversion Funnel Telemetry (30d)
+              </h3>
+              <p className="text-xs text-slate-400 mt-0.5">
+                First-party privacy-safe event totals across organic content, free tools, signup, and billing.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+            <div className="bg-slate-900/60 p-4 rounded-xl border border-slate-800/80">
+              <p className="text-[11px] font-medium text-slate-400 uppercase tracking-wider">Article Views</p>
+              <p className="text-lg font-bold text-white mt-1">
+                {contentAnalytics?.total_article_views ?? 0}
+              </p>
+            </div>
+            <div className="bg-slate-900/60 p-4 rounded-xl border border-slate-800/80">
+              <p className="text-[11px] font-medium text-slate-400 uppercase tracking-wider">Blog CTA Clicks</p>
+              <p className="text-lg font-bold text-sky-400 mt-1">
+                {contentAnalytics?.total_cta_clicks ?? 0}
+              </p>
+            </div>
+            <div className="bg-slate-900/60 p-4 rounded-xl border border-slate-800/80">
+              <p className="text-[11px] font-medium text-slate-400 uppercase tracking-wider">Resource Views</p>
+              <p className="text-lg font-bold text-white mt-1">
+                {contentAnalytics?.total_resource_views ?? 0}
+              </p>
+            </div>
+            <div className="bg-slate-900/60 p-4 rounded-xl border border-slate-800/80">
+              <p className="text-[11px] font-medium text-slate-400 uppercase tracking-wider">Newsletter Signups</p>
+              <p className="text-lg font-bold text-emerald-400 mt-1">
+                {contentAnalytics?.total_newsletter_signups ?? 0}
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+            {[
+              { key: "start_free_scan", label: "Free Scans Started" },
+              { key: "complete_free_scan", label: "Free Scans Completed" },
+              { key: "view_scan_results", label: "Scan Results Viewed" },
+              { key: "view_pricing", label: "Pricing Viewed" },
+              { key: "select_plan", label: "Plan Selected" },
+              { key: "start_registration", label: "Signup Started" },
+              { key: "complete_registration", label: "Signup Completed" },
+              { key: "begin_checkout", label: "Checkout Started" },
+              { key: "purchase", label: "Verified Purchases" },
+            ].map((item) => (
+              <div key={item.key} className="bg-slate-900/40 p-3 rounded-xl border border-slate-800/70">
+                <p className="text-[11px] text-slate-400">{item.label}</p>
+                <p className="text-base font-bold text-slate-100 mt-0.5">
+                  {contentAnalytics?.funnel_summary?.[item.key] ?? 0}
+                </p>
+              </div>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="bg-slate-900/40 p-4 rounded-xl border border-slate-800/70 space-y-2">
+              <p className="text-xs font-semibold text-slate-300">Top Free Tools Started</p>
+              {contentAnalytics?.top_tools?.length ? (
+                <div className="space-y-1.5 text-xs">
+                  {contentAnalytics.top_tools.map((tool) => (
+                    <div key={tool.content_id} className="flex items-center justify-between text-slate-300">
+                      <span className="truncate font-mono text-[11px]">{tool.content_id}</span>
+                      <span className="font-bold text-sky-400">{tool.views}</span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-slate-500 italic">No tool scan events recorded yet.</p>
+              )}
+            </div>
+
+            <div className="bg-slate-900/40 p-4 rounded-xl border border-slate-800/70 space-y-2">
+              <p className="text-xs font-semibold text-slate-300">Top Attribution Sources &amp; Campaigns</p>
+              {contentAnalytics?.top_sources?.length ? (
+                <div className="space-y-1.5 text-xs">
+                  {contentAnalytics.top_sources.map((src, idx) => (
+                    <div key={idx} className="flex items-center justify-between text-slate-300 gap-2">
+                      <span className="truncate">
+                        {src.source || "direct"}
+                        {src.campaign ? ` (${src.campaign})` : ""}
+                      </span>
+                      <span className="font-bold text-emerald-400">{src.events}</span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-slate-500 italic">No UTM or referral source events recorded yet.</p>
+              )}
+            </div>
           </div>
         </div>
       </div>

@@ -58,6 +58,8 @@ services:
       dockerfile: infra/Dockerfile.worker
     container_name: scanly-worker
     restart: unless-stopped
+    command: celery -A app.tasks.celery_app.celery_app worker -Q celery --loglevel=info -c 2
+    stop_grace_period: 30s
     env_file:
       - .env.example
     environment:
@@ -73,6 +75,28 @@ services:
         condition: service_started
     volumes:
       - storage_reports:/storage/reports
+
+  email_worker:
+    build:
+      context: .
+      dockerfile: infra/Dockerfile.worker
+    container_name: scanly-email-worker
+    restart: unless-stopped
+    command: celery -A app.tasks.celery_app.celery_app worker -Q email --loglevel=info -c 2 -n email@%h
+    stop_grace_period: 30s
+    env_file:
+      - .env.example
+    environment:
+      DATABASE_URL: postgresql+asyncpg://postgres:postgrespassword@postgres:5432/scanly
+      DATABASE_URL_SYNC: postgresql://postgres:postgrespassword@postgres:5432/scanly
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/0
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
 
   beat:
     build:

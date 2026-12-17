@@ -17,6 +17,7 @@ ENV/
 .env.*
 !.env.example
 !.env.production.example
+!.env.staging.example
 
 
 # Private local database backups and scratch files
@@ -41,8 +42,16 @@ storage/reports/*.pdf
 /storage/reports/*
 /storage/test_reports/*
 /tests/out_branding/*
+/tests/test_media_*/
+/tests/test-results/
 /tests/*.sqlite3
 /tools/
+/check2_worker.log
+/backups/
+/artifacts/
+/apps/web/test-results/
+/apps/web/playwright-report/
+/apps/web/tsconfig.tsbuildinfo
 
 # IDE
 .idea/

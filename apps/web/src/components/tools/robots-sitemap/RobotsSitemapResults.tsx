@@ -639,7 +639,7 @@ export function RobotsSitemapResults({
             <FileCode className="w-8 h-8 text-slate-400 mx-auto" />
             <p className="font-semibold text-slate-700">No XML sitemaps discovered.</p>
             <p className="text-xs text-slate-500 max-w-md mx-auto">
-              No 'Sitemap:' directives were declared in robots.txt, and '/sitemap.xml' did not return a valid sitemap document.
+              No &apos;Sitemap:&apos; directives were declared in robots.txt, and &apos;/sitemap.xml&apos; did not return a valid sitemap document.
             </p>
           </div>
         ) : (

@@ -94,6 +94,14 @@ RECOMMENDATIONS_CATALOG: Dict[str, Dict[str, Any]] = {
         "documentation_url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/CSP",
         "severity": "medium",
     },
+    "csp_report_only": {
+        "title": "Content Security Policy Is Report-Only (Not Enforced)",
+        "why_it_matters": "A Content-Security-Policy-Report-Only header monitors violations but does not block unauthorized scripts or XSS payloads in visitor browsers.",
+        "how_to_fix": "After reviewing violation reports, deploy an enforcing Content-Security-Policy header alongside or in place of Content-Security-Policy-Report-Only.",
+        "estimated_fix_minutes": 15,
+        "documentation_url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Content-Security-Policy-Report-Only",
+        "severity": "medium",
+    },
     "x_frame_options_missing": {
         "title": "Missing X-Frame-Options Header",
         "why_it_matters": "Without this header or CSP frame-ancestors, malicious third-party websites can embed your site inside an invisible iframe to execute Clickjacking attacks on your users.",
@@ -133,6 +141,22 @@ RECOMMENDATIONS_CATALOG: Dict[str, Dict[str, Any]] = {
         "estimated_fix_minutes": 5,
         "documentation_url": "https://en.wikipedia.org/wiki/Sender_Policy_Framework",
         "severity": "medium",
+    },
+    "spf_multiple": {
+        "title": "Multiple SPF Records Published",
+        "why_it_matters": "RFC 7208 permits only one SPF (v=spf1) TXT record per domain. Publishing multiple SPF records causes receiving mail servers to fail SPF checks with a Permanent Error (PermError).",
+        "how_to_fix": "Consolidate all authorized mail mechanisms into a single 'v=spf1 ...' TXT record at your domain apex and remove duplicate SPF TXT records.",
+        "estimated_fix_minutes": 10,
+        "documentation_url": "https://datatracker.ietf.org/doc/html/rfc7208#section-3.2",
+        "severity": "medium",
+    },
+    "dns_inconclusive": {
+        "title": "DNS Verification Inconclusive",
+        "why_it_matters": "Temporary DNS resolver timeouts or upstream SERVFAIL responses prevent verifying this record without making unsafe assumptions.",
+        "how_to_fix": "Ensure authoritative nameservers for the domain are reachable and responsive, then re-run the scan.",
+        "estimated_fix_minutes": 5,
+        "documentation_url": "https://datatracker.ietf.org/doc/html/rfc1035",
+        "severity": "info",
     },
     "dmarc_present": {
         "title": "DMARC Policy Configured",

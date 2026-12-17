@@ -14,6 +14,7 @@ from app.db.session import get_db
 from app.core.security import get_current_user_token, get_optional_user_token
 from app.core.permissions import OrgRole, normalize_plan_name
 from app.models.user import User, Organization, OrganizationMember
+from app.models.partner import AgencyPartner, AgencyPartnerApplication
 from app.models.website import Website
 from app.models.scan import Scan, Report
 from app.services.auth_service import get_or_create_user
@@ -135,6 +136,133 @@ async def require_admin(
             },
         )
     return auth
+
+
+@dataclass
+class PartnerAuthContext:
+    user: User
+    organization: Organization
+    partner: AgencyPartner
+    application: AgencyPartnerApplication
+
+
+async def require_active_partner(
+    token_data: Dict[str, Any] = Depends(get_current_user_token),
+    db: AsyncSession = Depends(get_db),
+) -> PartnerAuthContext:
+    """
+    FastAPI Dependency for all Agency Partner Workspace routes.
+    Independently verifies:
+    1. Valid Firebase authentication token
+    2. Verified account email
+    3. Active SiteSecura user record
+    4. Dedicated AgencyPartner profile linked to this user with status == 'active'
+    5. Linked AgencyPartnerApplication remains approved
+    Deliberately independent of User.role ('agency' / 'admin') and Organization.type.
+    """
+    if not token_data or not token_data.get("uid"):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={"error": {"code": "AUTHENTICATION_REQUIRED", "message": "Authentication is required."}},
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    if not token_data.get("email_verified", False):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "error": {
+                    "code": "EMAIL_VERIFICATION_REQUIRED",
+                    "message": "Please verify your email address before accessing the Partner Dashboard.",
+                }
+            },
+        )
+
+    user, org = await get_or_create_user(db, token_data)
+    if not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"error": {"code": "ACCOUNT_DISABLED", "message": "This user account has been disabled."}},
+        )
+
+    partner = (
+        await db.execute(select(AgencyPartner).where(AgencyPartner.user_id == user.id))
+    ).scalar_one_or_none()
+
+    if partner is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "error": {
+                    "code": "PARTNER_ACCESS_REQUIRED",
+                    "message": "An active SiteSecura Agency Partner account is required to access this workspace.",
+                }
+            },
+        )
+
+    if partner.status == "invited":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "error": {
+                    "code": "PARTNER_ACTIVATION_PENDING",
+                    "message": "Your partner account activation is still pending invitation acceptance.",
+                }
+            },
+        )
+    if partner.status == "suspended":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "error": {
+                    "code": "PARTNER_SUSPENDED",
+                    "message": "Your partner account is currently suspended.",
+                }
+            },
+        )
+    if partner.status == "deactivated":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "error": {
+                    "code": "PARTNER_DEACTIVATED",
+                    "message": "Your partner account has been deactivated.",
+                }
+            },
+        )
+    if partner.status != "active":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "error": {
+                    "code": "PARTNER_NOT_ACTIVE",
+                    "message": "Your partner account is not active.",
+                }
+            },
+        )
+
+    application = (
+        await db.execute(
+            select(AgencyPartnerApplication).where(AgencyPartnerApplication.id == partner.application_id)
+        )
+    ).scalar_one_or_none()
+    if application is None or application.status != "approved":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "error": {
+                    "code": "PARTNER_APPLICATION_NOT_APPROVED",
+                    "message": "Partner application approval is required for workspace access.",
+                }
+            },
+        )
+
+    return PartnerAuthContext(
+        user=user,
+        organization=org,
+        partner=partner,
+        application=application,
+    )
 
 
 

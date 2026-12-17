@@ -30,20 +30,16 @@ import {
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { JsonLd } from "@/components/JsonLd";
-import { getSiteUrl } from "@/lib/seo";
+import { getSiteUrl, buildSocialMetadata, SOCIAL_OG_IMAGES } from "@/lib/seo";
 
 export function generateMetadata(): Metadata {
-  const siteUrl = getSiteUrl();
-  const title = "About SiteSecura | Website Security Made Simple";
-  const description =
-    "Learn about SiteSecura, a website security platform based in Indore, India, helping businesses, developers and agencies understand website security through practical assessments and clear recommendations.";
-  const canonical = `${siteUrl}/about`;
-
-  return {
-    title: {
-      absolute: title,
-    },
-    description,
+  return buildSocialMetadata({
+    title: "About SiteSecura | Website Security Made Simple",
+    description:
+      "Learn about SiteSecura, a website security platform based in Indore, India, helping businesses, developers and agencies understand website security through practical assessments and clear recommendations.",
+    path: "/about",
+    preset: "default",
+    absoluteTitle: true,
     keywords: [
       "About SiteSecura",
       "SiteSecura website security",
@@ -52,22 +48,7 @@ export function generateMetadata(): Metadata {
       "Website security monitoring",
       "SiteSecura India",
     ],
-    alternates: {
-      canonical,
-    },
-    openGraph: {
-      title,
-      description,
-      url: canonical,
-      siteName: "SiteSecura",
-      type: "website",
-    },
-    twitter: {
-      card: "summary_large_image",
-      title,
-      description,
-    },
-  };
+  });
 }
 
 const AUDIENCE_CARDS = [
@@ -155,7 +136,7 @@ export default function AboutPage() {
       "@type": "Organization",
       name: "SiteSecura",
       url: siteUrl,
-      logo: `${siteUrl}/icon.svg`,
+      logo: `${siteUrl}${SOCIAL_OG_IMAGES.default.path}`,
       address: {
         "@type": "PostalAddress",
         addressLocality: "Indore",

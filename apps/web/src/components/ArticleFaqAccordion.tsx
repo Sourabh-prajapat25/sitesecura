@@ -2,21 +2,23 @@
 
 import React, { useState } from "react";
 import { ChevronDown, HelpCircle } from "lucide-react";
-import { BlogPostFAQ } from "@/types";
-import { MarkdownRenderer } from "@/components/MarkdownRenderer";
 
-interface ArticleFaqAccordionProps {
-  faqs?: BlogPostFAQ[] | null;
+export interface RenderedFaqItem {
+  id?: string;
+  question: string;
+  answerNode: React.ReactNode;
 }
 
-export function ArticleFaqAccordion({ faqs }: ArticleFaqAccordionProps) {
+interface ArticleFaqAccordionProps {
+  items?: RenderedFaqItem[] | null;
+}
+
+export function ArticleFaqAccordion({ items }: ArticleFaqAccordionProps) {
   const [openIndices, setOpenIndices] = useState<Record<number, boolean>>({});
 
-  if (!faqs || faqs.length === 0) return null;
+  if (!items || items.length === 0) return null;
 
-  const validFaqs = faqs.filter(
-    (f) => f.question && f.question.trim().length > 0 && f.answer && f.answer.trim().length > 0
-  );
+  const validFaqs = items.filter((f) => f.question && f.question.trim().length > 0);
 
   if (validFaqs.length === 0) return null;
 
@@ -28,10 +30,16 @@ export function ArticleFaqAccordion({ faqs }: ArticleFaqAccordionProps) {
   };
 
   return (
-    <section className="my-10 pt-8 border-t border-slate-200" aria-labelledby="article-faq-heading">
-      <div className="flex items-center gap-2 mb-6">
-        <HelpCircle className="w-5 h-5 text-sky-600" />
-        <h2 id="article-faq-heading" className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
+    <section
+      className="my-10 pt-8 border-t border-[#DCE7F5]"
+      aria-labelledby="article-faq-heading"
+    >
+      <div className="flex items-center gap-2 mb-5">
+        <HelpCircle className="w-5 h-5 text-[#155EEF]" aria-hidden="true" />
+        <h2
+          id="article-faq-heading"
+          className="text-xl sm:text-2xl font-bold text-[#101828] tracking-tight"
+        >
           Frequently Asked Questions
         </h2>
       </div>
@@ -45,7 +53,7 @@ export function ArticleFaqAccordion({ faqs }: ArticleFaqAccordionProps) {
           return (
             <div
               key={faq.id || idx}
-              className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm transition-colors hover:border-slate-300"
+              className="bg-[#F8FAFC] border border-[#DCE7F5] rounded-2xl overflow-hidden transition-colors hover:border-[#155EEF]/40"
             >
               <button
                 type="button"
@@ -53,28 +61,29 @@ export function ArticleFaqAccordion({ faqs }: ArticleFaqAccordionProps) {
                 aria-expanded={isOpen}
                 aria-controls={faqId}
                 onClick={() => toggleIndex(idx)}
-                className="w-full flex items-center justify-between p-4 sm:p-5 text-left text-sm sm:text-base font-semibold text-slate-800 hover:text-slate-900 transition-colors"
+                className="w-full flex items-center justify-between gap-3 p-4 sm:p-5 text-left text-sm sm:text-base font-semibold text-[#101828] hover:text-[#155EEF] transition-colors focus:outline-none focus:ring-2 focus:ring-inset focus:ring-[#155EEF]"
               >
                 <span>{faq.question}</span>
                 <ChevronDown
-                  className={`w-4 h-4 text-slate-400 shrink-0 transition-transform duration-200 ${
-                    isOpen ? "rotate-180 text-sky-600" : ""
+                  className={`w-4 h-4 text-[#475467] shrink-0 transition-transform duration-200 ${
+                    isOpen ? "rotate-180 text-[#155EEF]" : ""
                   }`}
+                  aria-hidden="true"
                 />
               </button>
 
-              {isOpen && (
-                <div
-                  id={faqId}
-                  role="region"
-                  aria-labelledby={btnId}
-                  className="px-4 pb-4 sm:px-5 sm:pb-5 pt-0 text-xs sm:text-sm text-slate-600 border-t border-slate-100"
-                >
-                  <div className="pt-3">
-                    <MarkdownRenderer content={faq.answer} />
-                  </div>
-                </div>
-              )}
+              <div
+                id={faqId}
+                role="region"
+                aria-labelledby={btnId}
+                className={
+                  isOpen
+                    ? "px-4 pb-4 sm:px-5 sm:pb-5 pt-0 text-sm text-[#475467] bg-white border-t border-[#DCE7F5]"
+                    : "hidden"
+                }
+              >
+                <div className="pt-3.5">{faq.answerNode}</div>
+              </div>
             </div>
           );
         })}

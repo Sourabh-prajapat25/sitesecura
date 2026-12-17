@@ -23,7 +23,7 @@ import {
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { JsonLd } from "@/components/JsonLd";
-import { getSiteUrl } from "@/lib/seo";
+import { getSiteUrl, buildSocialMetadata } from "@/lib/seo";
 import {
   SolutionBreadcrumb,
   SolutionHero,
@@ -32,37 +32,19 @@ import {
   SolutionWorkflow,
   SolutionAudienceSection,
   SolutionFaqAccordion,
+  SolutionRelatedResources,
   SolutionFinalCta,
 } from "@/components/solutions/SolutionSharedComponents";
 
 export function generateMetadata(): Metadata {
-  const siteUrl = getSiteUrl();
-  const title = "Website Security Solutions for Developers & DevOps | SiteSecura";
-  const description =
-    "Audit HTTP security headers, TLS configurations, and DNS hygiene without agent installs. Get actionable remediation snippets for Nginx, Cloudflare, and Next.js.";
-  const canonical = `${siteUrl}/solutions/developers`;
-
-  return {
-    title: {
-      absolute: title,
-    },
-    description,
-    alternates: {
-      canonical,
-    },
-    openGraph: {
-      title,
-      description,
-      url: canonical,
-      siteName: "SiteSecura",
-      type: "website",
-    },
-    twitter: {
-      card: "summary_large_image",
-      title,
-      description,
-    },
-  };
+  return buildSocialMetadata({
+    title: "Website Security Solutions for Developers & DevOps | SiteSecura",
+    description:
+      "Audit HTTP security headers, TLS configurations, and DNS hygiene without agent installs. Get actionable remediation snippets for Nginx, Cloudflare, and Next.js.",
+    path: "/solutions/developers",
+    preset: "scanner",
+    absoluteTitle: true,
+  });
 }
 
 const DEVELOPER_PROBLEMS = [
@@ -553,6 +535,50 @@ add_header Content-Security-Policy "default-src 'self'; script-src 'self'; objec
           eyebrow="DEVELOPER FREQUENTLY ASKED QUESTIONS"
           heading="Technical Answers for Engineering Teams"
           faqs={DEVELOPER_FAQS}
+        />
+
+        {/* Engineering Utilities, Features & Guides */}
+        <SolutionRelatedResources
+          heading="Developer Utilities, Remediation Features & Guides"
+          description="Generate server header configs, trace HTTP redirect hops, validate RFC 9116 policies, and compare scans across releases."
+          items={[
+            {
+              category: "Documentation",
+              title: "Security Header Config Generator",
+              description: "Copy-ready HSTS, CSP, X-Frame-Options, and Referrer-Policy blocks for Nginx, Apache, Caddy, and Cloudflare.",
+              href: "/docs/tools/security-config-generator",
+            },
+            {
+              category: "Tool",
+              title: "HTTP Status & Redirect Checker",
+              description: "Inspect multi-hop redirect chains, response codes, and TLS downgrades.",
+              href: "/tools/http-status-checker",
+            },
+            {
+              category: "Tool",
+              title: "security.txt Validator (RFC 9116)",
+              description: "Verify Contact, Expires, and OpenPGP disclosure fields cleanly.",
+              href: "/tools/security-txt-validator",
+            },
+            {
+              category: "Feature",
+              title: "Compare Previous Scans",
+              description: "Diff headers, scores, and TLS findings cleanly before and after deploys.",
+              href: "/features/scan-comparison",
+            },
+            {
+              category: "Guide",
+              title: "Content Security Policy (CSP) Guide",
+              description: "Practical script-src, nonce, and Report-Only patterns for production web apps.",
+              href: "/blog/content-security-policy-csp-guide-for-developers",
+            },
+            {
+              category: "Guide",
+              title: "Fix HTTP Not Redirecting to HTTPS",
+              description: "Prevent Cloudflare and reverse-proxy X-Forwarded-Proto redirect loops cleanly.",
+              href: "/blog/how-to-fix-http-not-redirecting-to-https",
+            },
+          ]}
         />
 
         {/* Final CTA */}

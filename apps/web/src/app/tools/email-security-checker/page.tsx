@@ -1,288 +1,125 @@
 import React from "react";
 import { Metadata } from "next";
-import { ShieldCheck, Lock, FileCode, Mail } from "lucide-react";
-import { getSiteUrl, buildFaqPageJsonLd } from "@/lib/seo";
-import { JsonLd } from "@/components/JsonLd";
+import Link from "next/link";
 import {
-  ToolLandingPageLayout,
-  ToolCheckItem,
-  SiblingToolItem,
-  RelatedGuideItem,
-  RelatedGlossaryItem,
-  RelevantSolutionItem,
-} from "@/components/tools/ToolLandingPageLayout";
+  Shield,
+  Mail,
+  CheckCircle2,
+  AlertTriangle,
+  HelpCircle,
+  ArrowRight,
+  ChevronRight,
+  BookOpen,
+  Sparkles,
+  Wrench,
+  Globe,
+  Info,
+} from "lucide-react";
+import { Navbar } from "@/components/Navbar";
+import { Footer } from "@/components/Footer";
+import { JsonLd } from "@/components/JsonLd";
+import { getSiteUrl, buildFaqPageJsonLd, buildSocialMetadata } from "@/lib/seo";
 import { ToolScannerLauncher } from "@/components/tools/ToolScannerLauncher";
+import {
+  ToolFaqAccordion,
+  ToolFaqAccordionItem,
+} from "@/components/tools/ToolFaqAccordion";
 
-export const metadata: Metadata = {
-  title: {
-    absolute: "Email Security Checker — SPF, DKIM & DMARC | SiteSecura",
-  },
+export const metadata: Metadata = buildSocialMetadata({
+  title: "Email Security Checker - Check SPF & DMARC DNS Records | SiteSecura",
   description:
-    "Audit domain SPF, DMARC, and MX DNS records to protect against email spoofing, phishing, and delivery drops. Accurate verification with clear DKIM guidance.",
-  alternates: {
-    canonical: `${getSiteUrl()}/tools/email-security-checker`,
+    "Inspect live domain SPF (v=spf1) and DMARC (_dmarc) TXT records, MX routing, and DNSSEC status with transparent DKIM selector guidance from SiteSecura.",
+  path: "/tools/email-security-checker",
+  preset: "scanner",
+  absoluteTitle: true,
+  robots: {
+    index: true,
+    follow: true,
   },
-  openGraph: {
-    title: "Email Security Checker — SPF, DKIM & DMARC | SiteSecura",
+  twitterDescription:
+    "Check public SPF and DMARC DNS records, DMARC policy level, MX records, and DNSSEC status.",
+});
+
+const EMAIL_CHECKS = [
+  {
+    name: "SPF Record Presence (v=spf1)",
+    statusLabel: "Pass (0) or Warning (-7 pts)",
     description:
-      "Audit domain SPF, DMARC, and MX DNS records to protect against email spoofing, phishing, and delivery drops. Accurate verification with clear DKIM guidance.",
-    url: `${getSiteUrl()}/tools/email-security-checker`,
-    siteName: "SiteSecura",
-    locale: "en_US",
-    type: "website",
+      "Queries your apex domain TXT records for an active v=spf1 record and displays the raw SPF string found (Pass if detected, -7 warning if missing).",
   },
-  twitter: {
-    card: "summary_large_image",
-    title: "Email Security Checker — SPF, DKIM & DMARC | SiteSecura",
+  {
+    name: "DMARC Record & Policy Mode (_dmarc)",
+    statusLabel: "Pass (0) or Warning (-8 pts)",
     description:
-      "Audit SPF, DMARC, and email authentication DNS records with SiteSecura to protect your domain identity.",
+      "Queries _dmarc.<domain> TXT records for v=DMARC1, extracts the declared p= policy (none, quarantine, or reject), and flags missing DMARC records (-8 warning).",
   },
-};
+  {
+    name: "DKIM Selector Guidance (Informational)",
+    statusLabel: "Status: UNKNOWN (0 pts)",
+    description:
+      "Passive external scans cannot guess arbitrary private provider selectors (e.g. google._domainkey, selector1._domainkey). SiteSecura marks DKIM UNKNOWN honestly instead of reporting false failures.",
+  },
+  {
+    name: "DNS Records & DNSSEC (A, AAAA, MX, NS, TXT, DNSKEY)",
+    statusLabel: "Infrastructure + Pass if DNSKEY Present",
+    description:
+      "Retrieves public MX mail hosts, nameservers, address records, TXT records, and checks whether cryptographic DNSKEY records indicate active DNSSEC.",
+  },
+];
+
+const DMARC_MODES = [
+  {
+    mode: "p=none",
+    meaning: "Monitor & collect aggregate XML reports (rua=) without blocking mail.",
+    bestUse: "Initial 2–4 week discovery phase to inventory Google Workspace, Microsoft 365, and third-party ESPs.",
+  },
+  {
+    mode: "p=quarantine",
+    meaning: "Instructs receivers to place unauthenticated/unaligned messages in spam/junk.",
+    bestUse: "Transitional enforcement once legitimate senders pass SPF/DKIM alignment cleanly.",
+  },
+  {
+    mode: "p=reject",
+    meaning: "Instructs receivers to reject failing messages outright before inbox delivery.",
+    bestUse: "Target spoofing protection for active domains—and immediate baseline for non-sending domains.",
+  },
+];
+
+const EMAIL_FAQS: ToolFaqAccordionItem[] = [
+  {
+    question: "What does SiteSecura's Email Security Checker inspect in live scans?",
+    answer:
+      "Verified against our DNS check module (dns_check.py), SiteSecura queries public DNS for A, AAAA, MX, NS, TXT, and DNSKEY records, checks whether an apex v=spf1 SPF record is published, inspects _dmarc.<domain> for v=DMARC1 and extracts its p= policy mode, and surfaces informational DKIM selector guidance.",
+  },
+  {
+    question: "Why does the scanner show UNKNOWN for DKIM instead of Pass or Fail?",
+    answer:
+      "DKIM public keys live on provider- or admin-chosen selector subdomains (<selector>._domainkey.yourdomain.com). Because passive scanners cannot reliably guess custom selectors without seeing a signed email, SiteSecura marks DKIM as UNKNOWN and guides you to verify keys inside your DNS host and email provider console rather than firing false-negative errors.",
+  },
+  {
+    question: "Does this tool count nested SPF DNS lookups or inspect message alignment?",
+    answer:
+      "No. The current DNS module verifies SPF (v=spf1) record presence and displays observed TXT evidence; it does not recursively walk nested include: chains to compute the RFC 7208 10-DNS-lookup limit or inspect live signed email From: / Return-Path alignment headers.",
+  },
+  {
+    question: "Does configuring SPF, DKIM, and DMARC guarantee inbox placement?",
+    answer:
+      "No. Valid DNS email authentication helps stop domain spoofing and helps satisfy bulk-sender requirements from major mailbox providers, which supports deliverability—but no DNS record alone guarantees inbox delivery. Sender reputation, bounce rates, user complaints, and email content also determine placement.",
+  },
+  {
+    question: "Why does forwarding break SPF while DMARC still passes via DKIM?",
+    answer:
+      "SPF verifies the connecting IP address of the sending server, so when an intermediate mailbox forwards a message to another provider, the forwarder's IP fails the original sender's SPF rule. DKIM embeds a cryptographic signature inside email headers, allowing aligned DKIM to survive simple forwarding (unless a mailing list alters the body).",
+  },
+  {
+    question: "Which DMARC policy should small businesses start with?",
+    answer:
+      "Start safely with p=none and an aggregate reporting address (rua=mailto:...) so you can verify every authorized newsletter, CRM, and billing sender before progressing to p=quarantine and p=reject.",
+  },
+];
 
 export default function EmailSecurityCheckerPage() {
   const siteUrl = getSiteUrl();
-
-  const checks: ToolCheckItem[] = [
-    {
-      name: "SPF (Sender Policy Framework) Record",
-      description:
-        "Queries domain DNS for TXT records starting with `v=spf1`, evaluating authorized IP/include mechanisms, syntax validity, and lookup limits.",
-      impact: "Outbound Sender Verification",
-    },
-    {
-      name: "DMARC (Domain-based Message Authentication) Policy",
-      description:
-        "Inspects DNS TXT records at `_dmarc.<domain>` to verify policy enforcement (`p=none`, `p=quarantine`, or `p=reject`) and reporting addresses (`rua`).",
-      impact: "Domain Spoofing Defense",
-    },
-    {
-      name: "MX (Mail Exchanger) Records",
-      description:
-        "Verifies that mail routing records exist, identifying primary inbound email infrastructure (e.g. Google Workspace, Microsoft 365, Proton).",
-      impact: "Email Delivery Routing",
-    },
-    {
-      name: "DNSSEC Zone Authentication",
-      description:
-        "Checks for cryptographic DNSKEY records verifying that DNS responses have not been tampered with or forged in transit.",
-      impact: "DNS Tampering Protection",
-    },
-  ];
-
-  const limitations = [
-    "DKIM selectors: Passive scans cannot evaluate DKIM without knowing your provider's private selector (e.g. `google._domainkey`). We do not claim DKIM is missing solely because unknown selectors cannot be guessed.",
-    "Does not send test emails or verify SMTP inbox delivery across receiving providers.",
-    "Cannot detect mailbox compromise, weak user passwords, or session cookie hijacking.",
-    "Does not inspect BIMI (Brand Indicators for Message Identification) VMC certificate chains.",
-    "DNS propagation delays: Recent DNS edits can take up to several hours to become visible across authoritative name servers.",
-  ];
-
-  const steps = [
-    {
-      step: 1,
-      title: "Input Domain Name",
-      description:
-        "Type your root domain name (e.g. yourcompany.com). No email credentials or DNS API tokens are required.",
-    },
-    {
-      step: 2,
-      title: "Public DNS Query",
-      description:
-        "SiteSecura queries authoritative DNS servers for TXT, MX, and DNSSEC records matching your domain.",
-    },
-    {
-      step: 3,
-      title: "Review Authentication Gaps",
-      description:
-        "Check whether SPF and DMARC policies are configured, identify syntax warnings, and view step-by-step DNS record recommendations.",
-    },
-  ];
-
-  const resultInterpretation = [
-    {
-      status: "pass",
-      label: "Configured (Green)",
-      description:
-        "Valid SPF record and active DMARC policy (`p=quarantine` or `p=reject`) detected in domain DNS.",
-      badgeClass: "bg-emerald-50 text-emerald-700 border border-emerald-200",
-    },
-    {
-      status: "warning",
-      label: "Monitoring Only (Amber)",
-      description:
-        "DMARC policy is set to `p=none` (monitoring only, not rejecting spoofed emails), or SPF syntax has minor warnings.",
-      badgeClass: "bg-amber-50 text-amber-700 border border-amber-200",
-    },
-    {
-      status: "fail",
-      label: "Missing Policy (Red)",
-      description:
-        "No SPF or DMARC record found in DNS, leaving your domain completely unprotected from email impersonation.",
-      badgeClass: "bg-red-50 text-red-700 border border-red-200",
-    },
-    {
-      status: "info",
-      label: "DKIM Guidance (Blue)",
-      description:
-        "DKIM requires provider-specific selectors; informational guidance is provided on how to verify DKIM in your email provider console.",
-      badgeClass: "bg-sky-50 text-sky-700 border border-sky-200",
-    },
-  ];
-
-  const faqs = [
-    {
-      question: "What is SPF and how does it protect my domain?",
-      answer:
-        "SPF (Sender Policy Framework) is a DNS TXT record that lists which mail servers and IP addresses are authorized to send email on behalf of your domain. Mail servers that receive messages claiming to be from your domain check this list to reject unauthorized senders.",
-    },
-    {
-      question: "What does DMARC do and what are the policy levels?",
-      answer:
-        "DMARC builds on SPF and DKIM. It tells receiving mail servers what to do when an email fails authentication: `p=none` (collect reports only, deliver email), `p=quarantine` (send failed emails to spam/junk), or `p=reject` (block failed emails completely from being delivered).",
-    },
-    {
-      question: "Why can't an automated passive scanner test my DKIM record?",
-      answer:
-        "DKIM records are stored under unique selector subdomains (for example, `selector1._domainkey.example.com`). Because selectors are chosen by individual email providers and domain administrators, a passive scanner cannot determine your selector without prior knowledge. SiteSecura avoids false positives by never claiming DKIM is missing simply because an unknown selector was not guessed.",
-    },
-    {
-      question: "What is the 10-DNS-lookup limit for SPF records?",
-      answer:
-        "RFC 7208 strictly limits SPF evaluations to a maximum of 10 DNS lookups per incoming message (triggered by `include:`, `a:`, `mx:`, `redirect:`, etc.). Exceeding this limit causes a PermError and can lead legitimate emails to be marked as spam or rejected.",
-    },
-    {
-      question: "How long does it take for DNS email security changes to take effect?",
-      answer:
-        "DNS records are cached according to their TTL (Time-To-Live) value, which typically ranges from 300 seconds (5 minutes) to 86,400 seconds (24 hours). Changes are usually recognized by modern mail providers within 1 to 2 hours.",
-    },
-  ];
-
-  const siblingTools: SiblingToolItem[] = [
-    {
-      name: "Website Security Scanner",
-      slug: "website-security-checker",
-      badge: "Full Scan",
-      description:
-        "Assess HTTPS, certificates, security headers, and domain email authentication in one unified security scan.",
-      iconName: "scanner",
-    },
-    {
-      name: "SSL/TLS Certificate Checker",
-      slug: "ssl-checker",
-      badge: "SSL / TLS",
-      description:
-        "Inspect certificate expiration dates, CA issuer chain, SAN domain matching, and supported TLS protocol versions.",
-      iconName: "ssl",
-    },
-    {
-      name: "HTTP Security Headers Checker",
-      slug: "security-headers-checker",
-      badge: "HTTP Headers",
-      description:
-        "Inspect HSTS, Content-Security-Policy (CSP), and browser defensive response headers to protect users from XSS.",
-      iconName: "headers",
-    },
-    {
-      name: "DNS Checker",
-      slug: "dns-checker",
-      badge: "DNS Utility",
-      description:
-        "Inspect supported A, AAAA, CNAME, MX, NS, TXT, SOA, and CAA records with real-time resolution and explanations.",
-      iconName: "dns",
-    },
-    {
-      name: "CSP Policy Analyzer",
-      slug: "csp-policy-analyzer",
-      badge: "CSP Validator",
-      description:
-        "Evaluate Content Security Policy rules against W3C Level 3 standards to protect user sessions.",
-      iconName: "headers",
-    },
-  ];
-
-  const relatedGuides: RelatedGuideItem[] = [
-    {
-      title: "DNS Email Authentication: SPF Records & DMARC Enforcement",
-      slug: "/docs/security-checks/dns-and-email-security",
-      category: "Technical Docs",
-      readingTimeMinutes: 8,
-    },
-    {
-      title: "SPF vs DKIM vs DMARC Comparison & Alignment Guide",
-      slug: "spf-vs-dkim-vs-dmarc-comparison-and-alignment-guide",
-      category: "DNS & Email Security",
-      readingTimeMinutes: 8,
-    },
-    {
-      title: "Understanding SiteSecura Security Scores & Severity Grades",
-      slug: "/docs/getting-started/understanding-security-scores",
-      category: "Technical Docs",
-      readingTimeMinutes: 5,
-    },
-  ];
-
-  const relevantSolutions: RelevantSolutionItem[] = [
-    {
-      title: "Small Businesses",
-      href: "/solutions/small-businesses",
-      badge: "Brand Impersonation Defense",
-      description:
-        "Prevent scammers and spammers from forging emails from your domain to deceive customers and suppliers.",
-    },
-    {
-      title: "E-commerce & Stores",
-      href: "/solutions/ecommerce",
-      badge: "Inbox Delivery Protection",
-      description:
-        "Ensure transaction receipts, shipping notices, and password resets avoid spam filters and reach shopper inboxes.",
-    },
-    {
-      title: "Digital Agencies",
-      href: "/solutions/agencies",
-      badge: "Domain Authentication Auditing",
-      description:
-        "Audit DNS email security records across client marketing platforms like Klaviyo, Mailchimp, and HubSpot.",
-    },
-  ];
-
-  const relatedGlossaryTerms: RelatedGlossaryItem[] = [
-    {
-      term: "SPF (Sender Policy Framework)",
-      slug: "spf",
-      definition:
-        "An email authentication technique indicating to receiving mail servers which IP addresses are authorized to send email.",
-    },
-    {
-      term: "DKIM (DomainKeys Identified Mail)",
-      slug: "dkim",
-      definition:
-        "A cryptographic signature mechanism associating a domain name with an email message, verifying message integrity.",
-    },
-    {
-      term: "DMARC",
-      slug: "dmarc",
-      definition:
-        "An email authentication protocol using SPF and DKIM to instruct receivers how to handle unauthenticated messages.",
-    },
-    {
-      term: "Email Spoofing",
-      slug: "email-spoofing",
-      definition:
-        "The forgery of an email header so that the message appears to have originated from someone or somewhere other than the actual source.",
-    },
-    {
-      term: "SPF Lookup Limit",
-      slug: "spf-lookup-limit",
-      definition:
-        "RFC 7208 restriction capping total DNS queries during SPF evaluation to 10 to prevent denial-of-service loops.",
-    },
-    {
-      term: "Email Deliverability",
-      slug: "email-deliverability",
-      definition:
-        "The measurement of how successfully email campaigns reach customer inboxes rather than getting filtered into spam folders.",
-    },
-  ];
 
   const breadcrumbSchema = {
     "@context": "https://schema.org",
@@ -297,13 +134,13 @@ export default function EmailSecurityCheckerPage() {
       {
         "@type": "ListItem",
         position: 2,
-        name: "Resources",
-        item: `${siteUrl}/resources`,
+        name: "Tools",
+        item: `${siteUrl}/tools`,
       },
       {
         "@type": "ListItem",
         position: 3,
-        name: "SPF, DKIM & DMARC Checker",
+        name: "Email Security Checker",
         item: `${siteUrl}/tools/email-security-checker`,
       },
     ],
@@ -312,20 +149,18 @@ export default function EmailSecurityCheckerPage() {
   const softwareSchema = {
     "@context": "https://schema.org",
     "@type": "WebApplication",
-    name: "SiteSecura Email Security Checker (SPF, DKIM & DMARC)",
+    name: "SiteSecura Email Security Checker (SPF & DMARC)",
     url: `${siteUrl}/tools/email-security-checker`,
     applicationCategory: "SecurityApplication",
     operatingSystem: "All",
     browserRequirements: "Requires JavaScript. Requires HTML5.",
     description:
-      "Review supported DNS email-authentication records (SPF, DMARC, MX) to mitigate domain spoofing risks.",
+      "Check live domain SPF (v=spf1) and DMARC (_dmarc) DNS records, DMARC policy mode, MX hosts, and DNSKEY records with transparent DKIM selector guidance.",
     featureList: [
-      "Sender Policy Framework (SPF) DNS TXT Validation",
-      "DMARC Policy Enforcement Level (p=none, quarantine, reject)",
-      "DMARC Aggregate (rua) & Forensic (ruf) Reporting Check",
-      "Mail Exchanger (MX) Records & Host Availability",
-      "DNSSEC Cryptographic Zone Integrity Verification",
-      "Selector-Dependent DKIM Educational Guidance",
+      "SPF (v=spf1) TXT Record Presence Check",
+      "DMARC (_dmarc.<domain>) Presence & p= Policy Extraction",
+      "A, AAAA, MX, NS, TXT & DNSKEY (DNSSEC) DNS Queries",
+      "Transparent Selector-Dependent DKIM Guidance (UNKNOWN Status)",
     ],
     offers: {
       "@type": "Offer",
@@ -339,84 +174,331 @@ export default function EmailSecurityCheckerPage() {
     },
   };
 
-  const faqSchema = buildFaqPageJsonLd(faqs);
-
-  const remediationOverview = (
-    <div className="space-y-4">
-      <p>
-        Securing your domain against unauthorized email spoofing requires a phased rollout across SPF, DKIM, and DMARC:
-      </p>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 not-prose pt-2">
-        <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
-          <h4 className="font-bold text-slate-900 text-sm mb-1">Step 1: Publish an SPF Record</h4>
-          <p className="text-xs text-slate-600 leading-relaxed">
-            Add a TXT record on your apex domain (<code className="text-sky-700 bg-sky-50 px-1 py-0.5 rounded font-mono text-[11px]">@</code>) explicitly listing your email service:
-          </p>
-          <div className="mt-2 bg-slate-900 text-slate-100 p-2 rounded-lg font-mono text-[11px] overflow-x-auto">
-            v=spf1 include:_spf.google.com ~all
-          </div>
-        </div>
-
-        <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
-          <h4 className="font-bold text-slate-900 text-sm mb-1">Step 2: Configure DKIM in Your Mail Host</h4>
-          <p className="text-xs text-slate-600 leading-relaxed">
-            Generate 2048-bit DKIM keys in your email provider console (e.g. Google Workspace, Microsoft 365, Mailgun) and publish the CNAME or TXT record at your provider's specific selector.
-          </p>
-        </div>
-
-        <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
-          <h4 className="font-bold text-slate-900 text-sm mb-1">Step 3: Deploy DMARC in Monitoring Mode</h4>
-          <p className="text-xs text-slate-600 leading-relaxed">
-            Create a TXT record for <code className="text-sky-700 bg-sky-50 px-1 py-0.5 rounded font-mono text-[11px]">_dmarc.yourdomain.com</code> set to <code className="text-sky-700 bg-sky-50 px-1 py-0.5 rounded font-mono text-[11px]">p=none</code> with your reporting mailbox:
-          </p>
-          <div className="mt-2 bg-slate-900 text-slate-100 p-2 rounded-lg font-mono text-[11px] overflow-x-auto">
-            v=DMARC1; p=none; rua=mailto:dmarc-reports@yourdomain.com
-          </div>
-        </div>
-
-        <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
-          <h4 className="font-bold text-slate-900 text-sm mb-1">Step 4: Advance to Enforcement (Quarantine/Reject)</h4>
-          <p className="text-xs text-slate-600 leading-relaxed">
-            Once aggregate XML reports show all legitimate senders passing authentication, upgrade your policy to <code className="text-sky-700 bg-sky-50 px-1 py-0.5 rounded font-mono text-[11px]">p=quarantine</code> or <code className="text-sky-700 bg-sky-50 px-1 py-0.5 rounded font-mono text-[11px]">p=reject</code> to eliminate spoofed messages.
-          </p>
-        </div>
-      </div>
-    </div>
-  );
+  const faqSchema = buildFaqPageJsonLd(EMAIL_FAQS);
 
   return (
-    <>
+    <div className="flex flex-col min-h-screen bg-[#F7F9FC] text-slate-900 selection:bg-sky-500 selection:text-white">
       <JsonLd data={breadcrumbSchema} />
       <JsonLd data={softwareSchema} />
       <JsonLd data={faqSchema} />
-      <ToolLandingPageLayout
-        toolName="SPF, DKIM & DMARC Checker"
-        eyebrow="DOMAIN EMAIL AUTHENTICATION AUDIT"
-        heading="SPF, DKIM & DMARC Checker"
-        description="Review supported domain email-authentication DNS records to identify configuration gaps, prevent domain spoofing, and ensure deliverability."
-        launcherSlot={
-          <ToolScannerLauncher
-            toolName="SPF, DKIM & DMARC Checker"
-            buttonLabel="Check Email Security"
-            placeholder="example.com"
-            helperText="Queries public DNS records for SPF, DMARC, and MX configuration."
-            autoFocus
-          />
-        }
-        checksHeading="Domain Email DNS Signals"
-        checksDescription="SiteSecura queries publicly published DNS records to evaluate email security and sender authentication."
-        checks={checks}
-        limitations={limitations}
-        steps={steps}
-        resultInterpretation={resultInterpretation}
-        remediationOverview={remediationOverview}
-        faqs={faqs}
-        siblingTools={siblingTools}
-        relatedGuides={relatedGuides}
-        relatedGlossaryTerms={relatedGlossaryTerms}
-        relevantSolutions={relevantSolutions}
-      />
-    </>
+
+      <Navbar />
+
+      <main className="flex-1">
+        {/* Top Breadcrumbs */}
+        <div className="border-b border-slate-200/80 bg-white">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5">
+            <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-slate-500">
+              <Link href="/" className="hover:text-slate-900 transition-colors">
+                Home
+              </Link>
+              <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" aria-hidden="true" />
+              <Link href="/tools" className="hover:text-slate-900 transition-colors">
+                Tools
+              </Link>
+              <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" aria-hidden="true" />
+              <span className="font-semibold text-slate-800 truncate" aria-current="page">
+                Email Security Checker
+              </span>
+            </nav>
+          </div>
+        </div>
+
+        {/* Hero & Interactive Launcher */}
+        <section className="relative overflow-hidden pt-12 pb-16 sm:pt-16 sm:pb-20 border-b border-slate-200/80 bg-gradient-to-b from-white via-white to-[#F7F9FC]">
+          <div className="absolute inset-0 bg-[radial-gradient(#087fe8_1px,transparent_1px)] [background-size:24px_24px] opacity-[0.03] pointer-events-none" />
+          <div className="relative max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-6">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-sky-50 text-sky-700 border border-sky-200/80 shadow-xs">
+              <Sparkles className="w-3.5 h-3.5 text-sky-600" aria-hidden="true" />
+              <span>Domain Email Authentication Audit</span>
+            </div>
+
+            <h1 className="text-3xl sm:text-4xl lg:text-5xl font-black text-slate-950 tracking-tight leading-tight">
+              Email Security Checker (SPF &amp; DMARC)
+            </h1>
+
+            <p className="max-w-2xl mx-auto text-base sm:text-lg text-slate-600 leading-relaxed">
+              Check your domain&apos;s public DNS records for SPF (<code>v=spf1</code>), DMARC (<code>_dmarc</code>) policy mode, MX mail routing, and DNSSEC—with honest guidance on DKIM selector verification to help prevent domain spoofing.
+            </p>
+
+            <div className="pt-2">
+              <ToolScannerLauncher
+                toolName="Email Security Checker"
+                toolSlug="email-security-checker"
+                buttonLabel="Check Email Security"
+                placeholder="example.com"
+                helperText="Queries public DNS for SPF, DMARC, MX, and DNSKEY records."
+                quickExamples={["example.com", "github.com", "cloudflare.com"]}
+              />
+            </div>
+          </div>
+        </section>
+
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 space-y-16">
+          {/* 1. What Domain Email Authentication Means */}
+          <section aria-labelledby="email-auth-intro-heading" className="space-y-6">
+            <div className="max-w-3xl space-y-3">
+              <h2 id="email-auth-intro-heading" className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
+                What Email Domain Authentication Means (and Why Spoofing Happens)
+              </h2>
+              <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
+                Standard internet email (SMTP) contains no native proof confirming that the visible <code>From:</code> address truly belongs to the sending server. Without public DNS authentication records, attackers can send phishing emails forged as <code>billing@yourdomain.com</code> even if your server was never breached.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              <div className="bg-white rounded-2xl p-6 border border-slate-200/90 shadow-xs space-y-2">
+                <h3 className="text-base font-bold text-slate-900">SPF (Authorized Senders)</h3>
+                <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                  An apex <code>TXT</code> record (<code>v=spf1 ...</code>) listing which IPs and providers may transmit outbound mail for your domain. Covers the <code>Return-Path</code> envelope domain, not the visible <code>From:</code> address.
+                </p>
+              </div>
+              <div className="bg-white rounded-2xl p-6 border border-slate-200/90 shadow-xs space-y-2">
+                <h3 className="text-base font-bold text-slate-900">DKIM (Cryptographic Signing)</h3>
+                <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                  Adds a signature header verified against a public key stored at <code>&lt;selector&gt;._domainkey.&lt;domain&gt;</code>. Survives standard email forwarding when body/signed headers remain intact.
+                </p>
+              </div>
+              <div className="bg-white rounded-2xl p-6 border border-slate-200/90 shadow-xs space-y-2">
+                <h3 className="text-base font-bold text-slate-900">DMARC (Alignment &amp; Policy)</h3>
+                <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                  Published at <code>_dmarc.&lt;domain&gt;</code>, DMARC requires SPF or DKIM to align with the visible <code>From:</code> domain (relaxed or strict) and tells receivers how to treat failures.
+                </p>
+              </div>
+            </div>
+          </section>
+
+          {/* 2. Verified Live DNS Checks & Results */}
+          <section aria-labelledby="email-checks-heading" className="space-y-6">
+            <div className="max-w-3xl space-y-2">
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
+                <span>Verified Live DNS Inspection (<code>dns_check.py</code>)</span>
+              </div>
+              <h2 id="email-checks-heading" className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
+                What SiteSecura Checks &amp; How Results Work
+              </h2>
+              <p className="text-sm text-slate-600">
+                Understand exact pass/warning/unknown outputs returned by SiteSecura&apos;s DNS module.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {EMAIL_CHECKS.map((item) => (
+                <div
+                  key={item.name}
+                  className="bg-white rounded-2xl p-6 border border-slate-200/90 shadow-xs space-y-2.5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                      <Mail className="w-4 h-4 text-sky-600 shrink-0" aria-hidden="true" />
+                      <span>{item.name}</span>
+                    </h3>
+                    <span className="text-[11px] font-semibold text-slate-600 bg-slate-100 px-2.5 py-0.5 rounded-md">
+                      {item.statusLabel}
+                    </span>
+                  </div>
+                  <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                    {item.description}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          {/* 3. DMARC Policy Modes & Forwarding/Alignment Guidance */}
+          <section aria-labelledby="dmarc-modes-heading" className="bg-white rounded-3xl p-6 sm:p-8 lg:p-10 border border-slate-200/90 shadow-xs space-y-8">
+            <div className="max-w-3xl space-y-2">
+              <h2 id="dmarc-modes-heading" className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
+                DMARC Policy Modes, Alignment &amp; Forwarding Considerations
+              </h2>
+              <p className="text-sm text-slate-600 leading-relaxed">
+                SiteSecura extracts your active <code>p=</code> tag from <code>_dmarc.&lt;domain&gt;</code> and reports <code>v=DMARC1</code> presence as configured. Reviewing the policy level itself helps ensure you progress safely beyond monitoring-only mode (<code>p=none</code>).
+              </p>
+            </div>
+
+            <div className="bg-slate-50 rounded-2xl border border-slate-200/90 overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs sm:text-sm">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-slate-100/80 text-slate-900 font-bold">
+                    <th className="py-3 px-4">DMARC Mode</th>
+                    <th className="py-3 px-4">Receiver Action</th>
+                    <th className="py-3 px-4">When to Use</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200/80 text-slate-600">
+                  {DMARC_MODES.map((row) => (
+                    <tr key={row.mode}>
+                      <td className="py-3 px-4 font-mono text-xs text-slate-900 whitespace-nowrap">
+                        {row.mode}
+                      </td>
+                      <td className="py-3 px-4">{row.meaning}</td>
+                      <td className="py-3 px-4 text-slate-700">{row.bestUse}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="bg-amber-50/70 rounded-2xl p-6 border border-amber-200/80 space-y-3">
+              <div className="flex items-center gap-2 text-amber-900">
+                <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0" aria-hidden="true" />
+                <h3 className="text-base font-bold">Honest Scope &amp; Technical Limitations</h3>
+              </div>
+              <ul className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs sm:text-sm text-amber-900/90">
+                <li>• <strong>DKIM selectors:</strong> Passive domain checks mark DKIM as <code>UNKNOWN</code> because arbitrary private selectors cannot be guessed without false failures. Verify DKIM inside your mail provider console.</li>
+                <li>• <strong>SPF lookup depth &amp; alignment:</strong> SiteSecura checks <code>v=spf1</code> existence and shows TXT evidence; it does not recursively walk <code>include:</code> trees for the RFC 7208 10-lookup cap or evaluate live message alignment headers.</li>
+                <li>• <strong>Forwarding behavior:</strong> Email forwarding frequently breaks raw SPF checks while aligned DKIM survives—making DKIM setup alongside DMARC essential.</li>
+                <li>• <strong>No delivery guarantees:</strong> Authentication reduces spoofing risk and helps meet bulk-sender guidelines, but does not by itself guarantee inbox placement.</li>
+              </ul>
+            </div>
+          </section>
+
+          {/* 4. Related Tools & Documentation */}
+          <section aria-labelledby="email-related-heading" className="space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 id="email-related-heading" className="text-2xl font-bold text-slate-900 tracking-tight">
+                  Related Tools &amp; Email Security Guides
+                </h2>
+                <p className="text-sm text-slate-600 mt-1">
+                  Inspect deeper DNS records or walk through SPF vs DKIM vs DMARC alignment step by step.
+                </p>
+              </div>
+              <Link href="/tools" className="inline-flex items-center gap-1 text-xs font-bold text-sky-600 hover:text-sky-700">
+                <span>All Free Tools</span>
+                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+              </Link>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              <Link
+                href="/tools/dns-checker"
+                className="group bg-white rounded-2xl p-6 border border-slate-200/90 shadow-xs hover:border-sky-300 transition-all flex flex-col justify-between space-y-3"
+              >
+                <div className="space-y-2">
+                  <span className="inline-flex items-center gap-1 text-[11px] font-bold text-sky-700 bg-sky-50 px-2.5 py-0.5 rounded-full">
+                    <Globe className="w-3 h-3" aria-hidden="true" />
+                    DNS Lookup
+                  </span>
+                  <h3 className="text-base font-bold text-slate-900 group-hover:text-sky-600 transition-colors">
+                    DNS &amp; DNSSEC Checker
+                  </h3>
+                  <p className="text-xs text-slate-600 leading-relaxed">
+                    Inspect live A, AAAA, MX, NS, TXT, CNAME, and CAA DNS records across public resolvers.
+                  </p>
+                </div>
+                <span className="text-xs font-bold text-sky-600 inline-flex items-center gap-1">
+                  Open DNS Checker <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                </span>
+              </Link>
+
+              <Link
+                href="/tools/website-security-checker"
+                className="group bg-white rounded-2xl p-6 border border-slate-200/90 shadow-xs hover:border-sky-300 transition-all flex flex-col justify-between space-y-3"
+              >
+                <div className="space-y-2">
+                  <span className="inline-flex items-center gap-1 text-[11px] font-bold text-sky-700 bg-sky-50 px-2.5 py-0.5 rounded-full">
+                    <Wrench className="w-3 h-3" aria-hidden="true" />
+                    Full Scan
+                  </span>
+                  <h3 className="text-base font-bold text-slate-900 group-hover:text-sky-600 transition-colors">
+                    Website Security Checker
+                  </h3>
+                  <p className="text-xs text-slate-600 leading-relaxed">
+                    Verify email authentication records together with HTTPS, SSL certificates, headers, and cookie flags.
+                  </p>
+                </div>
+                <span className="text-xs font-bold text-sky-600 inline-flex items-center gap-1">
+                  Open Website Security Checker <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                </span>
+              </Link>
+
+              <Link
+                href="/blog/spf-vs-dkim-vs-dmarc-comparison-and-alignment-guide"
+                className="group bg-white rounded-2xl p-6 border border-slate-200/90 shadow-xs hover:border-sky-300 transition-all flex flex-col justify-between space-y-3"
+              >
+                <div className="space-y-2">
+                  <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full">
+                    <BookOpen className="w-3 h-3" aria-hidden="true" />
+                    Comparison Guide
+                  </span>
+                  <h3 className="text-base font-bold text-slate-900 group-hover:text-sky-600 transition-colors">
+                    SPF vs DKIM vs DMARC Alignment Guide
+                  </h3>
+                  <p className="text-xs text-slate-600 leading-relaxed">
+                    Side-by-side protocol comparison, identifier alignment, forwarding behavior, and staged rollout steps.
+                  </p>
+                </div>
+                <span className="text-xs font-bold text-sky-600 inline-flex items-center gap-1">
+                  Read Alignment Guide <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                </span>
+              </Link>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-4 text-xs text-slate-600 bg-white rounded-2xl border border-slate-200/80 px-5 py-3.5">
+              <span className="font-bold text-slate-800">More Resources:</span>
+              <Link href="/blog/what-is-dmarc-guide-to-email-security" className="text-sky-600 hover:underline font-medium">
+                What Is DMARC? Beginner&apos;s Guide
+              </Link>
+              <Link href="/docs/security-checks/dns-and-email-security" className="text-sky-600 hover:underline font-medium">
+                DNS &amp; Email Security Docs
+              </Link>
+              <Link href="/glossary" className="text-sky-600 hover:underline font-medium">
+                Email Security Glossary
+              </Link>
+            </div>
+          </section>
+
+          {/* 5. Frequently Asked Questions */}
+          <section aria-labelledby="email-faq-heading" className="space-y-6">
+            <div className="max-w-2xl space-y-2">
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-50 text-sky-700 border border-sky-200">
+                <HelpCircle className="w-3.5 h-3.5 text-sky-600" aria-hidden="true" />
+                <span>Common Email Security Questions</span>
+              </div>
+              <h2 id="email-faq-heading" className="text-2xl font-bold text-slate-900 tracking-tight">
+                Frequently Asked Questions
+              </h2>
+            </div>
+
+            <ToolFaqAccordion faqs={EMAIL_FAQS} idPrefix="email-faq" />
+          </section>
+
+          {/* 6. Monitoring CTA */}
+          <section className="rounded-3xl bg-gradient-to-br from-slate-900 via-slate-950 to-slate-900 text-white p-8 sm:p-12 shadow-xl relative overflow-hidden">
+            <div className="relative z-10 max-w-2xl space-y-4">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-sky-950/80 text-sky-400 border border-sky-800/80">
+                <Info className="w-3.5 h-3.5 text-sky-400" aria-hidden="true" />
+                <span>Protect Your Domain DNS Baseline</span>
+              </div>
+              <h2 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
+                Alert on Accidental SPF or DMARC Changes
+              </h2>
+              <p className="text-sm text-slate-300 leading-relaxed">
+                DNS edits made by marketing teams or hosting migrations can drop SPF or DMARC records unnoticed. Monitor your domain continuously to detect DNS security drift quickly.
+              </p>
+              <div className="flex flex-wrap gap-3 pt-2">
+                <Link
+                  href="/tools/website-security-checker"
+                  className="inline-flex items-center gap-2 px-6 py-3 rounded-xl font-bold text-sm bg-sky-600 hover:bg-sky-500 text-white transition-all"
+                >
+                  <span>Run Full Website Assessment</span>
+                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                </Link>
+                <Link
+                  href="/features/automated-monitoring"
+                  className="inline-flex items-center gap-2 px-5 py-3 rounded-xl font-bold text-sm bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 transition-all"
+                >
+                  <span>Automated Monitoring</span>
+                </Link>
+              </div>
+            </div>
+          </section>
+        </div>
+      </main>
+
+      <Footer />
+    </div>
   );
 }

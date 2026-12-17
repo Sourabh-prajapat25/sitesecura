@@ -26,7 +26,7 @@ import { SeverityBadge } from "@/components/SeverityBadge";
 import { api } from "@/lib/api";
 import { UpgradeModal, UpgradeContextType } from "@/components/UpgradeModal";
 import { canAccessMonitoring } from "@/lib/entitlements";
-import { Website, Scan, ScanCheck } from "@/types";
+import { Website, Scan, ScanCheck, MonitoringIncident } from "@/types";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { useToast } from "@/components/ui/Toast";
 
@@ -80,6 +80,7 @@ export default function WebsiteDetailPage() {
 
   const [website, setWebsite] = useState<Website | null>(null);
   const [scans, setScans] = useState<Scan[]>([]);
+  const [incidents, setIncidents] = useState<MonitoringIncident[]>([]);
   const [latestScan, setLatestScan] = useState<Scan | null>(null);
   const [activeTab, setActiveTab] = useState<"overview" | "checks" | "history" | "monitoring">("overview");
   const [loading, setLoading] = useState(true);
@@ -111,12 +112,14 @@ export default function WebsiteDetailPage() {
 
   const loadData = async () => {
     try {
-      const [siteData, scansData] = await Promise.all([
+      const [siteData, scansData, incidentsData] = await Promise.all([
         api.getWebsite(siteId),
         api.getWebsiteScans(siteId),
+        api.getWebsiteIncidents(siteId, 10, 0).catch(() => []),
       ]);
       setWebsite(siteData);
       setScans(scansData);
+      setIncidents(incidentsData || []);
       if (scansData.length > 0) {
         // Fetch full check details of latest scan
         const fullScan = await api.getScan(scansData[0].id);
@@ -274,7 +277,7 @@ export default function WebsiteDetailPage() {
           {/* Header Skeleton */}
           <div className="h-28 bg-white dark:bg-[#111C2E] rounded-2xl border border-slate-200/80 dark:border-slate-800 p-6" />
           {/* Tab Skeleton */}
-          <div className="h-10 w-96 bg-slate-200/70 dark:bg-slate-800 rounded-xl" />
+          <div className="h-10 w-full max-w-sm bg-slate-200/70 dark:bg-slate-800 rounded-xl" />
           {/* Grid Skeletons */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <div className="lg:col-span-7 h-64 bg-white dark:bg-[#111C2E] rounded-2xl border border-slate-200/80 dark:border-slate-800" />
@@ -583,27 +586,27 @@ export default function WebsiteDetailPage() {
               <div className="space-y-6">
                 {/* 2. PRIMARY SCORE SECTION: SCORE POSTURE & SCORE TREND */}
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                  <div className="lg:col-span-5">
+                  <div className="lg:col-span-5 min-w-0">
                     <SecurityPostureCard
                       latestScan={latestScan}
                       previousScan={previousScan}
                     />
                   </div>
-                  <div className="lg:col-span-7">
+                  <div className="lg:col-span-7 min-w-0">
                     <ScoreTrendChart scans={scans} />
                   </div>
                 </div>
 
                 {/* 3. WHAT NEEDS ATTENTION? & AI SECURITY ADVISOR */}
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                  <div className="lg:col-span-7">
+                  <div className="lg:col-span-7 min-w-0">
                     <AttentionRequiredCard
                       checks={checks}
                       onSelectCheck={handleSelectCheck}
                       onViewAllFindings={() => setActiveTab("checks")}
                     />
                   </div>
-                  <div className="lg:col-span-5">
+                  <div className="lg:col-span-5 min-w-0">
                     <AiSecurityAdvisorCard
                       latestScan={latestScan}
                       plan={plan}
@@ -612,7 +615,7 @@ export default function WebsiteDetailPage() {
                         setAdvisorDrawerOpen(true);
                       }}
                       onUpgrade={() => {
-                        setUpgradeContext("deep_scan");
+                        setUpgradeContext("ai_guide");
                         setUpgradeModalOpen(true);
                       }}
                     />
@@ -633,7 +636,7 @@ export default function WebsiteDetailPage() {
 
                 {/* 5. SECURITY HEALTH BY AREA & SCORE EXPLANATION */}
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                  <div className="lg:col-span-7">
+                  <div className="lg:col-span-7 min-w-0">
                     <SecurityHealthCard
                       latestScan={latestScan}
                       onSelectCategory={(catId) => {
@@ -642,7 +645,7 @@ export default function WebsiteDetailPage() {
                       }}
                     />
                   </div>
-                  <div className="lg:col-span-5">
+                  <div className="lg:col-span-5 min-w-0">
                     <ScoreExplanationCard latestScan={latestScan} />
                   </div>
                 </div>
@@ -1036,7 +1039,7 @@ export default function WebsiteDetailPage() {
             {isFilterActive ? (
               /* FILTERED VIEW */
               <div className="space-y-4">
-                <div className="flex items-center justify-between p-3.5 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-200 dark:border-slate-700 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 p-3.5 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-200 dark:border-slate-700 text-xs">
                   <span className="font-semibold text-slate-700 dark:text-slate-300">
                     Showing {sortedFilteredChecks.length} of {checks.length} checks matching filters
                   </span>
@@ -1086,6 +1089,7 @@ export default function WebsiteDetailPage() {
                         defaultExpanded={expandedCheckIds.has(check.id)}
                         highlighted={highlightedCheckId === check.id}
                         anchorId={`check-${check.id}`}
+                        advisorDisabled={(latestScan?.status || "").toLowerCase() !== "completed"}
                         onOpenAdvisor={(c, tab) => {
                           setSelectedAdvisorCheck(c);
                           setAdvisorInitialTab(tab || "explain");
@@ -1104,7 +1108,7 @@ export default function WebsiteDetailPage() {
                 {/* SECTION 1: NEEDS ATTENTION */}
                 {issueChecks.length > 0 && (
                   <div className="space-y-3.5">
-                    <div className="flex items-center justify-between pb-1 border-b border-slate-200/80 dark:border-slate-800">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-1 border-b border-slate-200/80 dark:border-slate-800">
                       <div className="flex items-center gap-2">
                         <AlertTriangle className="w-4 h-4 text-amber-500" />
                         <h3 className="text-sm font-bold text-slate-900 dark:text-white tracking-tight">
@@ -1125,6 +1129,7 @@ export default function WebsiteDetailPage() {
                           defaultExpanded={expandedCheckIds.has(check.id)}
                           highlighted={highlightedCheckId === check.id}
                           anchorId={`check-${check.id}`}
+                          advisorDisabled={(latestScan?.status || "").toLowerCase() !== "completed"}
                           onOpenAdvisor={(c, tab) => {
                             setSelectedAdvisorCheck(c);
                             setAdvisorInitialTab(tab || "explain");
@@ -1141,7 +1146,7 @@ export default function WebsiteDetailPage() {
                 {/* SECTION 2: WORKING WELL */}
                 {passedChecks.length > 0 && (
                   <div className="space-y-3.5">
-                    <div className="flex items-center justify-between pb-1 border-b border-slate-200/80 dark:border-slate-800">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-1 border-b border-slate-200/80 dark:border-slate-800">
                       <div className="flex items-center gap-2">
                         <CheckCircle2 className="w-4 h-4 text-emerald-600" />
                         <h3 className="text-sm font-bold text-slate-900 dark:text-white tracking-tight">
@@ -1162,6 +1167,7 @@ export default function WebsiteDetailPage() {
                           defaultExpanded={expandedCheckIds.has(check.id)}
                           highlighted={highlightedCheckId === check.id}
                           anchorId={`check-${check.id}`}
+                          advisorDisabled={(latestScan?.status || "").toLowerCase() !== "completed"}
                           onOpenAdvisor={(c, tab) => {
                             setSelectedAdvisorCheck(c);
                             setAdvisorInitialTab(tab || "explain");
@@ -1178,7 +1184,7 @@ export default function WebsiteDetailPage() {
                 {/* SECTION 3: INFORMATIONAL */}
                 {infoChecks.length > 0 && (
                   <div className="space-y-3.5">
-                    <div className="flex items-center justify-between pb-1 border-b border-slate-200/80 dark:border-slate-800">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-1 border-b border-slate-200/80 dark:border-slate-800">
                       <div className="flex items-center gap-2">
                         <Info className="w-4 h-4 text-sky-600 dark:text-sky-400" />
                         <h3 className="text-sm font-bold text-slate-900 dark:text-white tracking-tight">
@@ -1199,6 +1205,7 @@ export default function WebsiteDetailPage() {
                           defaultExpanded={expandedCheckIds.has(check.id)}
                           highlighted={highlightedCheckId === check.id}
                           anchorId={`check-${check.id}`}
+                          advisorDisabled={(latestScan?.status || "").toLowerCase() !== "completed"}
                           onOpenAdvisor={(c, tab) => {
                             setSelectedAdvisorCheck(c);
                             setAdvisorInitialTab(tab || "explain");
@@ -1382,6 +1389,76 @@ export default function WebsiteDetailPage() {
                 </div>
               )}
 
+              {/* Availability Status & Incident History */}
+              <div className="space-y-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h4 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider">
+                    Availability &amp; Downtime Incidents
+                  </h4>
+                  <span
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase ${
+                      website.active_incident || website.monitoring?.availability_status === "down"
+                        ? "bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-800"
+                        : website.monitoring?.availability_status === "degraded"
+                        ? "bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800"
+                        : website.monitoring?.availability_status === "up"
+                        ? "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800"
+                        : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700"
+                    }`}
+                  >
+                    {website.active_incident
+                      ? "Active Downtime Incident"
+                      : website.monitoring?.availability_status === "up"
+                      ? "Online"
+                      : website.monitoring?.availability_status || "Pending Probe"}
+                  </span>
+                </div>
+
+                {incidents.length === 0 ? (
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    No downtime incidents recorded for this website.
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {incidents.map((inc) => (
+                      <div
+                        key={inc.id}
+                        className={`p-3 rounded-xl border text-xs ${
+                          inc.status === "open"
+                            ? "bg-red-50/60 dark:bg-red-950/20 border-red-200 dark:border-red-900/50"
+                            : "bg-slate-50 dark:bg-slate-800/40 border-slate-100 dark:border-slate-800"
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                          <div className="flex items-center gap-2">
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                                inc.status === "open"
+                                  ? "bg-red-600 text-white"
+                                  : "bg-emerald-600 text-white"
+                              }`}
+                            >
+                              {inc.status}
+                            </span>
+                            <span className="font-mono text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+                              {inc.failure_reason_code}
+                            </span>
+                          </div>
+                          <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                            Opened {new Date(inc.opened_at).toLocaleString()}
+                            {inc.recovered_at ? ` • Recovered ${new Date(inc.recovered_at).toLocaleString()}` : ""}
+                          </span>
+                        </div>
+                        <p className="text-slate-600 dark:text-slate-300">{inc.failure_summary}</p>
+                        <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1">
+                          Confirmed failing probes: {inc.failure_count}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
               {/* What We Monitor Checklist */}
               <div className="space-y-3 pt-2 border-t border-slate-100 dark:border-slate-800">
                 <h4 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider">
@@ -1443,7 +1520,10 @@ export default function WebsiteDetailPage() {
           setAdvisorModalOpen(false);
           setSelectedAdvisorCheck(null);
         }}
-        onUpgrade={() => setUpgradeModalOpen(true)}
+        onUpgrade={() => {
+          setUpgradeContext("ai_guide");
+          setUpgradeModalOpen(true);
+        }}
         onTriggerVerificationScan={handleScanNow}
       />
 
@@ -1459,7 +1539,10 @@ export default function WebsiteDetailPage() {
         domain={website.normalized_domain}
         plan={plan}
         initialTab={advisorInitialTab}
-        onUpgrade={() => setUpgradeModalOpen(true)}
+        onUpgrade={() => {
+          setUpgradeContext("ai_guide");
+          setUpgradeModalOpen(true);
+        }}
         onTriggerVerificationScan={handleScanNow}
       />
     </DashboardLayout>

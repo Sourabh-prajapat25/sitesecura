@@ -397,6 +397,72 @@ export function SolutionAudienceSection({
 }
 
 // ============================================================================
+// 7. Solution Related Resources Strip (Tools, Features & Educational Guides)
+// ============================================================================
+export interface SolutionResourceLink {
+  category: "Tool" | "Feature" | "Documentation" | "Guide";
+  title: string;
+  description: string;
+  href: string;
+}
+
+export function SolutionRelatedResources({
+  heading = "Helpful Tools, Features & Documentation",
+  description,
+  items,
+}: {
+  heading?: string;
+  description?: string;
+  items: SolutionResourceLink[];
+}) {
+  if (!items || items.length === 0) return null;
+
+  return (
+    <section className="py-12 sm:py-16 bg-white border-b border-slate-200/80">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+        <div className="max-w-2xl space-y-2">
+          <span className="text-xs font-bold uppercase tracking-wider text-sky-700 bg-sky-50 border border-sky-200/80 px-3 py-1 rounded-full inline-block">
+            Related Resources
+          </span>
+          <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
+            {heading}
+          </h2>
+          {description && (
+            <p className="text-sm text-slate-600 leading-relaxed">{description}</p>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          {items.map((item) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              className="group p-5 rounded-2xl bg-[#F7F9FC] border border-slate-200/90 hover:border-sky-400 hover:bg-white shadow-2xs hover:shadow-sm transition-all flex flex-col justify-between space-y-3"
+            >
+              <div className="space-y-2">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-sky-700 bg-sky-100/80 px-2 py-0.5 rounded">
+                  {item.category}
+                </span>
+                <h3 className="text-sm sm:text-base font-bold text-slate-900 group-hover:text-sky-600 transition-colors pt-1">
+                  {item.title}
+                </h3>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  {item.description}
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5 text-xs font-bold text-sky-600 group-hover:text-sky-700 pt-2 border-t border-slate-200/70">
+                <span>Explore {item.category.toLowerCase()}</span>
+                <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+              </div>
+            </Link>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+// ============================================================================
 // 8. Solution Final CTA
 // ============================================================================
 export function SolutionFinalCta({

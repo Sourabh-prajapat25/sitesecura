@@ -23,6 +23,12 @@ import {
 } from "@/lib/auth";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { api } from "@/lib/api";
+import {
+  buildAuthFlowUrl,
+  normalizeCurrencyParam,
+  readPreferredCurrency,
+  savePreferredCurrency,
+} from "@/lib/currency";
 import { AuthSplitLayout } from "@/components/auth/AuthSplitLayout";
 import { PasswordInput } from "@/components/auth/PasswordInput";
 import { PasswordStrengthIndicator } from "@/components/auth/PasswordStrengthIndicator";
@@ -37,11 +43,36 @@ function AuthActionContent() {
   const oobCode = searchParams.get("oobCode");
   const planParam = searchParams.get("plan");
   const intervalParam = searchParams.get("interval");
-  const planQuery = planParam
-    ? `?plan=${encodeURIComponent(planParam)}${
-        intervalParam ? `&interval=${encodeURIComponent(intervalParam)}` : ""
-      }`
-    : "";
+  const rawCurrencyParam = searchParams.get("currency");
+  const currencyParam = normalizeCurrencyParam(rawCurrencyParam) ?? readPreferredCurrency();
+
+  useEffect(() => {
+    const valid = normalizeCurrencyParam(rawCurrencyParam);
+    if (valid) {
+      savePreferredCurrency(valid);
+    }
+  }, [rawCurrencyParam]);
+
+  const queryParams = new URLSearchParams();
+  if (planParam) queryParams.set("plan", planParam);
+  if (intervalParam) queryParams.set("interval", intervalParam);
+  if (currencyParam) queryParams.set("currency", currencyParam);
+  const planQuery = queryParams.toString() ? `?${queryParams.toString()}` : "";
+  const onboardingUrl = buildAuthFlowUrl("/onboarding/plan", {
+    plan: planParam,
+    interval: intervalParam,
+    currency: currencyParam,
+  });
+  const loginUrl = buildAuthFlowUrl("/login", {
+    plan: planParam,
+    interval: intervalParam,
+    currency: currencyParam,
+  });
+  const verifyEmailUrl = buildAuthFlowUrl("/verify-email", {
+    plan: planParam,
+    interval: intervalParam,
+    currency: currencyParam,
+  });
 
   const [loading, setLoading] = useState<boolean>(true);
   const [success, setSuccess] = useState<boolean>(false);
@@ -49,7 +80,7 @@ function AuthActionContent() {
   const [isPending, setIsPending] = useState<boolean>(false);
   const [syncFailed, setSyncFailed] = useState<boolean>(false);
   const [syncRetrying, setSyncRetrying] = useState<boolean>(false);
-  const [destination, setDestination] = useState<string>(`/onboarding/plan${planQuery}`);
+  const [destination, setDestination] = useState<string>(onboardingUrl);
 
   // Password reset specific states
   const [newPassword, setNewPassword] = useState<string>("");
@@ -363,7 +394,7 @@ function AuthActionContent() {
             </Link>
           ) : (
             <Link
-              href="/login"
+              href={loginUrl}
               className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 bg-sky-600 hover:bg-sky-700 active:bg-sky-800 text-white font-semibold rounded-xl text-sm shadow-md shadow-sky-600/20 transition-all cursor-pointer"
             >
               <span>Sign in to your account</span>
@@ -394,7 +425,7 @@ function AuthActionContent() {
 
         <div className="pt-2">
           <Link
-            href="/login"
+            href={loginUrl}
             className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 bg-sky-600 hover:bg-sky-700 active:bg-sky-800 text-white font-semibold rounded-xl text-sm shadow-md shadow-sky-600/20 transition-all cursor-pointer"
           >
             <span>Proceed to Sign In</span>
@@ -468,14 +499,14 @@ function AuthActionContent() {
 
       <div className="pt-2 flex flex-col gap-2.5">
         <Link
-          href="/login"
+          href={loginUrl}
           className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 bg-sky-600 hover:bg-sky-700 text-white font-semibold rounded-xl text-sm shadow-sm transition-all"
         >
           <span>Return to Sign In</span>
           <ArrowRight className="w-4 h-4" />
         </Link>
         <Link
-          href={`/verify-email${planQuery}`}
+          href={verifyEmailUrl}
           className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-semibold rounded-xl text-sm transition-all"
         >
           <span>Request New Verification Email</span>

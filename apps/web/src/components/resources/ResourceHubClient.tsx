@@ -26,7 +26,7 @@ import { Resource, BlogPost } from "@/types";
 import { ResourceCard } from "./ResourceCard";
 import { ResourceFilters, CATEGORY_OPTIONS } from "./ResourceFilters";
 import { QuickToolFinder } from "./QuickToolFinder";
-import { calculateReadingTime, formatDate } from "@/components/blog/blogUtils";
+import { getPostReadingTime, formatDate } from "@/components/blog/blogUtils";
 import { trackContentEvent } from "@/lib/analytics";
 
 export interface UtilityToolDefinition {
@@ -670,7 +670,7 @@ export function ResourceHubClient({
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               {filteredArticles.map((article) => {
-                const readingTime = calculateReadingTime(article.content);
+                const readingTime = getPostReadingTime(article);
                 const formattedDate = formatDate(article.published_at || article.created_at);
                 return (
                   <article

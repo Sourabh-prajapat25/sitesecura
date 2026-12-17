@@ -94,8 +94,12 @@ def test_resolve_provider_plan_id_tamper_resistance():
 # =========================================================================
 # 2. Checkout Session Creation & Gateway Routing
 # =========================================================================
-def test_create_checkout_session_razorpay_routing():
-    """Verifies that currency='inr' or provider='razorpay' correctly routes to Razorpay."""
+def test_create_checkout_session_razorpay_routing(monkeypatch):
+    """Verifies that currency='inr' or provider='razorpay' correctly routes to Razorpay without live API calls."""
+    monkeypatch.setattr(settings, "ENVIRONMENT", "test")
+    monkeypatch.setattr(settings, "RAZORPAY_KEY_ID", "rzp_test_placeholder_unit")
+    monkeypatch.setattr(settings, "RAZORPAY_KEY_SECRET", "")
+
     org = Organization(id=uuid.uuid4(), name="Acme India")
     user = User(id=uuid.uuid4(), email="admin@acme.in", name="Admin", role="owner")
 
@@ -261,9 +265,12 @@ def test_razorpay_webhook_subscription_activated():
     }
 
     payload_bytes = json.dumps(raw_payload).encode("utf-8")
+    wh_secret = "whsec_unit_rzp_billing_1"
+    wh_sig = hmac.new(wh_secret.encode("utf-8"), payload_bytes, hashlib.sha256).hexdigest()
 
-    with patch("app.services.billing_service.record_audit_event_sync"):
-        result = process_razorpay_webhook_event(payload_bytes, "", mock_db)
+    with patch.object(settings, "RAZORPAY_WEBHOOK_SECRET", wh_secret), \
+         patch("app.services.billing_service.record_audit_event_sync"):
+        result = process_razorpay_webhook_event(payload_bytes, wh_sig, mock_db)
 
     assert result["status"] == "processed"
     assert existing_sub.plan == "basic"
@@ -300,8 +307,11 @@ def test_razorpay_webhook_idempotency_duplicate_ignored():
         },
     }
     payload_bytes = json.dumps(raw_payload).encode("utf-8")
+    wh_secret = "whsec_unit_rzp_billing_2"
+    wh_sig = hmac.new(wh_secret.encode("utf-8"), payload_bytes, hashlib.sha256).hexdigest()
 
-    result = process_razorpay_webhook_event(payload_bytes, "", mock_db)
+    with patch.object(settings, "RAZORPAY_WEBHOOK_SECRET", wh_secret):
+        result = process_razorpay_webhook_event(payload_bytes, wh_sig, mock_db)
     assert result["status"] == "ignored"
     assert result["reason"] == "duplicate"
 
@@ -339,8 +349,12 @@ def test_razorpay_webhook_subscription_halted_and_cancelled():
             }
         },
     }
-    with patch("app.services.billing_service.record_audit_event_sync"):
-        process_razorpay_webhook_event(json.dumps(halt_payload).encode("utf-8"), "", mock_db)
+    halt_bytes = json.dumps(halt_payload).encode("utf-8")
+    wh_secret = "whsec_unit_rzp_billing_3"
+    halt_sig = hmac.new(wh_secret.encode("utf-8"), halt_bytes, hashlib.sha256).hexdigest()
+    with patch.object(settings, "RAZORPAY_WEBHOOK_SECRET", wh_secret), \
+         patch("app.services.billing_service.record_audit_event_sync"):
+        process_razorpay_webhook_event(halt_bytes, halt_sig, mock_db)
     assert active_sub.status == "past_due"
 
     # 2. subscription.cancelled
@@ -355,8 +369,11 @@ def test_razorpay_webhook_subscription_halted_and_cancelled():
             }
         },
     }
-    with patch("app.services.billing_service.record_audit_event_sync"):
-        process_razorpay_webhook_event(json.dumps(cancel_payload).encode("utf-8"), "", mock_db)
+    cancel_bytes = json.dumps(cancel_payload).encode("utf-8")
+    cancel_sig = hmac.new(wh_secret.encode("utf-8"), cancel_bytes, hashlib.sha256).hexdigest()
+    with patch.object(settings, "RAZORPAY_WEBHOOK_SECRET", wh_secret), \
+         patch("app.services.billing_service.record_audit_event_sync"):
+        process_razorpay_webhook_event(cancel_bytes, cancel_sig, mock_db)
     assert active_sub.status == "canceled"
     assert active_sub.plan == "free"
 
@@ -452,7 +469,10 @@ def test_callback_and_webhook_ledger_deduplication():
 
     def mock_exec(stmt):
         m = MagicMock()
-        stmt_str = str(stmt).lower()
+        try:
+            stmt_str = str(stmt.compile(compile_kwargs={"literal_binds": True})).lower()
+        except Exception:
+            stmt_str = str(stmt).lower()
         if "subscriptions" in stmt_str:
             m.scalar_one_or_none.return_value = existing_sub
         elif "audit_logs" in stmt_str:
@@ -590,8 +610,12 @@ def test_missing_callback_webhook_activates_subscription():
         },
     }
 
-    with patch("app.services.billing_service.record_audit_event_sync"):
-        res = process_razorpay_webhook_event(json.dumps(raw_payload).encode("utf-8"), "", mock_db)
+    raw_bytes = json.dumps(raw_payload).encode("utf-8")
+    wh_secret = "whsec_unit_rzp_billing_4"
+    wh_sig = hmac.new(wh_secret.encode("utf-8"), raw_bytes, hashlib.sha256).hexdigest()
+    with patch.object(settings, "RAZORPAY_WEBHOOK_SECRET", wh_secret), \
+         patch("app.services.billing_service.record_audit_event_sync"):
+        res = process_razorpay_webhook_event(raw_bytes, wh_sig, mock_db)
 
     assert res["status"] == "processed"
     # Subscription was successfully upgraded solely via webhook

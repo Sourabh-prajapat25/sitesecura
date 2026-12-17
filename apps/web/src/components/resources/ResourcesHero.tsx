@@ -34,6 +34,17 @@ export function ResourcesHero() {
       <div className="absolute inset-0 bg-[radial-gradient(#087fe8_1px,transparent_1px)] [background-size:24px_24px] opacity-[0.03] pointer-events-none" />
 
       <div className="relative max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-5">
+        {/* Breadcrumb Navigation */}
+        <nav aria-label="Breadcrumb" className="flex items-center justify-center gap-2 text-xs font-medium text-slate-500">
+          <Link href="/" className="hover:text-slate-900 transition-colors">
+            Home
+          </Link>
+          <span aria-hidden="true">/</span>
+          <span className="text-slate-900 font-semibold" aria-current="page">
+            Resources
+          </span>
+        </nav>
+
         {/* Eyebrow Label */}
         <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-sky-50 text-sky-700 border border-sky-200/80 shadow-2xs">
           <Sparkles className="w-3.5 h-3.5 text-sky-600" />

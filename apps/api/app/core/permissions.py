@@ -178,6 +178,18 @@ def can_use_deep_scan(plan_name: str) -> bool:
     return bool(cfg.get("deep_scan", False))
 
 
+def can_use_white_label(plan_name: str) -> bool:
+    """True if plan is entitled to White-Label PDF branding (Agency, Admin)."""
+    cfg = get_plan_config(plan_name)
+    return bool(cfg.get("white_label", False))
+
+
+def can_use_priority_scanning(plan_name: str) -> bool:
+    """True if plan is entitled to Priority Scan Queueing (Pro, Agency, Admin)."""
+    cfg = get_plan_config(plan_name)
+    return bool(cfg.get("priority_scanning", False))
+
+
 def require_feature(user_role: str, feature_key: str) -> bool:
     """
     Checks if a user role has access to a specific feature.

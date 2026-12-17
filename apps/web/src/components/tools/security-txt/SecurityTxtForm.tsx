@@ -89,10 +89,10 @@ export function SecurityTxtForm({
   const cleanHost = getCleanHostname(domain);
 
   return (
-    <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/90 shadow-sm space-y-6 text-left">
+    <div className="bg-white rounded-3xl p-4 sm:p-8 border border-slate-200/90 shadow-sm space-y-6 text-left">
       <form onSubmit={handleFormSubmit} className="space-y-4">
         <div className="space-y-2">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <label htmlFor="target-domain-input" className="text-sm font-bold text-slate-800">
               Target Domain or Website URL
             </label>
@@ -143,12 +143,12 @@ export function SecurityTxtForm({
           ) : cleanHost ? (
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 pt-1">
               <span className="font-semibold text-slate-700">Primary location:</span>
-              <code className="text-sky-700 font-mono bg-sky-50 px-1.5 py-0.5 rounded text-[11px] border border-sky-100">
+              <code className="text-sky-700 font-mono bg-sky-50 px-1.5 py-0.5 rounded text-[11px] border border-sky-100 break-all max-w-full">
                 https://{cleanHost}/.well-known/security.txt
               </code>
               <span className="text-slate-400">|</span>
               <span className="text-slate-400">Fallback:</span>
-              <code className="text-slate-600 font-mono bg-slate-100 px-1.5 py-0.5 rounded text-[11px]">
+              <code className="text-slate-600 font-mono bg-slate-100 px-1.5 py-0.5 rounded text-[11px] break-all max-w-full">
                 https://{cleanHost}/security.txt
               </code>
             </div>
@@ -187,7 +187,7 @@ export function SecurityTxtForm({
           <button
             type="submit"
             disabled={isLoading || !domain.trim() || !!validationError}
-            className="w-full sm:w-auto px-6 py-3 bg-[#087FE8] hover:bg-sky-600 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed text-white rounded-2xl font-bold text-sm transition-all shadow-sm flex items-center justify-center gap-2 shrink-0"
+            className="min-h-[44px] w-full sm:w-auto px-6 py-3 bg-[#087FE8] hover:bg-sky-600 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed text-white rounded-2xl font-bold text-sm transition-all shadow-sm flex items-center justify-center gap-2 shrink-0"
           >
             {isLoading ? (
               <>

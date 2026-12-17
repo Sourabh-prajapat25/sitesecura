@@ -1,14 +1,43 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect, Suspense } from "react";
 import Link from "next/link";
-import { Mail, CheckCircle2, ArrowLeft, ArrowRight } from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import { Mail, CheckCircle2, ArrowLeft, Loader2 } from "lucide-react";
 import { resetUserPassword, getAuthErrorMessage } from "@/lib/auth";
+import {
+  buildAuthFlowUrl,
+  normalizeCurrencyParam,
+  readPreferredCurrency,
+  sanitizeInternalRedirect,
+  savePreferredCurrency,
+} from "@/lib/currency";
 import { AuthSplitLayout } from "@/components/auth/AuthSplitLayout";
 import { AuthErrorAlert } from "@/components/auth/AuthErrorAlert";
 import { AuthPageFooter } from "@/components/auth/AuthPageFooter";
 
-export default function ForgotPasswordPage() {
+function ForgotPasswordForm() {
+  const searchParams = useSearchParams();
+  const planParam = searchParams.get("plan");
+  const intervalParam = searchParams.get("interval");
+  const rawCurrencyParam = searchParams.get("currency");
+  const redirectParam = sanitizeInternalRedirect(searchParams.get("redirect"));
+  const currencyParam = normalizeCurrencyParam(rawCurrencyParam) ?? readPreferredCurrency();
+
+  useEffect(() => {
+    const valid = normalizeCurrencyParam(rawCurrencyParam);
+    if (valid) {
+      savePreferredCurrency(valid);
+    }
+  }, [rawCurrencyParam]);
+
+  const loginUrl = buildAuthFlowUrl("/login", {
+    plan: planParam,
+    interval: intervalParam,
+    currency: currencyParam,
+    redirect: redirectParam,
+  });
+
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [sent, setSent] = useState(false);
@@ -27,7 +56,11 @@ export default function ForgotPasswordPage() {
     setError(null);
 
     try {
-      await resetUserPassword(email);
+      await resetUserPassword(email, {
+        plan: planParam,
+        interval: intervalParam,
+        currency: currencyParam,
+      });
       setSent(true);
     } catch (err: any) {
       setError(getAuthErrorMessage(err));
@@ -59,7 +92,7 @@ export default function ForgotPasswordPage() {
 
           <div className="pt-2">
             <Link
-              href="/login"
+              href={loginUrl}
               className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 bg-sky-600 hover:bg-sky-700 active:bg-sky-800 text-white font-semibold rounded-xl text-sm shadow-md shadow-sky-600/20 transition-all cursor-pointer"
             >
               <ArrowLeft className="w-4 h-4" />
@@ -114,7 +147,27 @@ export default function ForgotPasswordPage() {
         </form>
       )}
 
-      <AuthPageFooter mode="forgot-password" />
+      <AuthPageFooter
+        mode="forgot-password"
+        redirect={redirectParam}
+        currency={currencyParam}
+        plan={planParam}
+        interval={intervalParam}
+      />
     </AuthSplitLayout>
+  );
+}
+
+export default function ForgotPasswordPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-slate-50 flex items-center justify-center">
+          <Loader2 className="w-8 h-8 animate-spin text-sky-600" />
+        </div>
+      }
+    >
+      <ForgotPasswordForm />
+    </Suspense>
   );
 }

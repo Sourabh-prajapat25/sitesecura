@@ -95,7 +95,7 @@ export default function AdminScansPage() {
   return (
     <AdminLayout>
       <div className="space-y-6">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold text-white tracking-tight">Scans Queue & Operations Inspector</h1>
             <p className="text-xs text-slate-400 mt-1">
@@ -114,7 +114,7 @@ export default function AdminScansPage() {
 
         {/* Filters Toolbar */}
         <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800 flex flex-wrap items-center justify-between gap-4">
-          <form onSubmit={handleSearch} className="relative flex-1 min-w-[260px] max-w-md">
+          <form onSubmit={handleSearch} className="relative flex-1 min-w-0 sm:min-w-[260px] w-full sm:w-auto max-w-md">
             <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
@@ -125,7 +125,7 @@ export default function AdminScansPage() {
             />
           </form>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3 w-full sm:w-auto">
             <select
               value={statusFilter}
               onChange={(e) => {
@@ -170,9 +170,11 @@ export default function AdminScansPage() {
                 ) : (
                   scans.map((s) => (
                     <tr key={s.id} className="hover:bg-slate-900/50 transition-colors">
-                      <td className="py-3.5 px-5 font-mono text-white flex items-center gap-2">
-                        <Radio className="w-3.5 h-3.5 text-sky-400" />
-                        <span className="font-semibold">{s.domain}</span>
+                      <td className="py-3.5 px-5 font-mono text-white">
+                        <div className="flex items-center gap-2 whitespace-nowrap">
+                          <Radio className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                          <span className="font-semibold">{s.domain}</span>
+                        </div>
                       </td>
                       <td className="py-3.5 px-5 text-slate-300">
                         {s.organization_name}
@@ -360,7 +362,7 @@ export default function AdminScansPage() {
               </div>
             </div>
 
-            <div className="flex items-center justify-end gap-3 pt-2">
+            <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
               <button
                 onClick={() => setFailedScanToInspect(null)}
                 className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-xs font-semibold"
@@ -382,8 +384,12 @@ export default function AdminScansPage() {
 
       {/* Delete Confirmation Modal */}
       {scanToDelete && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-slate-950 border border-red-900 p-6 rounded-2xl max-w-md w-full space-y-4 shadow-2xl">
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <div className="bg-slate-950 border border-red-900 p-5 sm:p-6 rounded-2xl max-w-md w-full max-h-[90vh] overflow-y-auto space-y-4 shadow-2xl">
             <div className="flex items-center gap-3 text-red-400">
               <AlertCircle className="w-6 h-6 shrink-0" />
               <h3 className="font-bold text-white text-base">Delete Scan Record</h3>
@@ -391,7 +397,7 @@ export default function AdminScansPage() {
             <p className="text-xs text-slate-300 leading-relaxed">
               Are you sure you want to remove scan <span className="font-mono font-bold text-white">{scanToDelete.id}</span> for domain <span className="font-mono font-bold text-white">{scanToDelete.domain}</span>?
             </p>
-            <div className="flex items-center justify-end gap-3 pt-2">
+            <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
               <button
                 onClick={() => setScanToDelete(null)}
                 className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-xs font-semibold"

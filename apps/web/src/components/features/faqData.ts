@@ -7,7 +7,7 @@ export const FEATURES_PAGE_FAQS: FeatureFaqItem[] = [
   {
     question: "What does SiteSecura check during a website scan?",
     answer:
-      "SiteSecura evaluates core defensive web postures: SSL/TLS certificate validity & expiration, HTTPS enforcement & redirection, email authentication (SPF, DMARC, DNSSEC), HTTP security headers (HSTS, CSP, X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy), cookie security flags (Secure, HttpOnly, SameSite), and server software disclosures.",
+      "SiteSecura evaluates core defensive web postures: SSL/TLS certificate validity & expiration, HTTPS enforcement & redirection, DNS and email authentication (SPF, DMARC, DNSSEC, and DKIM configuration guidance), HTTP security headers (HSTS, CSP, X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy), cookie security flags (Secure, HttpOnly, SameSite), and passive server software disclosures.",
   },
   {
     question: "How does SiteSecura calculate the deterministic security score?",
@@ -37,7 +37,7 @@ export const FEATURES_PAGE_FAQS: FeatureFaqItem[] = [
   {
     question: "How does automated website monitoring work?",
     answer:
-      "When you add a domain to your dashboard, SiteSecura executes scheduled background scans (weekly on Basic, daily on Pro and Agency). If your certificate is within 14 days of expiration, a critical header drops after a software deployment, or your score falls below a set threshold, an instant email alert is dispatched.",
+      "When you enable monitoring on a domain from Basic, Pro, or Agency plans, SiteSecura runs scheduled background scans (weekly on Basic, daily on Pro and Agency). When a scheduled scan completes or availability probes detect an issue, SiteSecura surfaces workspace alerts and email notifications if an SSL certificate nears expiration (within 14 days), a header drops, or your score decreases.",
   },
   {
     question: "Can digital agencies use SiteSecura for client reporting?",

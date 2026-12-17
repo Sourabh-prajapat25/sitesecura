@@ -5,7 +5,7 @@ Pydantic schemas for platform administrative management endpoints.
 import re
 import uuid
 from datetime import datetime
-from typing import Optional, Dict, Any, List
+from typing import Optional, Dict, Any, List, Literal
 from pydantic import BaseModel, Field, field_validator, ConfigDict
 
 
@@ -124,12 +124,165 @@ class AdminSubscriptionItem(BaseModel):
     scans_used: int = 0
     scans_limit: int = 10
     created_at: datetime
+    # PAY-6 enriched provider & operational metadata (optional for backward compatibility)
+    owner_email: Optional[str] = None
+    provider: str = "none"
+    currency: str = "inr"
+    billing_interval: str = "month"
+    amount_cents: Optional[int] = None
+    provider_customer_id_masked: Optional[str] = None
+    provider_subscription_id_masked: Optional[str] = None
+    razorpay_subscription_id_masked: Optional[str] = None
+    last_webhook_event_at: Optional[datetime] = None
+    last_payment_succeeded_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
+    failed_webhook_count: int = 0
+
+
+class AdminSubscriptionCurrencyVolume(BaseModel):
+    currency: str
+    active_paid_count: int = 0
+    succeeded_volume_30d_minor: int = 0
+    refunded_volume_30d_minor: int = 0
+
+
+class AdminSubscriptionOverviewResponse(BaseModel):
+    total_subscriptions: int = 0
+    active_paid_subscriptions: int = 0
+    cancel_at_period_end_count: int = 0
+    past_due_or_on_hold_count: int = 0
+    failed_webhooks_count: int = 0
+    failed_payments_30d_count: int = 0
+    disputed_open_count: int = 0
+    by_plan: Dict[str, int] = Field(default_factory=dict)
+    by_status: Dict[str, int] = Field(default_factory=dict)
+    by_provider: Dict[str, int] = Field(default_factory=dict)
+    currency_breakdown: List[AdminSubscriptionCurrencyVolume] = Field(default_factory=list)
+
+
+class AdminSubscriptionDirectoryResponse(BaseModel):
+    items: List[AdminSubscriptionItem]
+    total: int
+    limit: int
+    offset: int
+
+
+class AdminSubscriptionCapabilities(BaseModel):
+    can_override_plan: bool = True
+    can_reconcile: bool = False
+    reconcile_reason: Optional[str] = None
+    can_cancel_period_end: bool = False
+    can_cancel_immediate: bool = False
+    cancel_reason: Optional[str] = None
+    can_refund: bool = False
+    refund_reason: str = (
+        "Automated gateway refunds are deferred in this release; "
+        "issue refunds directly in the payment provider dashboard."
+    )
+
+
+class AdminPaymentTransactionSummary(BaseModel):
+    id: uuid.UUID
+    provider: str
+    provider_payment_id_masked: str
+    provider_subscription_id_masked: Optional[str] = None
+    amount: int
+    currency: str
+    status: str
+    plan: Optional[str] = None
+    billing_interval: Optional[str] = None
+    payment_method: Optional[str] = None
+    error_code: Optional[str] = None
+    error_description: Optional[str] = None
+    refund_id_masked: Optional[str] = None
+    refund_amount: Optional[int] = None
+    gross_amount_minor: Optional[int] = None
+    tax_amount_minor: Optional[int] = None
+    discount_amount_minor: Optional[int] = None
+    net_amount_minor: Optional[int] = None
+    dispute_status: Optional[str] = None
+    disputed_amount_minor: Optional[int] = None
+    payment_succeeded_at: Optional[datetime] = None
+    created_at: datetime
+
+
+class AdminWebhookEventSummary(BaseModel):
+    id: uuid.UUID
+    provider: str
+    provider_event_id_masked: str
+    event_type: str
+    processing_status: str
+    attempt_count: int = 1
+    last_error_code: Optional[str] = None
+    received_at: datetime
+    processed_at: Optional[datetime] = None
+    safe_metadata: Dict[str, Any] = Field(default_factory=dict)
+    can_retry_resync: bool = False
+    retry_disabled_reason: Optional[str] = None
+
+
+class AdminBillingEmailDeliverySummary(BaseModel):
+    id: uuid.UUID
+    recipient_email_masked: str
+    template_id: Optional[str] = None
+    category: str
+    status: str
+    attempt_count: int = 0
+    is_retryable_failure: bool = False
+    last_error_code: Optional[str] = None
+    sent_at: Optional[datetime] = None
+    delivered_at: Optional[datetime] = None
+    failed_at: Optional[datetime] = None
+    created_at: datetime
+
+
+class AdminSubscriptionDetailResponse(BaseModel):
+    subscription: AdminSubscriptionItem
+    organization_type: str
+    onboarding_status: str
+    owner_id: Optional[uuid.UUID] = None
+    owner_email: Optional[str] = None
+    websites_count: int = 0
+    entitlements: Dict[str, Any] = Field(default_factory=dict)
+    capabilities: AdminSubscriptionCapabilities
+    transactions: List[AdminPaymentTransactionSummary] = Field(default_factory=list)
+    webhook_events: List[AdminWebhookEventSummary] = Field(default_factory=list)
+    email_deliveries: List[AdminBillingEmailDeliverySummary] = Field(default_factory=list)
+    audit_logs: List["AdminAuditLogItem"] = Field(default_factory=list)
 
 
 class AdminPlanOverrideRequest(BaseModel):
     organization_id: uuid.UUID
     new_plan: str  # free, basic, pro, agency
     reason: str  # Mandatory audit justification
+
+
+class AdminSubscriptionActionRequest(BaseModel):
+    reason: str = Field(..., min_length=5, max_length=500)
+
+    @field_validator("reason")
+    @classmethod
+    def _validate_reason(cls, value: str) -> str:
+        clean = (value or "").strip()
+        if len(clean) < 5:
+            raise ValueError("Reason must be at least 5 non-whitespace characters.")
+        return clean
+
+
+class AdminSubscriptionCancelRequest(AdminSubscriptionActionRequest):
+    cancel_at_period_end: bool = True
+
+
+class AdminSubscriptionActionResponse(BaseModel):
+    status: str
+    message: str
+    subscription_id: uuid.UUID
+    organization_id: uuid.UUID
+    provider: str
+    plan: str
+    subscription_status: str
+    cancel_at_period_end: bool = False
+    changes: Dict[str, Any] = Field(default_factory=dict)
 
 
 class AdminSupportTicketItem(BaseModel):
@@ -148,6 +301,31 @@ class AdminSupportTicketItem(BaseModel):
 class AdminSupportTicketUpdate(BaseModel):
     status: Optional[str] = None
     priority: Optional[str] = None
+
+
+class AdminSupportTicketMessageItem(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    ticket_id: uuid.UUID
+    author_user_id: Optional[uuid.UUID] = None
+    author_email: Optional[str] = None
+    author_name: Optional[str] = None
+    author_type: str
+    visibility: str  # public, internal
+    body: str
+    created_at: datetime
+
+
+class AdminSupportTicketMessageCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    body: str = Field(..., min_length=1, max_length=5000)
+    visibility: Literal["public", "internal"] = "public"
+
+
+class AdminSupportTicketDetailResponse(AdminSupportTicketItem):
+    messages: List[AdminSupportTicketMessageItem] = []
 
 
 class AdminContactItem(BaseModel):
@@ -230,3 +408,6 @@ class AdminEmailTestResponse(BaseModel):
     recipient: str
     error: Optional[str] = None
     correlation_id: str
+
+
+AdminSubscriptionDetailResponse.model_rebuild()

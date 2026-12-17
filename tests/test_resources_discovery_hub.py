@@ -150,7 +150,7 @@ class TestToolNavigationRegistry:
         "/tools/ssl-checker",
         "/tools/security-headers-checker",
         "/tools/email-security-checker",
-        "/tools/dns-lookup",
+        "/tools/dns-checker",
         "/tools/http-status-checker",
         "/tools/security-txt-validator",
         "/tools/robots-sitemap-checker",
@@ -158,15 +158,22 @@ class TestToolNavigationRegistry:
     }
 
     def test_sitemap_contains_all_preservation_routes(self):
-        """Verifies that apps/web/src/app/sitemap.ts lists all 10 required routes."""
-        sitemap_path = os.path.join(
-            os.path.dirname(__file__), "..", "apps", "web", "src", "app", "sitemap.ts"
-        )
-        with open(sitemap_path, "r", encoding="utf-8") as f:
-            content = f.read()
+        """Verifies modular sitemap routes reference tools, resources, and sitemap index."""
+        app_dir = os.path.join(os.path.dirname(__file__), "..", "apps", "web", "src", "app")
+        sitemap_index_path = os.path.join(app_dir, "sitemap.xml", "route.ts")
+        sitemap_tools_path = os.path.join(app_dir, "sitemap-tools.xml", "route.ts")
+        sitemap_resources_path = os.path.join(app_dir, "sitemap-resources.xml", "route.ts")
 
+        combined_content = ""
+        for p in (sitemap_index_path, sitemap_tools_path, sitemap_resources_path):
+            assert os.path.exists(p), f"Missing modular sitemap route: {p}"
+            with open(p, "r", encoding="utf-8") as f:
+                combined_content += "\n" + f.read()
+
+        assert "/sitemap-tools.xml" in combined_content
+        assert "/sitemap-resources.xml" in combined_content
         for route in self.EXPECTED_TOOL_ROUTES:
-            assert route in content, f"Missing route {route} in sitemap.ts"
+            assert route in combined_content, f"Missing route {route} across modular sitemaps"
 
     def test_faq_data_contains_six_required_questions(self):
         """Verifies that faqData.ts contains the 6 required questions specified in Phase 4."""

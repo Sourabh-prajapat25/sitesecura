@@ -1167,7 +1167,7 @@ export const FEATURES_DATA: Record<string, FeatureItem> = {
     headline: "AI-Powered Security Remediation & Tailored Server Guidance",
     tagline: "Transform security findings into exact, copy-paste server configuration snippets and developer action plans.",
     summary:
-      "The SiteSecura AI Security Advisor acts as an on-demand cybersecurity consultant for your engineering team. Leveraging advanced Google Gemini models, the Advisor analyzes your domain's specific scan findings, tech stack, and HTTP headers to generate exact configuration code snippets (Nginx, Apache, Cloudflare, Caddy) and tailored step-by-step remediation roadmaps.",
+      "The SiteSecura AI Security Advisor helps website owners and engineering teams interpret scan findings safely. Backed by multi-provider AI orchestration (Groq and Google Gemini), the Advisor analyzes your domain's completed scan findings, detected tech stack, and sanitized header evidence to generate role-scoped explanations and configuration guidance for human review.",
     problem: {
       title: "Knowing What's Broken Isn't the Same as Knowing How to Fix It",
       description:
@@ -1188,13 +1188,13 @@ export const FEATURES_DATA: Record<string, FeatureItem> = {
       ],
     },
     solution: {
-      title: "Context-Aware, Copy-Paste Remediation Snippets",
+      title: "Context-Aware Remediation Guidance",
       description:
-        "The AI Security Advisor evaluates your exact findings in context, generating precise, tested configuration code for your specific server environment.",
+        "The AI Security Advisor evaluates your scan findings in context, suggesting environment-appropriate configuration examples for team review or clearly noting when server confirmation is required.",
       points: [
         {
-          title: "Stack-Specific Configuration Code",
-          text: "Select your server platform—Nginx, Apache, Cloudflare, AWS CloudFront, or Vercel—and receive exact, syntactically verified code snippets.",
+          title: "Stack-Aware Configuration Guidance",
+          text: "Tailor guidance to detected or selected platforms—Nginx, Apache, Cloudflare, or generic stacks—grounded strictly in scan evidence.",
         },
         {
           title: "Plain-English Explanations",
@@ -1259,10 +1259,10 @@ export const FEATURES_DATA: Record<string, FeatureItem> = {
       notes: "The AI Security Advisor is included on Pro (100 requests/month) and Agency plans (500 requests/month). Not available on Free or Basic tiers.",
     },
     technicalSpecs: [
-      { label: "AI Model Backbone", value: "Google Gemini API with custom cybersecurity system prompts" },
-      { label: "Supported Platforms", value: "Nginx, Apache, Cloudflare, Caddy, AWS CloudFront, IIS, Vercel" },
+      { label: "AI Model Backbone", value: "Multi-provider orchestration (Groq & Google Gemini) with grounded prompts" },
+      { label: "Supported Platforms", value: "Nginx, Apache, Cloudflare, Caddy, AWS CloudFront, IIS, Vercel, and stack-neutral guidance" },
       { label: "Monthly Quotas", value: "Pro: 100 requests/mo | Agency: 500 requests/mo" },
-      { label: "Response Latency", value: "< 2.5 seconds streaming/buffered generation" },
+      { label: "Execution Mode", value: "Validated buffered generation with multi-provider failover" },
     ],
     faqs: [
       {
@@ -2012,4 +2012,298 @@ export const FEATURE_SLUG_BY_NAME: Record<string, string> = {
   "Bulk CSV export": "bulk-csv-export",
   "Client grouping & portfolio folders": "client-portfolio-management",
   "Dedicated agency support": "agency-support",
+};
+
+export interface FeatureRelatedResource {
+  title: string;
+  href: string;
+  categoryLabel: string;
+  description: string;
+}
+
+/**
+ * Curated cross-cluster resources linking each feature page to relevant documentation,
+ * educational guides, audience solutions, and trust/status pages.
+ */
+export const FEATURE_RELATED_RESOURCES: Record<string, FeatureRelatedResource[]> = {
+  "automated-monitoring": [
+    {
+      title: "Scheduled Scans & Regression Alerts Docs",
+      href: "/docs/monitoring/scheduled-scans-and-alerts",
+      categoryLabel: "Documentation",
+      description: "Learn how recurring checks detect SSL expiry, header drops, and DNS changes.",
+    },
+    {
+      title: "How to Check Your Website Security",
+      href: "/blog/how-to-check-your-website-security",
+      categoryLabel: "Security Guide",
+      description: "Combine one-time security checks with continuous weekly or daily monitoring.",
+    },
+    {
+      title: "Solutions for Small Businesses",
+      href: "/solutions/small-businesses",
+      categoryLabel: "Solution",
+      description: "Keep business websites monitored without manual spreadsheets or reminders.",
+    },
+  ],
+  "email-alerts": [
+    {
+      title: "Scheduled Scans & Alerts Documentation",
+      href: "/docs/monitoring/scheduled-scans-and-alerts",
+      categoryLabel: "Documentation",
+      description: "Configure alert triggers for certificate renewals and score drops.",
+    },
+    {
+      title: "SSL Certificate Errors Explained",
+      href: "/blog/ssl-certificate-errors-explained-causes-and-fixes",
+      categoryLabel: "SSL/TLS Guide",
+      description: "See why early expiration warnings prevent browser outage screens.",
+    },
+    {
+      title: "Solutions for E-Commerce",
+      href: "/solutions/ecommerce",
+      categoryLabel: "Solution",
+      description: "Protect checkout uptime and customer trust with proactive notifications.",
+    },
+  ],
+  "change-notifications": [
+    {
+      title: "Defensive HTTP Security Headers Docs",
+      href: "/docs/security-checks/http-security-headers",
+      categoryLabel: "Documentation",
+      description: "Review which header directives trigger security score changes on deploy drift.",
+    },
+    {
+      title: "How to Configure HSTS Without Breaking Subdomains",
+      href: "/blog/how-to-configure-hsts-without-breaking-subdomains",
+      categoryLabel: "Headers Guide",
+      description: "Catch accidental header removals or misconfigured CDN rollouts early.",
+    },
+    {
+      title: "Solutions for Developers & DevOps",
+      href: "/solutions/developers",
+      categoryLabel: "Solution",
+      description: "Monitor production configurations continuously alongside release pipelines.",
+    },
+  ],
+  "security-health-timeline": [
+    {
+      title: "Understanding SiteSecura Security Scores",
+      href: "/docs/getting-started/understanding-security-scores",
+      categoryLabel: "Documentation",
+      description: "See how category weights map to your historical 0–100 security trajectory.",
+    },
+    {
+      title: "How to Check Your Website Security",
+      href: "/blog/how-to-check-your-website-security",
+      categoryLabel: "Audit Guide",
+      description: "Track remediation progress step by step across TLS, headers, and DNS.",
+    },
+    {
+      title: "Solutions for SaaS Startups",
+      href: "/solutions/saas-startups",
+      categoryLabel: "Solution",
+      description: "Maintain ongoing security posture evidence across growth and vendor reviews.",
+    },
+  ],
+  "scan-comparison": [
+    {
+      title: "Running Your First Website Security Scan",
+      href: "/docs/getting-started/first-security-scan",
+      categoryLabel: "Documentation",
+      description: "Compare baseline scans cleanly against post-remediation re-scans.",
+    },
+    {
+      title: "What Are Security Headers and Why Do They Matter?",
+      href: "/blog/what-are-security-headers-and-why-they-matter",
+      categoryLabel: "Headers Guide",
+      description: "Verify newly added security headers cleanly improve your posture breakdown.",
+    },
+    {
+      title: "Solutions for Developers & DevOps",
+      href: "/solutions/developers",
+      categoryLabel: "Solution",
+      description: "Diff staging and production external security configurations after deploys.",
+    },
+  ],
+  "pdf-security-reports": [
+    {
+      title: "Agency White-Labeling & PDF Reports Docs",
+      href: "/docs/agency/team-roles-and-whitelabeling",
+      categoryLabel: "Documentation",
+      description: "Generate structured stakeholder PDFs from external scan snapshots.",
+    },
+    {
+      title: "What Is Website Security? Beginner's Guide",
+      href: "/blog/what-is-website-security-beginners-guide",
+      categoryLabel: "Foundational Guide",
+      description: "Share plain-English explanations alongside executive scorecards.",
+    },
+    {
+      title: "Solutions for Digital Agencies",
+      href: "/solutions/agencies",
+      categoryLabel: "Solution",
+      description: "Deliver repeatable client security summaries for monthly retainers.",
+    },
+  ],
+  "verified-badge": [
+    {
+      title: "SiteSecura Security & Data Protection",
+      href: "/security",
+      categoryLabel: "Methodology",
+      description: "Review how passive verification criteria uphold integrity on public seals.",
+    },
+    {
+      title: "Solutions for Small Businesses",
+      href: "/solutions/small-businesses",
+      categoryLabel: "Solution",
+      description: "Display visible website security reassurance to prospective buyers.",
+    },
+    {
+      title: "Solutions for E-Commerce",
+      href: "/solutions/ecommerce",
+      categoryLabel: "Solution",
+      description: "Reinforce storefront and checkout trust alongside strong SSL/TLS.",
+    },
+  ],
+  "white-label-branding": [
+    {
+      title: "Agency White-Labeling & Team Roles Docs",
+      href: "/docs/agency/team-roles-and-whitelabeling",
+      categoryLabel: "Documentation",
+      description: "Configure custom logos, brand colors, and footers across PDF deliverables.",
+    },
+    {
+      title: "Solutions for Digital Agencies",
+      href: "/solutions/agencies",
+      categoryLabel: "Solution",
+      description: "Package security audits under your agency's own identity.",
+    },
+    {
+      title: "About SiteSecura",
+      href: "/about",
+      categoryLabel: "Company",
+      description: "Learn how SiteSecura helps agencies scale practical web security services.",
+    },
+  ],
+  "ai-security-advisor": [
+    {
+      title: "Security Header Config Generator",
+      href: "/docs/tools/security-config-generator",
+      categoryLabel: "Config Tool",
+      description: "Generate ready-to-paste Nginx, Apache, Caddy, and Cloudflare header blocks.",
+    },
+    {
+      title: "Content Security Policy (CSP) Guide for Developers",
+      href: "/blog/content-security-policy-csp-guide-for-developers",
+      categoryLabel: "Implementation Guide",
+      description: "Turn scan findings into safe, staged CSP and server hardening fixes.",
+    },
+    {
+      title: "Solutions for Developers & DevOps",
+      href: "/solutions/developers",
+      categoryLabel: "Solution",
+      description: "Accelerate finding triage with clear remediation rationale.",
+    },
+  ],
+  "monthly-security-digest": [
+    {
+      title: "Scheduled Scans & Alerts Documentation",
+      href: "/docs/monitoring/scheduled-scans-and-alerts",
+      categoryLabel: "Documentation",
+      description: "Track recurring domain trends through scheduled monthly rollups.",
+    },
+    {
+      title: "How to Check Your Website Security",
+      href: "/blog/how-to-check-your-website-security",
+      categoryLabel: "Workflow Guide",
+      description: "Maintain a simple recurring review cadence across TLS, headers, and DNS.",
+    },
+    {
+      title: "Solutions for Digital Agencies",
+      href: "/solutions/agencies",
+      categoryLabel: "Solution",
+      description: "Summarize client portfolio stability cleanly each billing cycle.",
+    },
+  ],
+  "bulk-website-import": [
+    {
+      title: "Adding and Verifying Domain Targets Docs",
+      href: "/docs/getting-started/adding-and-verifying-domains",
+      categoryLabel: "Documentation",
+      description: "Onboard domain lists safely while honoring authorization controls.",
+    },
+    {
+      title: "Authorized Scanning Policy",
+      href: "/authorized-scanning",
+      categoryLabel: "Policy",
+      description: "Review authorized scanning rules for multi-domain portfolios.",
+    },
+    {
+      title: "Solutions for Digital Agencies",
+      href: "/solutions/agencies",
+      categoryLabel: "Solution",
+      description: "Launch external baselines across entire client domain inventories quickly.",
+    },
+  ],
+  "bulk-csv-export": [
+    {
+      title: "Understanding SiteSecura Security Scores Docs",
+      href: "/docs/getting-started/understanding-security-scores",
+      categoryLabel: "Documentation",
+      description: "Analyze exported numerical score columns and severity distributions.",
+    },
+    {
+      title: "How to Check Your Website Security",
+      href: "/blog/how-to-check-your-website-security",
+      categoryLabel: "Audit Guide",
+      description: "Prioritize remediation across spreadsheets of multi-domain findings.",
+    },
+    {
+      title: "Solutions for Digital Agencies",
+      href: "/solutions/agencies",
+      categoryLabel: "Solution",
+      description: "Integrate exported scan inventories into internal client tracking.",
+    },
+  ],
+  "client-portfolio-management": [
+    {
+      title: "Agency White-Labeling & Team Permissions Docs",
+      href: "/docs/agency/team-roles-and-whitelabeling",
+      categoryLabel: "Documentation",
+      description: "Segment client workspaces and assign role-based access cleanly.",
+    },
+    {
+      title: "Solutions for Digital Agencies",
+      href: "/solutions/agencies",
+      categoryLabel: "Solution",
+      description: "Manage dozens of client websites cleanly without cross-client leaks.",
+    },
+    {
+      title: "Solutions for SaaS Startups",
+      href: "/solutions/saas-startups",
+      categoryLabel: "Solution",
+      description: "Group marketing, app, and API subdomains for clearer visibility.",
+    },
+  ],
+  "agency-support": [
+    {
+      title: "Agency White-Labeling & Team Roles Docs",
+      href: "/docs/agency/team-roles-and-whitelabeling",
+      categoryLabel: "Documentation",
+      description: "Onboarding reference for agency seats, branding, and exports.",
+    },
+    {
+      title: "Solutions for Digital Agencies",
+      href: "/solutions/agencies",
+      categoryLabel: "Solution",
+      description: "See how agencies operationalize website security retainers.",
+    },
+    {
+      title: "SiteSecura Service Availability & Status",
+      href: "/status",
+      categoryLabel: "Operations",
+      description: "Inspect live scanner, worker, and PDF service health.",
+    },
+  ],
 };

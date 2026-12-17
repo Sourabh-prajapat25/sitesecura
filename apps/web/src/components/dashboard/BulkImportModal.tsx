@@ -140,7 +140,7 @@ export function BulkImportModal({ isOpen, onClose, onSuccess }: BulkImportModalP
             <>
               {/* Instructions & Template */}
               <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-300 space-y-2">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2 font-bold text-slate-900 dark:text-white">
                     <Info className="w-4 h-4 text-sky-500 shrink-0" />
                     <span>CSV Format Requirements</span>
@@ -253,7 +253,7 @@ export function BulkImportModal({ isOpen, onClose, onSuccess }: BulkImportModalP
               </div>
 
               {/* Row-level breakdown table */}
-              <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden max-h-56 overflow-y-auto">
+              <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-x-auto max-h-56 overflow-y-auto">
                 <table className="w-full text-left text-xs">
                   <thead className="bg-slate-50 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800 text-slate-500">
                     <tr>

@@ -458,6 +458,7 @@ After reloading your web server configuration, test your endpoint immediately us
     ],
     relatedTools: [
       { title: "Security Headers Checker", href: "/tools/security-headers-checker", badge: "Header Tool" },
+      { title: "Security Header Config Generator", href: "/docs/tools/security-config-generator", badge: "Config Builder" },
       { title: "HTTP Status & Redirect Checker", href: "/tools/http-status-checker", badge: "Status Check" },
     ],
     content: `## Overview of Defensive HTTP Response Headers
@@ -579,6 +580,7 @@ After deploying these headers, run a targeted scan with the [Security Headers Ch
     ],
     relatedTools: [
       { title: "CSP Policy Analyzer", href: "/tools/csp-policy-analyzer", badge: "Policy Tool" },
+      { title: "Security Header Config Generator", href: "/docs/tools/security-config-generator", badge: "Config Builder" },
       { title: "Security Headers Checker", href: "/tools/security-headers-checker", badge: "Header Test" },
     ],
     content: `## What is a Content Security Policy?
@@ -1056,3 +1058,186 @@ export function getPrevNextArticles(
 
   return { prev, next };
 }
+
+export interface DocRelatedResource {
+  title: string;
+  href: string;
+  categoryLabel: string;
+}
+
+/**
+ * Curated cross-cluster links from technical documentation to educational guides,
+ * platform features, solutions, and trust methodology pages.
+ */
+export const DOC_RELATED_RESOURCES: Record<string, DocRelatedResource[]> = {
+  "first-security-scan": [
+    {
+      title: "What Is Website Security? A Complete Beginner's Guide",
+      href: "/blog/what-is-website-security-beginners-guide",
+      categoryLabel: "Foundational Guide",
+    },
+    {
+      title: "How to Check Your Website Security",
+      href: "/blog/how-to-check-your-website-security",
+      categoryLabel: "Audit Workflow",
+    },
+    {
+      title: "SiteSecura Security & Passive Methodology",
+      href: "/security",
+      categoryLabel: "Architecture",
+    },
+  ],
+  "understanding-security-scores": [
+    {
+      title: "How to Check Your Website Security",
+      href: "/blog/how-to-check-your-website-security",
+      categoryLabel: "Score Breakdown",
+    },
+    {
+      title: "AI Security Advisor Fix Roadmaps",
+      href: "/features/ai-security-advisor",
+      categoryLabel: "Platform Feature",
+    },
+    {
+      title: "Security Health Timeline",
+      href: "/features/security-health-timeline",
+      categoryLabel: "Platform Feature",
+    },
+  ],
+  "adding-and-verifying-domains": [
+    {
+      title: "Authorized Scanning & Permissible Targets",
+      href: "/authorized-scanning",
+      categoryLabel: "Policy",
+    },
+    {
+      title: "CSV Bulk Website Import",
+      href: "/features/bulk-website-import",
+      categoryLabel: "Platform Feature",
+    },
+    {
+      title: "Automated Background Monitoring",
+      href: "/features/automated-monitoring",
+      categoryLabel: "Platform Feature",
+    },
+  ],
+  "ssl-tls-certificates": [
+    {
+      title: "HTTPS vs SSL vs TLS: What's the Difference?",
+      href: "/blog/https-vs-ssl-vs-tls-difference",
+      categoryLabel: "SSL/TLS Guide",
+    },
+    {
+      title: "SSL Certificate Errors Explained: Causes & Fixes",
+      href: "/blog/ssl-certificate-errors-explained-causes-and-fixes",
+      categoryLabel: "Troubleshooting",
+    },
+    {
+      title: "How to Fix HTTP Not Redirecting to HTTPS",
+      href: "/blog/how-to-fix-http-not-redirecting-to-https",
+      categoryLabel: "Redirect Setup",
+    },
+  ],
+  "http-security-headers": [
+    {
+      title: "What Are Security Headers and Why Do They Matter?",
+      href: "/blog/what-are-security-headers-and-why-they-matter",
+      categoryLabel: "Overview Guide",
+    },
+    {
+      title: "How to Configure HSTS Without Breaking Subdomains",
+      href: "/blog/how-to-configure-hsts-without-breaking-subdomains",
+      categoryLabel: "HSTS Guide",
+    },
+    {
+      title: "Instant Header Drift Notifications",
+      href: "/features/change-notifications",
+      categoryLabel: "Platform Feature",
+    },
+  ],
+  "content-security-policy": [
+    {
+      title: "Content Security Policy (CSP) Guide for Developers",
+      href: "/blog/content-security-policy-csp-guide-for-developers",
+      categoryLabel: "CSP Implementation",
+    },
+    {
+      title: "Security Solutions for Developers & DevOps",
+      href: "/solutions/developers",
+      categoryLabel: "Solution",
+    },
+    {
+      title: "CSP Definition in Security Glossary",
+      href: "/glossary#content-security-policy",
+      categoryLabel: "Glossary",
+    },
+  ],
+  "dns-and-email-security": [
+    {
+      title: "What Is DMARC? A Practical Guide to Email Security",
+      href: "/blog/what-is-dmarc-guide-to-email-security",
+      categoryLabel: "DMARC Guide",
+    },
+    {
+      title: "SPF vs DKIM vs DMARC: Comparison & Alignment Guide",
+      href: "/blog/spf-vs-dkim-vs-dmarc-comparison-and-alignment-guide",
+      categoryLabel: "Email Auth Guide",
+    },
+    {
+      title: "Email Spoofing Defense for Small Businesses",
+      href: "/solutions/small-businesses",
+      categoryLabel: "Solution",
+    },
+  ],
+  "cookie-security-flags": [
+    {
+      title: "Securing Session Cookies: HttpOnly, Secure & SameSite",
+      href: "/blog/how-to-secure-session-cookies-httponly-secure-samesite",
+      categoryLabel: "Cookie Hardening",
+    },
+    {
+      title: "E-Commerce Checkout & Session Protection",
+      href: "/solutions/ecommerce",
+      categoryLabel: "Solution",
+    },
+    {
+      title: "Cookie Security Flags in Glossary",
+      href: "/glossary#cookie-flags",
+      categoryLabel: "Glossary",
+    },
+  ],
+  "scheduled-scans-and-alerts": [
+    {
+      title: "Automated Background Monitoring",
+      href: "/features/automated-monitoring",
+      categoryLabel: "Platform Feature",
+    },
+    {
+      title: "Automated Email Alerts",
+      href: "/features/email-alerts",
+      categoryLabel: "Platform Feature",
+    },
+    {
+      title: "Monthly Security Digest",
+      href: "/features/monthly-security-digest",
+      categoryLabel: "Platform Feature",
+    },
+  ],
+  "team-roles-and-whitelabeling": [
+    {
+      title: "Website Security for Digital Agencies",
+      href: "/solutions/agencies",
+      categoryLabel: "Solution",
+    },
+    {
+      title: "White-Label Custom Branding",
+      href: "/features/white-label-branding",
+      categoryLabel: "Platform Feature",
+    },
+    {
+      title: "Client Grouping & Portfolio Folders",
+      href: "/features/client-portfolio-management",
+      categoryLabel: "Platform Feature",
+    },
+  ],
+};

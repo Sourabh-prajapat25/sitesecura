@@ -1,28 +1,36 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import {
-  Palette,
-  Check,
-  Upload,
-  Trash2,
-  Image as ImageIcon,
-  FileText,
   AlertCircle,
-  Shield,
+  Check,
+  ExternalLink,
   Eye,
+  Image as ImageIcon,
   Loader2,
+  Palette,
+  RefreshCw,
+  RotateCcw,
+  Shield,
   Sparkles,
+  Trash2,
+  Upload,
+  X,
 } from "lucide-react";
 import { DashboardLayout } from "@/components/DashboardLayout";
-import { PageHeader } from "@/components/EmptyState";
+import {
+  DashboardLoadError,
+  DashboardLoadErrorBanner,
+  extractDashboardLoadError,
+} from "@/components/dashboard/DashboardLoadErrorBanner";
 import { UpgradeModal } from "@/components/UpgradeModal";
 import { LockedFeaturePreview } from "@/components/LockedFeaturePreview";
 import { api, resolveAssetUrl } from "@/lib/api";
-import { Organization, UserProfile } from "@/types";
-import { useAuth } from "@/components/auth/AuthProvider";
 import { canAccessWhiteLabel } from "@/lib/entitlements";
+import { useAuth } from "@/components/auth/AuthProvider";
 import { useToast } from "@/components/ui/Toast";
+import type { Organization, UserProfile } from "@/types";
 
 const COLOR_PRESETS = [
   { name: "SiteSecura Blue", hex: "#0284c7" },
@@ -33,69 +41,132 @@ const COLOR_PRESETS = [
   { name: "Crimson Defensive", hex: "#dc2626" },
 ];
 
+const DEFAULT_BRAND_NAME = "SiteSecura";
+const DEFAULT_PRIMARY_COLOR = "#0284c7";
+const DEFAULT_FOOTER_TEXT = "Website Security Should Be Simple.";
+
 export default function WhiteLabelPage() {
   const { isAuthenticated, loading: authLoading, plan } = useAuth();
   const { toast } = useToast();
-  const [profile, setProfile] = useState<UserProfile | null>(null);
-  const [org, setOrg] = useState<Organization | null>(null);
-  const [brandName, setBrandName] = useState("");
-  const [primaryColor, setPrimaryColor] = useState("#0284c7");
-  const [footerText, setFooterText] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [upgradeModalOpen, setUpgradeModalOpen] = useState(false);
-  const [saveSuccess, setSaveSuccess] = useState(false);
 
-  // Logo upload state
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [, setOrg] = useState<Organization | null>(null);
+  const [brandName, setBrandName] = useState("");
+  const [primaryColor, setPrimaryColor] = useState(DEFAULT_PRIMARY_COLOR);
+  const [footerText, setFooterText] = useState("");
+
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<DashboardLoadError | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [saveSuccess, setSaveSuccess] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [upgradeModalOpen, setUpgradeModalOpen] = useState(false);
+
+  // Logo management
   const [uploadingLogo, setUploadingLogo] = useState(false);
   const [logoError, setLogoError] = useState<string | null>(null);
   const [logoSuccess, setLogoSuccess] = useState<string | null>(null);
   const [localLogoPreview, setLocalLogoPreview] = useState<string | null>(null);
   const [imageLoadError, setImageLoadError] = useState(false);
+  const [deleteLogoConfirmOpen, setDeleteLogoConfirmOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const isRestricted = !canAccessWhiteLabel(plan);
+  const isOwnerOrAdmin =
+    !profile?.role ||
+    ["owner", "admin"].includes((profile.role || "").toLowerCase());
+
+  const loadBranding = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const res = await api.getCurrentUser();
+      setProfile(res.user);
+      setOrg(res.organization);
+      setBrandName(res.organization.brand_name || "");
+      setPrimaryColor(res.organization.primary_color || DEFAULT_PRIMARY_COLOR);
+      setFooterText(res.organization.footer_text || "");
+      if (res.organization.logo_url) {
+        setLocalLogoPreview(resolveAssetUrl(res.organization.logo_url));
+        setImageLoadError(false);
+      } else {
+        setLocalLogoPreview(null);
+        setImageLoadError(false);
+      }
+    } catch (err) {
+      setLoadError(extractDashboardLoadError(err, "Failed to load white-label settings."));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     if (!authLoading && isAuthenticated) {
-      const load = async () => {
-        try {
-          const res = await api.getCurrentUser();
-          setProfile(res.user);
-          setOrg(res.organization);
-          setBrandName(res.organization.brand_name || "");
-          setPrimaryColor(res.organization.primary_color || "#0284c7");
-          setFooterText(res.organization.footer_text || "");
-          if (res.organization.logo_url) {
-            setLocalLogoPreview(resolveAssetUrl(res.organization.logo_url));
-            setImageLoadError(false);
-          } else {
-            setLocalLogoPreview(null);
-            setImageLoadError(false);
-          }
-        } catch (e) {
-          console.error(e);
-        }
-      };
-      load();
+      void loadBranding();
     }
-  }, [authLoading, isAuthenticated]);
+  }, [authLoading, isAuthenticated, loadBranding]);
 
-  const isRestricted = !canAccessWhiteLabel(plan);
+  useEffect(() => {
+    if (!deleteLogoConfirmOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !uploadingLogo) setDeleteLogoConfirmOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [deleteLogoConfirmOpen, uploadingLogo]);
 
   const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!isOwnerOrAdmin) return;
+    const cleanHex = primaryColor.trim();
+    if (!/^#[0-9a-fA-F]{6}$/.test(cleanHex)) {
+      setFormError("Primary color must be a valid 6-digit hex code (e.g. #0284c7).");
+      return;
+    }
+
     setSaving(true);
+    setFormError(null);
     setSaveSuccess(false);
     try {
       const updated = await api.updateWhiteLabelSettings({
-        brand_name: brandName.trim() || undefined,
-        primary_color: primaryColor,
-        footer_text: footerText.trim() || undefined,
+        brand_name: brandName.trim() || DEFAULT_BRAND_NAME,
+        primary_color: cleanHex,
+        footer_text: footerText.trim() || DEFAULT_FOOTER_TEXT,
       });
       setOrg(updated);
       setSaveSuccess(true);
-      toast.success("Settings Saved", "Custom branding settings updated successfully.");
-      setTimeout(() => setSaveSuccess(false), 4000);
-    } catch (err: any) {
-      toast.error("Save Failed", err.message || "Failed to update branding settings.");
+      toast.success(
+        "Branding Saved",
+        "PDF exports will automatically compile using your updated agency identity."
+      );
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to update branding settings.";
+      setFormError(msg);
+      toast.error("Save Failed", msg);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleResetDefaults = async () => {
+    if (!isOwnerOrAdmin) return;
+    setBrandName(DEFAULT_BRAND_NAME);
+    setPrimaryColor(DEFAULT_PRIMARY_COLOR);
+    setFooterText(DEFAULT_FOOTER_TEXT);
+    setSaving(true);
+    setFormError(null);
+    setSaveSuccess(false);
+    try {
+      const updated = await api.updateWhiteLabelSettings({
+        brand_name: DEFAULT_BRAND_NAME,
+        primary_color: DEFAULT_PRIMARY_COLOR,
+        footer_text: DEFAULT_FOOTER_TEXT,
+      });
+      setOrg(updated);
+      setSaveSuccess(true);
+      toast.success("Defaults Restored", "Branding settings reset to SiteSecura defaults.");
+    } catch (err: unknown) {
+      setFormError(err instanceof Error ? err.message : "Failed to reset branding settings.");
     } finally {
       setSaving(false);
     }
@@ -103,10 +174,10 @@ export default function WhiteLabelPage() {
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
+    if (!file || !isOwnerOrAdmin) return;
 
     if (file.size > 2 * 1024 * 1024) {
-      setLogoError("File size exceeds 2MB limit. Please upload a smaller logo.");
+      setLogoError("File size exceeds the 2MB limit. Please choose a smaller logo.");
       return;
     }
 
@@ -122,22 +193,17 @@ export default function WhiteLabelPage() {
         setLocalLogoPreview(resolved ? `${resolved}?t=${Date.now()}` : null);
         setImageLoadError(false);
       }
-      setLogoSuccess("Logo uploaded successfully and applied to all client reports!");
-      setTimeout(() => setLogoSuccess(null), 4000);
-    } catch (err: any) {
-      setLogoError(err.message || "Failed to upload logo.");
+      setLogoSuccess("Logo uploaded and activated for new and recompiled PDF reports.");
+    } catch (err: unknown) {
+      setLogoError(err instanceof Error ? err.message : "Failed to upload logo.");
     } finally {
       setUploadingLogo(false);
-      if (fileInputRef.current) {
-        fileInputRef.current.value = "";
-      }
+      if (fileInputRef.current) fileInputRef.current.value = "";
     }
   };
 
-  const handleDeleteLogo = async () => {
-    if (!confirm("Are you sure you want to remove your custom agency logo? Reports will fall back to the standard vector logo.")) {
-      return;
-    }
+  const handleConfirmDeleteLogo = async () => {
+    if (!isOwnerOrAdmin) return;
     setUploadingLogo(true);
     setLogoError(null);
     try {
@@ -145,454 +211,470 @@ export default function WhiteLabelPage() {
       setOrg(updatedOrg);
       setLocalLogoPreview(null);
       setImageLoadError(false);
-      setLogoSuccess("Logo removed successfully.");
-      setTimeout(() => setLogoSuccess(null), 3000);
-    } catch (err: any) {
-      setLogoError(err.message || "Failed to delete logo.");
+      setDeleteLogoConfirmOpen(false);
+      setLogoSuccess("Custom agency logo removed. PDF reports will use default branding.");
+    } catch (err: unknown) {
+      setLogoError(err instanceof Error ? err.message : "Failed to delete logo.");
     } finally {
       setUploadingLogo(false);
     }
   };
 
+  const previewColor = /^#[0-9a-fA-F]{6}$/.test(primaryColor.trim())
+    ? primaryColor.trim()
+    : DEFAULT_PRIMARY_COLOR;
+  const displayBrand = brandName.trim() || DEFAULT_BRAND_NAME;
+  const displayFooter =
+    footerText.trim() || `${DEFAULT_FOOTER_TEXT} • ${displayBrand}`;
+
   return (
     <DashboardLayout>
-      <div className="space-y-6">
-        <PageHeader
-          title="Agency White-Label Branding"
-          description="Customize the brand identity, logo, and color theme displayed across generated client PDF security assessment reports."
-        />
+      <div className="space-y-6 pb-8">
+        {/* Header */}
+        <section
+          aria-labelledby="whitelabel-page-title"
+          className="flex flex-col xl:flex-row xl:items-center justify-between gap-4"
+        >
+          <div className="space-y-1.5 min-w-0">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1
+                id="whitelabel-page-title"
+                className="text-2xl sm:text-[30px] font-bold tracking-tight text-[var(--dashboard-text-primary)] leading-tight"
+              >
+                White Label Branding
+              </h1>
+              <span
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-semibold ${
+                  isRestricted
+                    ? "bg-[var(--dashboard-warning-bg)] text-[var(--dashboard-warning)] border-[var(--dashboard-warning-border)]"
+                    : "bg-[var(--dashboard-info-bg)] text-[var(--dashboard-cyan)] border-[var(--dashboard-info-border)]"
+                }`}
+              >
+                <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                {isRestricted ? "Agency Plan Exclusive" : "Active on PDF Exports"}
+              </span>
+            </div>
+            <p className="text-sm text-[var(--dashboard-text-secondary)] max-w-2xl">
+              Customize your agency logo, brand display name, primary accent color, and PDF footer across generated client security reports.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => void loadBranding()}
+              disabled={loading}
+              className="inline-flex items-center gap-1.5 h-10 px-3.5 rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)] hover:bg-[var(--dashboard-card-hover)] text-xs font-semibold text-[var(--dashboard-text-secondary)] hover:text-[var(--dashboard-text-primary)] cursor-pointer"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
+              <span>Refresh</span>
+            </button>
+
+            <Link
+              href="/dashboard/reports"
+              className="inline-flex items-center gap-1.5 h-10 px-3.5 rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)] hover:bg-[var(--dashboard-card-hover)] text-xs font-semibold text-[var(--dashboard-text-primary)]"
+            >
+              <span>Open Security Reports</span>
+              <ExternalLink className="w-3.5 h-3.5 text-[var(--dashboard-text-muted)]" aria-hidden="true" />
+            </Link>
+          </div>
+        </section>
 
         {isRestricted ? (
           <LockedFeaturePreview
             icon={Palette}
             badgeText="Agency Plan Exclusive"
-            title="Agency White-Label"
-            description="Deliver professional security assessments under your own agency brand with customizable client reports."
-            ctaText="Upgrade to Agency"
+            title="Agency White-Label Client Reports"
+            description="Replace default SiteSecura headers and branding inside PDF reports with your agency logo, brand name, accent hex color, and custom footer."
+            ctaText="Upgrade to Agency Plan"
             onUpgrade={() => setUpgradeModalOpen(true)}
           >
-            {/* Realistic Agency White-Label UI Preview */}
-            <div className="p-6 space-y-6">
-              {/* Top: Agency Customizer Simulation */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 p-4 bg-slate-50/80 dark:bg-slate-800/40 rounded-xl border border-slate-200/80 dark:border-slate-800">
-                <div className="space-y-1">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Active Agency Brand</span>
-                  <p className="font-bold text-slate-900 dark:text-white text-sm">Apex Cyber Intelligence</p>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">Custom logo & unbranded PDF delivery</p>
-                </div>
-                <div className="space-y-1">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Theme Color</span>
-                  <div className="flex items-center gap-2">
-                    <span className="w-4 h-4 rounded-full bg-emerald-600 ring-2 ring-emerald-200 dark:ring-emerald-800"></span>
-                    <span className="font-semibold text-slate-700 dark:text-slate-300 text-xs">Emerald Security (#059669)</span>
-                  </div>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">Accent color on badges, charts & covers</p>
-                </div>
-                <div className="space-y-1">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Client Recipient</span>
-                  <p className="font-bold text-slate-900 dark:text-white text-sm">Acme Digital Corporation</p>
-                  <p className="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold">White-label PDF ready for client delivery</p>
-                </div>
-              </div>
-
-              {/* Main: Branded Client Security Report Document Simulation */}
-              <div className="bg-white dark:bg-[#111C2E] rounded-xl border-2 border-slate-200/80 dark:border-slate-800 p-6 sm:p-8 shadow-sm space-y-6 max-w-3xl mx-auto">
-                {/* Report Header */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b-2 border-emerald-600/30">
-                  <div className="flex items-center gap-3">
-                    <div className="w-11 h-11 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-black text-lg shadow-sm">
-                      A
-                    </div>
-                    <div>
-                      <h3 className="font-black text-slate-900 dark:text-white text-base tracking-tight">APEX CYBER INTELLIGENCE</h3>
-                      <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 tracking-wider uppercase">Independent Cybersecurity Assessment</p>
-                    </div>
-                  </div>
-                  <div className="text-left sm:text-right space-y-0.5">
-                    <span className="text-[11px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">Report Ref</span>
-                    <p className="font-mono text-xs font-bold text-slate-800 dark:text-slate-200">#ACI-2026-8841</p>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">Audited: October 2026</p>
-                  </div>
-                </div>
-
-                {/* Client Metadata & Big Score */}
-                <div className="grid grid-cols-1 sm:grid-cols-12 gap-6 items-center p-5 rounded-xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-800">
-                  <div className="sm:col-span-7 space-y-1.5">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">Target Website & Organization</span>
-                    <h4 className="text-xl font-extrabold text-slate-900 dark:text-white">Acme Digital Corporation</h4>
-                    <p className="text-xs font-mono text-slate-600 dark:text-slate-400">https://acme-digital.example.com</p>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 pt-1 leading-relaxed">
-                      Comprehensive passive security evaluation covering perimeter headers, SSL/TLS cryptography, and DNS reputation.
-                    </p>
-                  </div>
-
-                  <div className="sm:col-span-5 text-center sm:border-l sm:border-slate-200 dark:sm:border-slate-800 sm:pl-6 space-y-1">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">Security Score</span>
-                    <div className="text-4xl font-black text-emerald-600 dark:text-emerald-400 tracking-tight">92 <span className="text-lg font-bold text-slate-400 dark:text-slate-500">/ 100</span></div>
-                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300">
-                      Grade A • Low Risk
-                    </span>
-                  </div>
-                </div>
-
-                {/* Verification Checklist Breakdown */}
-                <div className="space-y-3">
-                  <h5 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">Verified Inspection Areas</h5>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    <div className="p-3 rounded-lg bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800/60 flex items-center justify-between text-xs">
-                      <span className="font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-2">
-                        <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                        HTTPS & TLS 1.3
-                      </span>
-                      <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300">Valid (2048-bit)</span>
-                    </div>
-
-                    <div className="p-3 rounded-lg bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800/60 flex items-center justify-between text-xs">
-                      <span className="font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-2">
-                        <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                        Security Headers
-                      </span>
-                      <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300">HSTS, CSP, X-Frame</span>
-                    </div>
-
-                    <div className="p-3 rounded-lg bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800/60 flex items-center justify-between text-xs">
-                      <span className="font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-2">
-                        <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                        SPF & Email Auth
-                      </span>
-                      <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300">Configured</span>
-                    </div>
-
-                    <div className="p-3 rounded-lg bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-800/60 flex items-center justify-between text-xs">
-                      <span className="font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-2">
-                        <span className="w-4 h-4 rounded-full bg-amber-500 text-white font-bold flex items-center justify-center text-[10px] shrink-0">!</span>
-                        DMARC Enforcement
-                      </span>
-                      <span className="text-[11px] font-bold text-amber-700 dark:text-amber-300">Policy: p=none</span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Security Recommendations Snippet */}
-                <div className="p-3.5 rounded-lg bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 text-xs space-y-1">
-                  <p className="font-bold text-slate-800 dark:text-slate-200">Executive Recommendation:</p>
-                  <p className="text-slate-600 dark:text-slate-400 leading-relaxed text-[11px]">
-                    Strengthen DMARC policy from monitoring mode (<code className="text-slate-800 dark:text-slate-200 font-mono">p=none</code>) to quarantine (<code className="text-slate-800 dark:text-slate-200 font-mono">p=quarantine</code>) to protect domain reputation against phishing and unauthorized spoofing.
-                  </p>
-                </div>
-
-                {/* Branded Footer */}
-                <div className="pt-4 border-t border-slate-200 dark:border-slate-800 text-center text-[10px] text-slate-400 dark:text-slate-500 font-medium">
-                  CONFIDENTIAL ASSESSMENT • PREPARED BY APEX CYBER INTELLIGENCE FOR ACME DIGITAL CORPORATION • ALL RIGHTS RESERVED
-                </div>
-              </div>
+            <div className="p-6 text-xs text-[var(--dashboard-text-secondary)]">
+              Includes server-side branding cache invalidation so updated agency branding appears cleanly in regenerated PDF exports.
             </div>
           </LockedFeaturePreview>
+        ) : loadError ? (
+          <DashboardLoadErrorBanner
+            title="Could not load white-label settings"
+            error={loadError}
+            onRetry={() => void loadBranding()}
+          />
+        ) : loading ? (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <div className="lg:col-span-7 h-96 rounded-2xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card)] animate-pulse" />
+            <div className="lg:col-span-5 h-96 rounded-2xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card)] animate-pulse" />
+          </div>
         ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-            {/* Left Column (7 cols): Configuration Forms */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            {/* Left Column: Forms */}
             <div className="lg:col-span-7 space-y-6">
+              {!isOwnerOrAdmin && (
+                <div className="rounded-xl border border-[var(--dashboard-info-border)] bg-[var(--dashboard-info-bg)] px-4 py-3 text-xs text-[var(--dashboard-text-secondary)]">
+                  Read-only access: only organization Owners and Admins can modify white-label branding or logos.
+                </div>
+              )}
+
               {/* Logo Upload Card */}
-              <div className="bg-white dark:bg-[#111C2E] p-6 sm:p-7 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-5">
+              <section className="rounded-2xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card)] p-5 sm:p-6 shadow-[var(--dashboard-shadow-sm)] space-y-4">
                 <div>
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                    <ImageIcon className="w-4 h-4 text-sky-600 dark:text-sky-400" />
-                    Agency Logo Asset
-                  </h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                    Rendered in the header of all client PDF security reports and cover scorecards.
+                  <h2 className="text-sm font-bold text-[var(--dashboard-text-primary)] flex items-center gap-2">
+                    <ImageIcon className="w-4 h-4 text-[var(--dashboard-cyan)]" aria-hidden="true" />
+                    <span>Agency Logo Asset</span>
+                  </h2>
+                  <p className="text-xs text-[var(--dashboard-text-secondary)] mt-0.5">
+                    Rendered in PDF cover headers and scaled automatically (PNG, JPG, WebP, or SVG up to 2MB).
                   </p>
                 </div>
 
                 {logoError && (
-                  <div className="p-3 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 rounded-xl text-xs text-red-700 dark:text-red-300 flex items-center gap-2">
-                    <AlertCircle className="w-4 h-4 shrink-0" />
+                  <div className="p-3 rounded-xl border border-[var(--dashboard-critical-border)] bg-[var(--dashboard-critical-bg)] text-xs text-[var(--dashboard-critical)] flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
                     <span>{logoError}</span>
                   </div>
                 )}
 
                 {logoSuccess && (
-                  <div className="p-3 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-xl text-xs text-emerald-700 dark:text-emerald-300 flex items-center gap-2">
-                    <Check className="w-4 h-4 shrink-0" />
+                  <div className="p-3 rounded-xl border border-[var(--dashboard-success-border)] bg-[var(--dashboard-success-bg)] text-xs text-[var(--dashboard-success)] flex items-center gap-2">
+                    <Check className="w-4 h-4 shrink-0" aria-hidden="true" />
                     <span>{logoSuccess}</span>
                   </div>
                 )}
 
-                {/* Logo Preview & Action */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-200/80 dark:border-slate-800">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)]">
                   <div className="flex items-center gap-4">
-                    <div className="w-24 h-14 bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-700 p-1 flex items-center justify-center overflow-hidden shrink-0 shadow-2xs">
+                    <div className="w-24 h-14 bg-white rounded-xl border border-[var(--dashboard-border)] p-1.5 flex items-center justify-center overflow-hidden shrink-0">
                       {localLogoPreview && !imageLoadError ? (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img
                           src={localLogoPreview}
-                          alt="Agency Logo"
+                          alt="Agency Logo Preview"
                           onError={() => setImageLoadError(true)}
                           className="max-h-full max-w-full object-contain"
                         />
                       ) : imageLoadError ? (
-                        <span className="text-[10px] text-amber-600 dark:text-amber-400 font-medium text-center px-1">Logo preview unavailable</span>
+                        <span className="text-[10px] text-amber-600 font-medium text-center px-1">
+                          Preview unavailable
+                        </span>
                       ) : (
-                        <span className="text-[10px] text-slate-400 dark:text-slate-500 font-bold uppercase">No Logo</span>
+                        <span className="text-[10px] text-slate-400 font-bold uppercase">No Logo</span>
                       )}
                     </div>
                     <div>
-                      <p className="text-xs font-bold text-slate-900 dark:text-white">
-                        {localLogoPreview && !imageLoadError ? "Active Custom Logo" : "Default SiteSecura Logo"}
+                      <p className="text-xs font-semibold text-[var(--dashboard-text-primary)]">
+                        {localLogoPreview && !imageLoadError ? "Active Custom Logo" : "Default SiteSecura Mark"}
                       </p>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                        Supports PNG, JPG, or SVG. Maximum file size 2MB.
+                      <p className="text-[11px] text-[var(--dashboard-text-muted)]">
+                        Tenant-isolated storage with magic-byte verification
                       </p>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      accept="image/png,image/jpeg,image/svg+xml,image/webp"
-                      onChange={handleFileChange}
-                      className="hidden"
-                      id="agency-logo-file-input"
-                    />
-                    <button
-                      type="button"
-                      disabled={uploadingLogo}
-                      onClick={() => fileInputRef.current?.click()}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold rounded-xl shadow-2xs transition-colors cursor-pointer disabled:opacity-50"
-                    >
-                      {uploadingLogo ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-600 dark:text-sky-400" />
-                      ) : (
-                        <Upload className="w-3.5 h-3.5" />
-                      )}
-                      <span>{uploadingLogo ? "Uploading..." : localLogoPreview ? "Change Logo" : "Upload Logo"}</span>
-                    </button>
-
-                    {localLogoPreview && (
+                  {isOwnerOrAdmin && (
+                    <div className="flex items-center gap-2 shrink-0">
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept="image/png,image/jpeg,image/svg+xml,image/webp"
+                        onChange={handleFileChange}
+                        className="hidden"
+                        id="agency-logo-file-input"
+                      />
                       <button
                         type="button"
                         disabled={uploadingLogo}
-                        onClick={handleDeleteLogo}
-                        title="Remove custom logo"
-                        className="p-2 text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 rounded-xl transition-colors cursor-pointer disabled:opacity-50"
+                        onClick={() => fileInputRef.current?.click()}
+                        className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card)] hover:bg-[var(--dashboard-card-hover)] text-xs font-semibold text-[var(--dashboard-text-primary)] disabled:opacity-50 cursor-pointer"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        {uploadingLogo ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--dashboard-cyan)]" aria-hidden="true" />
+                        ) : (
+                          <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+                        )}
+                        <span>{uploadingLogo ? "Uploading..." : localLogoPreview ? "Replace Logo" : "Upload Logo"}</span>
                       </button>
-                    )}
+
+                      {localLogoPreview && (
+                        <button
+                          type="button"
+                          disabled={uploadingLogo}
+                          onClick={() => setDeleteLogoConfirmOpen(true)}
+                          aria-label="Remove custom agency logo"
+                          className="p-2 rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card)] hover:bg-[var(--dashboard-critical-bg)] text-[var(--dashboard-text-muted)] hover:text-[var(--dashboard-critical)] transition-colors cursor-pointer"
+                        >
+                          <Trash2 className="w-4 h-4" aria-hidden="true" />
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </section>
+
+              {/* Brand Identity Form */}
+              <section className="rounded-2xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card)] p-5 sm:p-6 shadow-[var(--dashboard-shadow-sm)] space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-sm font-bold text-[var(--dashboard-text-primary)] flex items-center gap-2">
+                      <Palette className="w-4 h-4 text-[var(--dashboard-cyan)]" aria-hidden="true" />
+                      <span>Brand Identity &amp; PDF Typography</span>
+                    </h2>
+                    <p className="text-xs text-[var(--dashboard-text-secondary)] mt-0.5">
+                      Properties consumed directly by SiteSecura&apos;s server-side PDF generator.
+                    </p>
                   </div>
-                </div>
-              </div>
 
-              {/* Branding Typography & Theme Form */}
-              <div className="bg-white dark:bg-[#111C2E] p-6 sm:p-7 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-6">
-                <div>
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                    <Palette className="w-4 h-4 text-sky-600 dark:text-sky-400" />
-                    Report Branding & Typography
-                  </h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                    Customize the corporate identity applied to the document cover and running headers.
-                  </p>
+                  {isOwnerOrAdmin && (
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => void handleResetDefaults()}
+                      className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)] hover:bg-[var(--dashboard-card-hover)] text-xs font-medium text-[var(--dashboard-text-secondary)] hover:text-[var(--dashboard-text-primary)] cursor-pointer"
+                    >
+                      <RotateCcw className="w-3 h-3" aria-hidden="true" />
+                      <span>Reset Defaults</span>
+                    </button>
+                  )}
                 </div>
 
-                {saveSuccess && (
-                  <div className="p-3 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-xl text-xs text-emerald-700 dark:text-emerald-300 font-semibold flex items-center gap-2">
-                    <Check className="w-4 h-4 shrink-0" />
-                    Branding settings updated successfully!
+                {formError && (
+                  <div className="p-3 rounded-xl border border-[var(--dashboard-critical-border)] bg-[var(--dashboard-critical-bg)] text-xs text-[var(--dashboard-critical)] flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>{formError}</span>
                   </div>
                 )}
 
-                <form onSubmit={handleSaveSettings} className="space-y-5 text-xs">
+                {saveSuccess && (
+                  <div className="p-3 rounded-xl border border-[var(--dashboard-success-border)] bg-[var(--dashboard-success-bg)] text-xs text-[var(--dashboard-success)] font-medium flex items-center gap-2">
+                    <Check className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>Custom branding saved. Download or recompile any PDF from Security Reports to verify.</span>
+                  </div>
+                )}
+
+                <form onSubmit={handleSaveSettings} className="space-y-4 text-xs">
                   <div>
-                    <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                    <label htmlFor="wl-brand-name" className="block font-semibold text-[var(--dashboard-text-primary)] mb-1.5">
                       Agency / Brand Display Name
                     </label>
                     <input
+                      id="wl-brand-name"
                       type="text"
+                      maxLength={120}
+                      disabled={!isOwnerOrAdmin}
                       value={brandName}
                       onChange={(e) => setBrandName(e.target.value)}
                       placeholder="e.g. Apex Security Consultants"
-                      className="w-full px-3.5 py-2.5 bg-slate-50/50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl text-xs focus:outline-none focus:border-sky-500 text-slate-900 dark:text-white focus:bg-white dark:focus:bg-slate-900"
+                      className="w-full h-10 px-3.5 rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-input)] text-sm text-[var(--dashboard-text-primary)] focus:outline-none focus:border-[var(--dashboard-cyan)] disabled:opacity-60"
                     />
-                    <span className="text-[11px] text-slate-400 mt-1 block">
-                      Replaces all default SiteSecura titles on page 1 of client assessment reports.
-                    </span>
                   </div>
 
                   <div>
-                    <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                      Primary Theme Color
-                    </label>
-                    <div className="flex flex-wrap items-center gap-3 mb-2">
+                    <span className="block font-semibold text-[var(--dashboard-text-primary)] mb-2">
+                      Primary Brand Color (PDF Accent &amp; Filename Brand)
+                    </span>
+                    <div className="flex flex-wrap items-center gap-2.5 mb-2.5">
                       {COLOR_PRESETS.map((p) => (
                         <button
                           key={p.hex}
                           type="button"
+                          disabled={!isOwnerOrAdmin}
                           onClick={() => setPrimaryColor(p.hex)}
-                          className={`w-7 h-7 rounded-full border-2 transition-transform cursor-pointer ${
+                          aria-label={p.name}
+                          title={p.name}
+                          className={`w-7 h-7 rounded-full border-2 transition-transform cursor-pointer disabled:opacity-50 ${
                             primaryColor.toLowerCase() === p.hex.toLowerCase()
-                              ? "scale-110 border-slate-900 dark:border-white shadow-sm"
-                              : "border-white dark:border-slate-800 hover:scale-105"
+                              ? "scale-110 border-[var(--dashboard-text-primary)]"
+                              : "border-[var(--dashboard-border)] hover:scale-105"
                           }`}
                           style={{ backgroundColor: p.hex }}
-                          title={p.name}
                         />
                       ))}
                     </div>
-                    <div className="flex items-center gap-3">
+
+                    <div className="flex items-center gap-2.5">
                       <input
                         type="color"
-                        value={primaryColor}
+                        disabled={!isOwnerOrAdmin}
+                        aria-label="Pick primary brand color"
+                        value={previewColor}
                         onChange={(e) => setPrimaryColor(e.target.value)}
-                        className="w-9 h-9 p-1 border border-slate-300 dark:border-slate-700 rounded-xl cursor-pointer bg-white dark:bg-slate-900"
+                        className="w-10 h-10 p-1 rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-input)] cursor-pointer"
                       />
                       <input
                         type="text"
+                        disabled={!isOwnerOrAdmin}
+                        aria-label="Hex color code"
                         value={primaryColor}
                         onChange={(e) => setPrimaryColor(e.target.value)}
-                        className="w-32 px-3 py-1.5 font-mono text-xs border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 rounded-xl uppercase text-slate-800 dark:text-slate-200"
+                        placeholder="#0284c7"
+                        className="w-36 h-10 px-3 font-mono text-xs rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-input)] text-[var(--dashboard-text-primary)] uppercase"
                       />
                     </div>
                   </div>
 
                   <div>
-                    <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                      Confidential Footer Notice & Tagline
+                    <label htmlFor="wl-footer-text" className="block font-semibold text-[var(--dashboard-text-primary)] mb-1.5">
+                      PDF Confidential Footer Notice
                     </label>
                     <textarea
+                      id="wl-footer-text"
                       rows={2}
+                      maxLength={280}
+                      disabled={!isOwnerOrAdmin}
                       value={footerText}
                       onChange={(e) => setFooterText(e.target.value)}
-                      placeholder="e.g. Prepared by Apex Security • security@apexagency.com"
-                      className="w-full px-3.5 py-2.5 bg-slate-50/50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl text-xs focus:outline-none focus:border-sky-500 text-slate-900 dark:text-white focus:bg-white dark:focus:bg-slate-900"
+                      placeholder="e.g. Prepared by Apex Cyber Defense • Confidential"
+                      className="w-full p-3 rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-input)] text-xs text-[var(--dashboard-text-primary)] focus:outline-none focus:border-[var(--dashboard-cyan)] disabled:opacity-60"
                     />
-                    <span className="text-[11px] text-slate-400 mt-1 block">
-                      Printed at the bottom of every page beside dynamic page numbering.
-                    </span>
                   </div>
 
-                  <button
-                    type="submit"
-                    disabled={saving}
-                    className="w-full py-2.5 bg-sky-600 hover:bg-sky-700 text-white font-semibold rounded-xl text-xs shadow-sm transition-colors disabled:opacity-50 cursor-pointer"
-                  >
-                    {saving ? "Saving Branding Changes..." : "Save Branding Settings"}
-                  </button>
+                  {isOwnerOrAdmin && (
+                    <button
+                      type="submit"
+                      disabled={saving}
+                      data-testid="save-white-label-btn"
+                      className="w-full h-10 rounded-xl bg-[var(--dashboard-primary)] hover:bg-[var(--dashboard-primary-hover)] text-xs font-semibold text-white transition-colors disabled:opacity-50 cursor-pointer"
+                    >
+                      {saving ? "Saving Branding Settings..." : "Save Branding Settings"}
+                    </button>
+                  )}
                 </form>
-              </div>
+              </section>
             </div>
 
-            {/* Right Column (5 cols): Live Interactive Client Report Preview Card */}
-            <div className="lg:col-span-5 sticky top-6 space-y-3">
+            {/* Right Column: Authentic PDF Paper Preview */}
+            <div className="lg:col-span-5 lg:sticky lg:top-6 space-y-3">
               <div className="flex items-center justify-between px-1">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700 dark:text-slate-300">
-                  <Eye className="w-4 h-4 text-sky-600 dark:text-sky-400" />
-                  <span>Live Client PDF Preview</span>
-                </div>
-                <span className="text-[10px] font-bold text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/50 px-2 py-0.5 rounded-full border border-sky-100 dark:border-sky-800 flex items-center gap-1">
-                  <Sparkles className="w-3 h-3" /> Real-time
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--dashboard-text-primary)]">
+                  <Eye className="w-4 h-4 text-[var(--dashboard-cyan)]" aria-hidden="true" />
+                  <span>PDF Cover Preview</span>
+                </span>
+                <span className="text-[11px] font-medium text-[var(--dashboard-text-muted)]">
+                  Mirrors PDF export properties
                 </span>
               </div>
 
-              {/* Realistic Report Preview Sheet */}
-              <div className="bg-white dark:bg-[#111C2E] rounded-2xl border border-slate-300/80 dark:border-slate-800 shadow-md p-6 space-y-5 text-slate-800 dark:text-slate-200 font-sans select-none">
-                {/* Simulated Report Header */}
-                <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
-                  <div className="flex items-center gap-3">
-                    <div className="h-8 max-w-[120px] flex items-center justify-start">
-                      {localLogoPreview && !imageLoadError ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={localLogoPreview}
-                          alt="Preview Logo"
-                          onError={() => setImageLoadError(true)}
-                          className="h-7 max-w-[120px] object-contain"
-                        />
-                      ) : (
-                        <div className="flex items-center gap-1.5 font-extrabold text-sm tracking-tight text-slate-900 dark:text-white">
-                          <Shield className="w-4 h-4 text-sky-600 dark:text-sky-400 fill-sky-100 dark:fill-sky-950" />
-                          <span>{brandName || "SiteSecura"}</span>
-                        </div>
-                      )}
-                    </div>
+              {/* Paper Sheet Preview (deliberately light paper surface matching printed PDF) */}
+              <div className="bg-white text-slate-900 rounded-2xl border border-[var(--dashboard-border)] shadow-[var(--dashboard-shadow)] p-6 space-y-5">
+                <div className="flex items-center justify-between pb-3 border-b border-slate-200">
+                  <div className="h-8 flex items-center">
+                    {localLogoPreview && !imageLoadError ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={localLogoPreview}
+                        alt="PDF Header Logo"
+                        onError={() => setImageLoadError(true)}
+                        className="h-7 max-w-[130px] object-contain"
+                      />
+                    ) : (
+                      <div className="flex items-center gap-1.5 font-extrabold text-sm text-slate-900">
+                        <Shield className="w-4 h-4" style={{ color: previewColor }} aria-hidden="true" />
+                        <span>{displayBrand}</span>
+                      </div>
+                    )}
                   </div>
-                  <span className="text-[9px] font-mono text-slate-400 dark:text-slate-500">RPT-2026-X7K2</span>
+                  <span className="text-[10px] font-mono text-slate-400">RPT-YYYYMMDD-XXXXXX</span>
                 </div>
 
-                {/* Colored Theme Bar */}
-                <div
-                  className="h-1.5 rounded-full transition-colors duration-300"
-                  style={{ backgroundColor: primaryColor }}
-                />
+                <div className="h-1.5 rounded-full" style={{ backgroundColor: previewColor }} />
 
-                {/* Report Title */}
                 <div className="space-y-1">
-                  <h4
-                    className="text-base font-extrabold tracking-tight transition-colors duration-300"
-                    style={{ color: primaryColor }}
-                  >
+                  <h3 className="text-base font-extrabold tracking-tight" style={{ color: previewColor }}>
                     Website Security Assessment Report
-                  </h4>
-                  <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                    Automated Defensive Posture, Infrastructure & Vulnerability Analysis
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    Automated Defensive Posture, Infrastructure &amp; Vulnerability Analysis
                   </p>
                 </div>
 
-                {/* Simulated Target Metadata Box */}
-                <div className="p-3 bg-slate-50/90 dark:bg-slate-800/40 rounded-xl border border-slate-200/80 dark:border-slate-800 text-[10px] space-y-1.5 font-medium">
-                  <div className="flex justify-between">
-                    <span className="text-slate-500 dark:text-slate-400">Assessed Target:</span>
-                    <span className="font-bold text-slate-900 dark:text-white">https://clientportal.acme.com</span>
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] space-y-1">
+                  <div className="flex justify-between gap-2">
+                    <span className="text-slate-500">Prepared By:</span>
+                    <span className="font-bold text-slate-900 truncate">{displayBrand}</span>
                   </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-500 dark:text-slate-400">Prepared By:</span>
-                    <span className="font-bold text-slate-900 dark:text-white truncate max-w-[150px]">
-                      {brandName || "SiteSecura"}
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-500 dark:text-slate-400">Evaluation Tier:</span>
-                    <span className="font-bold capitalize text-slate-900 dark:text-white">Agency Audit</span>
+                  <div className="flex justify-between gap-2">
+                    <span className="text-slate-500">Assessed Target:</span>
+                    <span className="font-semibold text-slate-800">https://client-domain.example</span>
                   </div>
                 </div>
 
-                {/* Scorecard Widget Preview */}
-                <div className="p-4 rounded-xl border border-slate-200/80 dark:border-slate-800 flex items-center justify-between bg-white dark:bg-slate-800/50 shadow-2xs">
+                <div className="p-4 rounded-xl border border-slate-200 flex items-center justify-between gap-3">
                   <div>
-                    <span className="text-[9px] font-bold text-slate-400 dark:text-slate-400 uppercase tracking-wider block">
-                      Overall Security Posture
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                      Posture Score
                     </span>
-                    <p className="text-2xl font-black text-slate-900 dark:text-white tracking-tight">94 / 100</p>
-                    <span className="inline-block mt-0.5 text-[9px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.2 rounded-full border border-emerald-200 dark:border-emerald-800">
-                      Low Risk • Excellent
-                    </span>
+                    <span className="text-2xl font-black text-slate-900">94 / 100</span>
                   </div>
-
-                  <div
-                    className="w-12 h-12 rounded-xl flex items-center justify-center text-white font-bold text-sm shadow-xs transition-colors duration-300"
-                    style={{ backgroundColor: primaryColor }}
+                  <span
+                    className="px-3 py-1.5 rounded-lg text-white font-bold text-xs"
+                    style={{ backgroundColor: previewColor }}
                   >
-                    A+
-                  </div>
+                    Good Posture
+                  </span>
                 </div>
 
-                {/* Simulated Page Footer */}
-                <div className="pt-3 border-t border-slate-200 dark:border-slate-800 text-[9px] text-slate-400 dark:text-slate-500 flex items-center justify-between font-mono">
-                  <span className="truncate max-w-[190px]">
-                    {footerText || `Website Security Assessment • ${brandName || "SiteSecura"}`}
-                  </span>
-                  <span>Page 1 of 6</span>
+                <div className="pt-3 border-t border-slate-200 text-[10px] text-slate-500 flex items-center justify-between gap-2 font-mono">
+                  <span className="truncate">{displayFooter}</span>
+                  <span className="shrink-0">Page 1 of 6</span>
                 </div>
               </div>
-
-              <p className="text-[11px] text-slate-400 dark:text-slate-500 text-center">
-                This preview dynamically adapts to your custom logo, brand color, and footer tagline.
-              </p>
             </div>
           </div>
         )}
       </div>
+
+      {/* Delete Logo Modal */}
+      {deleteLogoConfirmOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-logo-title"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+        >
+          <div
+            className="fixed inset-0 bg-[var(--dashboard-overlay)] backdrop-blur-xs"
+            onClick={() => {
+              if (!uploadingLogo) setDeleteLogoConfirmOpen(false);
+            }}
+            aria-hidden="true"
+          />
+          <div className="relative z-10 w-full max-w-md rounded-2xl border border-[var(--dashboard-border)] bg-[var(--dashboard-modal)] p-6 shadow-[var(--dashboard-shadow)] space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <h2 id="delete-logo-title" className="text-base font-bold text-[var(--dashboard-text-primary)]">
+                Remove Custom Agency Logo?
+              </h2>
+              <button
+                type="button"
+                disabled={uploadingLogo}
+                onClick={() => setDeleteLogoConfirmOpen(false)}
+                aria-label="Close modal"
+                className="p-1 text-[var(--dashboard-text-muted)] hover:text-[var(--dashboard-text-primary)] cursor-pointer"
+              >
+                <X className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+            <p className="text-xs text-[var(--dashboard-text-secondary)] leading-relaxed">
+              Future and recompiled PDF reports will fall back to the default SiteSecura vector mark until you upload a new custom logo.
+            </p>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={uploadingLogo}
+                onClick={() => setDeleteLogoConfirmOpen(false)}
+                className="h-9 px-4 rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)] text-xs font-semibold text-[var(--dashboard-text-primary)] cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={uploadingLogo}
+                onClick={() => void handleConfirmDeleteLogo()}
+                className="h-9 px-4 rounded-xl bg-[var(--dashboard-critical)] text-xs font-semibold text-white disabled:opacity-50 cursor-pointer"
+              >
+                {uploadingLogo ? "Removing..." : "Remove Logo"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <UpgradeModal
         isOpen={upgradeModalOpen}

@@ -16,13 +16,14 @@ export function ArticleTableOfContents({
   const [activeId, setActiveId] = useState<string>("");
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  useEffect(() => {
-    if (items.length === 0) return;
+  // Task 7.4: Display TOC only when at least 3 meaningful headings exist
+  const isVisible = items.length >= 3;
 
-    // Observe all headings matching item IDs
+  useEffect(() => {
+    if (!isVisible) return;
+
     const observer = new IntersectionObserver(
       (entries) => {
-        // Find visible intersecting headings
         for (const entry of entries) {
           if (entry.isIntersecting) {
             setActiveId(entry.target.id);
@@ -31,7 +32,7 @@ export function ArticleTableOfContents({
         }
       },
       {
-        rootMargin: "-80px 0% -60% 0%",
+        rootMargin: "-90px 0% -60% 0%",
         threshold: 0.1,
       }
     );
@@ -42,20 +43,28 @@ export function ArticleTableOfContents({
     });
 
     return () => observer.disconnect();
-  }, [items]);
+  }, [items, isVisible]);
 
-  if (items.length === 0) return null;
+  if (!isVisible) return null;
 
-  const handleLinkClick = (e: React.MouseEvent<HTMLAnchorElement>, id: string) => {
+  const handleLinkClick = (
+    e: React.MouseEvent<HTMLAnchorElement>,
+    id: string
+  ) => {
     e.preventDefault();
     const el = document.getElementById(id);
     if (el) {
-      const yOffset = -90; // Header offset
+      const prefersReducedMotion =
+        typeof window !== "undefined" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const yOffset = -92;
       const y = el.getBoundingClientRect().top + window.pageYOffset + yOffset;
-      window.scrollTo({ top: y, behavior: "smooth" });
+      window.scrollTo({
+        top: y,
+        behavior: prefersReducedMotion ? "auto" : "smooth",
+      });
       setActiveId(id);
       setMobileOpen(false);
-      // Update hash in browser without jumping
       history.pushState(null, "", `#${id}`);
     }
   };
@@ -69,15 +78,16 @@ export function ArticleTableOfContents({
         return (
           <li
             key={item.id}
-            className={`${isH3 ? "ml-3.5 pl-2 border-l border-slate-200" : ""}`}
+            className={isH3 ? "ml-3.5 pl-2.5 border-l border-[#DCE7F5]" : ""}
           >
             <a
               href={`#${item.id}`}
               onClick={(e) => handleLinkClick(e, item.id)}
-              className={`block py-1 transition-colors leading-relaxed ${
+              aria-current={isActive ? "location" : undefined}
+              className={`block py-1 transition-colors leading-relaxed rounded focus:outline-none focus:ring-2 focus:ring-[#155EEF] ${
                 isActive
-                  ? "text-sky-600 font-bold"
-                  : "text-slate-600 hover:text-slate-900"
+                  ? "text-[#155EEF] font-bold"
+                  : "text-[#475467] hover:text-[#101828]"
               }`}
             >
               {item.text}
@@ -92,28 +102,31 @@ export function ArticleTableOfContents({
     <>
       {/* Mobile Collapsible TOC */}
       {(variant === "both" || variant === "mobile") && (
-        <div className="lg:hidden my-6 bg-slate-50 border border-slate-200 rounded-2xl p-4 shadow-2xs">
+        <div className="lg:hidden my-5 bg-[#F8FAFC] border border-[#DCE7F5] rounded-2xl p-4">
           <button
             type="button"
             onClick={() => setMobileOpen(!mobileOpen)}
-            className="w-full flex items-center justify-between text-left font-bold text-xs uppercase tracking-wider text-slate-700 focus:outline-none"
+            className="w-full flex items-center justify-between text-left font-bold text-xs uppercase tracking-wider text-[#101828] focus:outline-none focus:ring-2 focus:ring-[#155EEF] rounded-lg px-1 py-1"
             aria-expanded={mobileOpen}
           >
-            <div className="flex items-center gap-2">
-              <List className="w-4 h-4 text-sky-600" />
+            <span className="flex items-center gap-2">
+              <List className="w-4 h-4 text-[#155EEF]" aria-hidden="true" />
               <span>Table of Contents ({items.length})</span>
-            </div>
+            </span>
             {mobileOpen ? (
-              <ChevronUp className="w-4 h-4 text-slate-400" />
+              <ChevronUp className="w-4 h-4 text-[#475467]" aria-hidden="true" />
             ) : (
-              <ChevronDown className="w-4 h-4 text-slate-400" />
+              <ChevronDown className="w-4 h-4 text-[#475467]" aria-hidden="true" />
             )}
           </button>
 
           {mobileOpen && (
-            <div className="mt-3 pt-3 border-t border-slate-200/80">
+            <nav
+              aria-label="Article sections"
+              className="mt-3 pt-3 border-t border-[#DCE7F5]"
+            >
               {renderLinks()}
-            </div>
+            </nav>
           )}
         </div>
       )}
@@ -122,16 +135,16 @@ export function ArticleTableOfContents({
       {(variant === "both" || variant === "desktop") && (
         <aside
           aria-label="Table of contents"
-          className="hidden lg:block sticky top-24 max-h-[calc(100vh-7rem)] overflow-y-auto w-64 xl:w-72 shrink-0 p-5 bg-white rounded-2xl border border-slate-200/90 shadow-2xs"
+          className="hidden lg:block sticky top-24 max-h-[calc(100vh-7rem)] overflow-y-auto w-64 xl:w-72 shrink-0 p-5 bg-white rounded-2xl border border-[#DCE7F5] shadow-[0_6px_24px_-14px_rgba(16,24,40,0.08)]"
         >
-          <div className="flex items-center gap-2 pb-3 mb-3 border-b border-slate-100 font-bold text-xs uppercase tracking-wider text-slate-900">
-            <List className="w-4 h-4 text-sky-600" />
-            <span>Table of Contents</span>
+          <div className="flex items-center gap-2 pb-3 mb-3 border-b border-[#DCE7F5] font-bold text-xs uppercase tracking-wider text-[#101828]">
+            <List className="w-4 h-4 text-[#155EEF]" aria-hidden="true" />
+            <span>On This Page</span>
           </div>
 
-          <div className="overflow-y-auto pr-1">
+          <nav aria-label="Article sections" className="overflow-y-auto pr-1">
             {renderLinks()}
-          </div>
+          </nav>
         </aside>
       )}
     </>

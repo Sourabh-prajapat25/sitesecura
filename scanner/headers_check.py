@@ -2,9 +2,23 @@
 Scanly Scanner Engine - Security Headers Check Module
 Inspects HSTS, CSP, X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy.
 """
-from typing import Dict, Any, List
+from typing import Dict, Any, List, Optional
 from .models import Finding, CheckStatus, Severity
 from .recommendations import get_recommendation
+
+
+def _extract_csp_frame_ancestors(csp_header: Optional[str]) -> Optional[str]:
+    """Extracts a non-empty 'frame-ancestors' directive from an enforced CSP header."""
+    if not csp_header:
+        return None
+    for raw_directive in csp_header.split(";"):
+        directive = raw_directive.strip()
+        if not directive:
+            continue
+        parts = directive.split(None, 1)
+        if parts[0].lower() == "frame-ancestors" and len(parts) == 2 and parts[1].strip():
+            return directive
+    return None
 
 
 def check_security_headers(headers: Dict[str, str]) -> Dict[str, Any]:
@@ -18,6 +32,8 @@ def check_security_headers(headers: Dict[str, str]) -> Dict[str, Any]:
     headers_data: Dict[str, Any] = {
         "hsts": norm_headers.get("strict-transport-security"),
         "csp": norm_headers.get("content-security-policy"),
+        "csp_report_only": norm_headers.get("content-security-policy-report-only"),
+        "csp_frame_ancestors": None,
         "x_frame_options": norm_headers.get("x-frame-options"),
         "x_content_type_options": norm_headers.get("x-content-type-options"),
         "referrer_policy": norm_headers.get("referrer-policy"),
@@ -25,6 +41,7 @@ def check_security_headers(headers: Dict[str, str]) -> Dict[str, Any]:
         "server": norm_headers.get("server"),
         "x_powered_by": norm_headers.get("x-powered-by"),
     }
+    headers_data["csp_frame_ancestors"] = _extract_csp_frame_ancestors(headers_data["csp"])
 
     # 1. HSTS (Strict-Transport-Security)
     if headers_data["hsts"]:
@@ -64,9 +81,14 @@ def check_security_headers(headers: Dict[str, str]) -> Dict[str, Any]:
             )
         )
 
-    # 2. Content-Security-Policy (CSP)
+    # 2. Content-Security-Policy (CSP) — distinguish enforced vs Report-Only
     if headers_data["csp"]:
         rec = get_recommendation("csp_present")
+        csp_preview = headers_data["csp"][:200] + "..." if len(headers_data["csp"]) > 200 else headers_data["csp"]
+        if headers_data["csp_report_only"]:
+            csp_summary = "Enforced Content-Security-Policy header restricts authorized resource origins (a Report-Only policy is also present)."
+        else:
+            csp_summary = "CSP header restricts authorized resource origins."
         findings.append(
             Finding(
                 check_type="csp",
@@ -75,12 +97,32 @@ def check_security_headers(headers: Dict[str, str]) -> Dict[str, Any]:
                 severity=Severity.INFO,
                 score_impact=0,
                 title="Content Security Policy Active",
-                summary="CSP header restricts authorized resource origins.",
+                summary=csp_summary,
                 why_it_matters=rec["why_it_matters"],
                 how_to_fix=rec["how_to_fix"],
                 estimated_fix_minutes=0,
                 documentation_url=rec["documentation_url"],
-                evidence=headers_data["csp"][:200] + "..." if len(headers_data["csp"]) > 200 else headers_data["csp"],
+                evidence=csp_preview,
+            )
+        )
+    elif headers_data["csp_report_only"]:
+        rec = get_recommendation("csp_report_only")
+        ro_val = headers_data["csp_report_only"]
+        ro_preview = ro_val[:160] + "..." if len(ro_val) > 160 else ro_val
+        findings.append(
+            Finding(
+                check_type="csp",
+                name="Content-Security-Policy",
+                status=CheckStatus.WARNING,
+                severity=Severity.MEDIUM,
+                score_impact=-8,
+                title=rec["title"],
+                summary="Only Content-Security-Policy-Report-Only is configured; enforced Content-Security-Policy protection is missing.",
+                why_it_matters=rec["why_it_matters"],
+                how_to_fix=rec["how_to_fix"],
+                estimated_fix_minutes=rec["estimated_fix_minutes"],
+                documentation_url=rec["documentation_url"],
+                evidence=f"Enforced 'Content-Security-Policy' not returned. Report-Only header observed: {ro_preview}",
             )
         )
     else:
@@ -102,22 +144,36 @@ def check_security_headers(headers: Dict[str, str]) -> Dict[str, Any]:
             )
         )
 
-    # 3. X-Frame-Options
-    if headers_data["x_frame_options"]:
+    # 3. Clickjacking Protection (X-Frame-Options or enforced CSP frame-ancestors)
+    xfo_val = headers_data["x_frame_options"]
+    frame_ancestors = headers_data["csp_frame_ancestors"]
+    if xfo_val or frame_ancestors:
+        if xfo_val and frame_ancestors:
+            cj_summary = f"Clickjacking protection is configured via X-Frame-Options ('{xfo_val}') and CSP ({frame_ancestors})."
+            cj_evidence = f"X-Frame-Options: {xfo_val} | Content-Security-Policy: {frame_ancestors}"
+            cj_doc = "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Content-Security-Policy/frame-ancestors"
+        elif xfo_val:
+            cj_summary = f"X-Frame-Options is set to '{xfo_val}'."
+            cj_evidence = xfo_val
+            cj_doc = "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/X-Frame-Options"
+        else:
+            cj_summary = f"Clickjacking protection is enforced via CSP directive ({frame_ancestors})."
+            cj_evidence = f"Content-Security-Policy: {frame_ancestors}"
+            cj_doc = "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Content-Security-Policy/frame-ancestors"
         findings.append(
             Finding(
                 check_type="x_frame_options",
-                name="X-Frame-Options",
+                name="X-Frame-Options / Clickjacking Protection",
                 status=CheckStatus.PASS,
                 severity=Severity.INFO,
                 score_impact=0,
                 title="Clickjacking Protection Configured",
-                summary=f"X-Frame-Options is set to '{headers_data['x_frame_options']}'.",
+                summary=cj_summary,
                 why_it_matters="Prevents site framing and clickjacking attacks.",
                 how_to_fix="Maintain current configuration.",
                 estimated_fix_minutes=0,
-                documentation_url="https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/X-Frame-Options",
-                evidence=headers_data["x_frame_options"],
+                documentation_url=cj_doc,
+                evidence=cj_evidence,
             )
         )
     else:
@@ -130,12 +186,12 @@ def check_security_headers(headers: Dict[str, str]) -> Dict[str, Any]:
                 severity=Severity.LOW,
                 score_impact=-4,
                 title=rec["title"],
-                summary="X-Frame-Options header is missing.",
+                summary="Neither X-Frame-Options nor enforced CSP frame-ancestors is configured.",
                 why_it_matters=rec["why_it_matters"],
                 how_to_fix=rec["how_to_fix"],
                 estimated_fix_minutes=rec["estimated_fix_minutes"],
                 documentation_url=rec["documentation_url"],
-                evidence="Header 'X-Frame-Options' not returned.",
+                evidence="Neither 'X-Frame-Options' nor enforced CSP 'frame-ancestors' returned.",
             )
         )
 
@@ -200,7 +256,7 @@ def check_security_headers(headers: Dict[str, str]) -> Dict[str, Any]:
             Finding(
                 check_type="referrer_policy",
                 name="Referrer-Policy",
-                status=CheckStatus.INFO,
+                status=CheckStatus.WARNING,
                 severity=Severity.LOW,
                 score_impact=-2,
                 title=rec["title"],

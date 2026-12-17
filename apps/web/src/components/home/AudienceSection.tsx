@@ -1,5 +1,6 @@
 import React from "react";
-import { Building2, Store, Code2, Rocket, ShoppingCart, CheckCircle2 } from "lucide-react";
+import Link from "next/link";
+import { Building2, Store, Code2, Rocket, ShoppingCart, CheckCircle2, ArrowRight } from "lucide-react";
 
 export function AudienceSection() {
   const audiences = [
@@ -7,6 +8,8 @@ export function AudienceSection() {
       icon: Building2,
       title: "Digital & Web Agencies",
       tagline: "Client Audits & White-Label Reporting",
+      href: "/solutions/agencies",
+      linkLabel: "Explore Agency Solutions",
       description:
         "Deliver professional, branded PDF security assessments to prospects and retainers. Monitor multi-client portfolios from one central dashboard.",
       benefits: [
@@ -19,6 +22,8 @@ export function AudienceSection() {
       icon: Store,
       title: "Small Business Owners",
       tagline: "Jargon-Free Website Protection",
+      href: "/solutions/small-businesses",
+      linkLabel: "Explore Small Business Security",
       description:
         "Protect your company website and reputation without hiring a full-time cybersecurity consultant. Receive simple, plain-English guidance and timely SSL renewal alerts.",
       benefits: [
@@ -31,6 +36,8 @@ export function AudienceSection() {
       icon: Code2,
       title: "Developers & DevOps",
       tagline: "Config-Ready Fixes for Your Stack",
+      href: "/solutions/developers",
+      linkLabel: "Explore Developer Tools",
       description:
         "Validate server response headers and TLS configurations across staging and production. Copy tested configuration blocks for Nginx, Apache, Caddy, and Cloudflare.",
       benefits: [
@@ -43,6 +50,8 @@ export function AudienceSection() {
       icon: Rocket,
       title: "SaaS Startups",
       tagline: "Compliance Readiness & Vendor Confidence",
+      href: "/solutions/saas-startups",
+      linkLabel: "Explore SaaS Solutions",
       description:
         "Establish an authoritative security posture baseline for enterprise vendor questionnaires, security assessments, and investor diligence.",
       benefits: [
@@ -55,6 +64,8 @@ export function AudienceSection() {
       icon: ShoppingCart,
       title: "E-Commerce Businesses",
       tagline: "Customer Trust & Session Integrity",
+      href: "/solutions/ecommerce",
+      linkLabel: "Explore E-Commerce Security",
       description:
         "Safeguard customer checkout flows and session tokens. Ensure payment pages enforce strict transport encryption and cookies cannot be intercepted.",
       benefits: [
@@ -69,58 +80,94 @@ export function AudienceSection() {
     <section
       id="who-its-for"
       aria-labelledby="audiences-heading"
-      className="reveal-on-scroll py-16 sm:py-20 lg:py-24 bg-white border-b border-slate-200/80 scroll-mt-24"
+      className="reveal-on-scroll py-14 sm:py-20 lg:py-24 bg-[#F5F8FF] border-b border-[#DCE7F5] scroll-mt-24"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="max-w-3xl mx-auto text-center space-y-4 mb-14">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-100/80 text-blue-800 text-xs font-bold border border-blue-200">
+        <div className="max-w-3xl mx-auto text-center space-y-4 mb-10 sm:mb-14">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-white text-[#0866E9] text-xs font-bold border border-[#DCE7F5] shadow-2xs">
             <span className="font-mono font-bold">SOLUTIONS</span>
           </div>
           <h2
             id="audiences-heading"
-            className="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-[#071426] tracking-tight leading-tight"
+            className="text-3xl sm:text-4xl lg:text-[42px] font-extrabold text-[#0B1733] tracking-tight leading-tight"
           >
             Built for Teams That Need Security Clarity
           </h2>
-          <p className="text-slate-600 text-base sm:text-lg leading-relaxed">
+          <p className="text-[#475569] text-base sm:text-lg leading-relaxed">
             From single entrepreneurs to enterprise web agencies, SiteSecura adapts to your security workflow with practical tools and clear findings.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-5 sm:gap-6 lg:gap-7">
           {audiences.map((aud, idx) => {
             const Icon = aud.icon;
+            const isPrimarySpotlight = idx === 0;
+            const isWideRow = idx >= 3;
+            const spanClass =
+              idx < 3
+                ? "lg:col-span-2"
+                : idx === 4
+                ? "md:col-span-2 lg:col-span-3"
+                : "lg:col-span-3";
             return (
               <div
                 key={idx}
-                className="reveal-card bg-[#F5F8FC] p-8 rounded-2xl border border-slate-200 shadow-xs hover:border-blue-400 hover:shadow-lg hover:-translate-y-1 transition-all duration-200 space-y-5 flex flex-col justify-between"
+                className={`reveal-card bg-white p-6 sm:p-7 rounded-2xl border transition-all duration-200 flex flex-col justify-between ${spanClass} ${
+                  isPrimarySpotlight
+                    ? "border-[#93BDF8] shadow-[0_14px_34px_-16px_rgba(8,102,233,0.16)]"
+                    : "border-[#DCE7F5] shadow-[0_8px_24px_-16px_rgba(11,23,51,0.08)] hover:border-[#93BDF8] hover:shadow-[0_14px_32px_-16px_rgba(8,102,233,0.16)]"
+                } hover:-translate-y-1`}
               >
-                <div className="space-y-4">
-                  <div className="w-12 h-12 rounded-xl bg-white text-[#1677FF] flex items-center justify-center border border-slate-200 shadow-2xs">
-                    <Icon className="w-6 h-6" />
+                <div className={isWideRow ? "grid grid-cols-1 sm:grid-cols-12 gap-5 items-start" : "space-y-4"}>
+                  <div className={isWideRow ? "sm:col-span-7 space-y-3" : "space-y-3.5"}>
+                    <div
+                      className={`w-11 h-11 rounded-xl flex items-center justify-center border ${
+                        isPrimarySpotlight
+                          ? "bg-[#0866E9] text-white border-[#0866E9]"
+                          : "bg-[#EAF2FF] text-[#0866E9] border-[#DCE7F5]"
+                      }`}
+                    >
+                      <Icon className="w-5 h-5" aria-hidden="true" />
+                    </div>
+
+                    <div>
+                      <h3 className="text-xl font-bold text-[#0B1733] tracking-tight">
+                        {aud.title}
+                      </h3>
+                      <span className="text-xs font-bold uppercase tracking-wider text-[#0866E9]">
+                        {aud.tagline}
+                      </span>
+                    </div>
+
+                    <p className="text-xs sm:text-sm text-[#475569] leading-relaxed">
+                      {aud.description}
+                    </p>
                   </div>
 
-                  <div>
-                    <h3 className="text-xl font-bold text-[#071426] tracking-tight">
-                      {aud.title}
-                    </h3>
-                    <span className="text-xs font-bold uppercase tracking-wider text-[#1677FF]">
-                      {aud.tagline}
-                    </span>
-                  </div>
-
-                  <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                    {aud.description}
-                  </p>
-
-                  <div className="space-y-2 pt-2 border-t border-slate-200/80">
+                  <div
+                    className={
+                      isWideRow
+                        ? "sm:col-span-5 bg-[#F8FBFF] p-4 rounded-xl border border-[#DCE7F5] space-y-2.5"
+                        : "space-y-2 pt-3 border-t border-[#DCE7F5]"
+                    }
+                  >
                     {aud.benefits.map((b, bIdx) => (
-                      <div key={bIdx} className="flex items-start gap-2 text-xs text-slate-700">
-                        <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
+                      <div key={bIdx} className="flex items-start gap-2 text-xs text-[#0B1733]">
+                        <CheckCircle2 className="w-4 h-4 text-[#16A34A] shrink-0 mt-0.5" aria-hidden="true" />
                         <span>{b}</span>
                       </div>
                     ))}
                   </div>
+                </div>
+
+                <div className="pt-4 mt-5 border-t border-[#DCE7F5]">
+                  <Link
+                    href={aud.href}
+                    className="min-h-[36px] inline-flex items-center gap-1.5 text-xs font-bold text-[#0866E9] hover:text-[#0652BD] transition-colors focus-visible:outline-none focus-visible:underline"
+                  >
+                    <span>{aud.linkLabel}</span>
+                    <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                  </Link>
                 </div>
               </div>
             );

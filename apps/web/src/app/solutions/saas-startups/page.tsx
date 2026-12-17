@@ -22,7 +22,7 @@ import {
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { JsonLd } from "@/components/JsonLd";
-import { getSiteUrl } from "@/lib/seo";
+import { getSiteUrl, buildSocialMetadata } from "@/lib/seo";
 import {
   SolutionBreadcrumb,
   SolutionHero,
@@ -31,37 +31,19 @@ import {
   SolutionWorkflow,
   SolutionAudienceSection,
   SolutionFaqAccordion,
+  SolutionRelatedResources,
   SolutionFinalCta,
 } from "@/components/solutions/SolutionSharedComponents";
 
 export function generateMetadata(): Metadata {
-  const siteUrl = getSiteUrl();
-  const title = "Website Security Solutions for SaaS Startups | SiteSecura";
-  const description =
-    "Defend your SaaS attack surface from launch to scale. Monitor app, docs, and API subdomains, detect posture drift, and prepare for enterprise vendor reviews.";
-  const canonical = `${siteUrl}/solutions/saas-startups`;
-
-  return {
-    title: {
-      absolute: title,
-    },
-    description,
-    alternates: {
-      canonical,
-    },
-    openGraph: {
-      title,
-      description,
-      url: canonical,
-      siteName: "SiteSecura",
-      type: "website",
-    },
-    twitter: {
-      card: "summary_large_image",
-      title,
-      description,
-    },
-  };
+  return buildSocialMetadata({
+    title: "Website Security Solutions for SaaS Startups | SiteSecura",
+    description:
+      "Defend your SaaS attack surface from launch to scale. Monitor app, docs, and API subdomains, detect posture drift, and prepare for enterprise vendor reviews.",
+    path: "/solutions/saas-startups",
+    preset: "monitoring",
+    absoluteTitle: true,
+  });
 }
 
 const SAAS_PROBLEMS = [
@@ -489,6 +471,50 @@ export default function SaasStartupsSolutionsPage() {
           eyebrow="SAAS SECURITY FAQS"
           heading="Frequently Asked Questions by SaaS Founders & CTOs"
           faqs={SAAS_FAQS}
+        />
+
+        {/* Related Tools, Features & Guides */}
+        <SolutionRelatedResources
+          heading="AppSec Tools, Features & Guides for SaaS Teams"
+          description="Standardize browser protections, detect post-deploy regressions, and document passive security posture across domains."
+          items={[
+            {
+              category: "Tool",
+              title: "Website Security Checker",
+              description: "Audit production marketing and application domains across SSL, headers, cookies, and DNS.",
+              href: "/tools/website-security-checker",
+            },
+            {
+              category: "Tool",
+              title: "CSP Policy Analyzer",
+              description: "Validate Content-Security-Policy rules against W3C Level 3 checks safely.",
+              href: "/tools/csp-policy-analyzer",
+            },
+            {
+              category: "Feature",
+              title: "Instant Change Notifications",
+              description: "Catch accidental header drops or DNS modifications immediately after deployments.",
+              href: "/features/change-notifications",
+            },
+            {
+              category: "Feature",
+              title: "AI Security Advisor",
+              description: "Generate prioritized remediation context for findings identified on public endpoints.",
+              href: "/features/ai-security-advisor",
+            },
+            {
+              category: "Documentation",
+              title: "Content Security Policy (CSP) Docs",
+              description: "Detailed technical reference on CSP directives and injection mitigation.",
+              href: "/docs/security-checks/content-security-policy",
+            },
+            {
+              category: "Guide",
+              title: "SiteSecura Security & Methodology",
+              description: "Review how passive external inspection works without affecting customer traffic.",
+              href: "/security",
+            },
+          ]}
         />
 
         {/* Final CTA */}

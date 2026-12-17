@@ -47,9 +47,10 @@ def normalize_domain(input_target: str) -> str:
     elif "://" in target:
         raise SSRFValidationError(f"Unsupported URL scheme in target: {input_target}")
 
-    # Remove trailing paths or query params if any
-    if "/" in target:
-        target = target.split("/")[0]
+    # Remove trailing paths, query params, or fragments if any
+    for sep in ("/", "?", "#"):
+        if sep in target:
+            target = target.split(sep, 1)[0]
 
     # Remove port if specified
     if ":" in target and not target.startswith("["):  # not raw ipv6

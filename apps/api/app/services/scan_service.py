@@ -3,14 +3,23 @@ Scanly API - Scan Service
 Orchestrates scan execution, database persistence, recommendation mapping, and report generation.
 """
 import os
+import sys
 import uuid
 import logging
 from datetime import datetime, timezone
 from typing import Optional, List, Dict, Any
+
+# Ensure project root (containing 'scanner' package) is on python path when invoked from apps/api
+_current_dir = os.path.dirname(os.path.abspath(__file__))
+_project_root = os.path.abspath(os.path.join(_current_dir, "..", "..", "..", ".."))
+if _project_root not in sys.path:
+    sys.path.insert(0, _project_root)
+
 from sqlalchemy import select, desc, delete
 from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.clock import get_current_time
+from app.core.sanitization import sanitize_monitoring_error
 from app.models.scan import Scan, ScanCheck, Report
 from app.models.website import Website
 from app.models.user import Organization, User
@@ -19,6 +28,71 @@ from app.core.permissions import normalize_plan_name
 from app.services.pdf_service import generate_pdf_report
 from scanner.runner import run_security_scan
 from scanner.models import ScanResult, CheckStatus
+
+logger = logging.getLogger(__name__)
+
+
+def _dispatch_scan_completion_notifications(
+    sync_db: Session,
+    *,
+    scan: Optional[Scan],
+    target_org_id: Optional[uuid.UUID],
+) -> None:
+    """
+    Dispatches asynchronous scan completion emails through EMAIL-3 ONLY for committed,
+    completed authenticated manual/deep scans (never failed, cancelled, public, or recurring
+    monitoring scans which already have dedicated change alerts).
+    """
+    if scan is None or scan.status != "completed" or target_org_id is None:
+        return
+    if (scan.scan_type or "").strip().lower() not in ("manual", "deep"):
+        return
+
+    from app.services.email_dispatch_service import (
+        EmailDispatchService,
+        resolve_org_alert_recipients,
+    )
+
+    try:
+        recipients = resolve_org_alert_recipients(sync_db, target_org_id)
+        score_val = int(scan.score or 0)
+        risk_val = str(scan.risk_level or "Unknown")
+        passed_val = int(scan.passed_checks_count or 0)
+        total_val = int(scan.total_checks_count or 0)
+
+        for rec in recipients:
+            EmailDispatchService.dispatch_email(
+                sync_db,
+                recipient_email=rec["email"],
+                subject=f"Security Scan Completed for {scan.domain} — Score: {score_val}/100",
+                text_content=(
+                    f"Security scan completed for {scan.domain}. "
+                    f"Score: {score_val}/100 ({risk_val})."
+                ),
+                category="monitoring",
+                scope="scan_completion",
+                event_key=f"scan:{scan.id}:completed",
+                template_id="scan_completion",
+                template_context={
+                    "domain": scan.domain,
+                    "score": score_val,
+                    "risk_level": risk_val,
+                    "scan_id": str(scan.id),
+                    "passed_checks": passed_val,
+                    "total_checks": total_val,
+                },
+                organization_id=target_org_id,
+                user_id=rec["user_id"],
+                user_preferences=rec["preferences"],
+                alert_type="scan_completion",
+                commit=True,
+            )
+    except Exception as exc:
+        logger.warning(
+            "email_metric=scan_completion_dispatch_failed scan_id=%s error_type=%s",
+            scan.id,
+            type(exc).__name__,
+        )
 from scanner.network import SafeNetworkConfig
 
 logger = logging.getLogger(__name__)
@@ -45,9 +119,12 @@ def execute_scan_job(scan_id: uuid.UUID, sync_db: Session) -> Scan:
         logger.info(f"Scan {scan_id} is already completed. Skipping redundant execution.")
         return scan
 
-    # State transition guard: Never re-run a terminal failed scan
+    # State transition guard: Never re-run a terminal failed or cancelled scan
     if scan.status == "failed" and scan.completed_at is not None:
         logger.info(f"Scan {scan_id} is already in terminal failed state. Skipping.")
+        return scan
+    if scan.status in ("canceled", "cancelled"):
+        logger.info(f"Scan {scan_id} was cancelled before execution. Skipping.")
         return scan
 
     scan.status = "running"
@@ -57,6 +134,17 @@ def execute_scan_job(scan_id: uuid.UUID, sync_db: Session) -> Scan:
 
     try:
         # Build safe network configuration from application settings
+        configured_dns = (
+            [ns.strip() for ns in settings.SCANNER_DNS_NAMESERVERS.split(",") if ns.strip()]
+            if settings.SCANNER_DNS_NAMESERVERS
+            else None
+        )
+        fallback_dns = tuple(
+            ns.strip()
+            for ns in (settings.SCANNER_DNS_FALLBACK_NAMESERVERS or "1.1.1.1,8.8.8.8").split(",")
+            if ns.strip()
+        ) or ("1.1.1.1", "8.8.8.8")
+
         net_config = SafeNetworkConfig(
             max_redirects=settings.SCANNER_MAX_REDIRECTS,
             max_response_bytes=settings.SCANNER_MAX_RESPONSE_BYTES,
@@ -65,6 +153,11 @@ def execute_scan_job(scan_id: uuid.UUID, sync_db: Session) -> Scan:
             write_timeout=settings.SCANNER_WRITE_TIMEOUT,
             pool_timeout=settings.SCANNER_POOL_TIMEOUT,
             total_timeout=settings.SCANNER_TIMEOUT_SECONDS,
+            dns_nameservers=configured_dns,
+            allow_public_dns_fallback=settings.SCANNER_DNS_ALLOW_PUBLIC_FALLBACK,
+            dns_fallback_nameservers=fallback_dns,
+            dns_per_server_timeout=settings.SCANNER_DNS_PER_SERVER_TIMEOUT,
+            dns_query_timeout=settings.SCANNER_DNS_QUERY_TIMEOUT,
         )
         # Support artificial delay for test failure injection (e.g. worker kill mid-scan)
         scan_delay = os.getenv("MONITORING_TEST_SCAN_DELAY")
@@ -93,6 +186,24 @@ def execute_scan_job(scan_id: uuid.UUID, sync_db: Session) -> Scan:
         scan.scan_duration_ms = scan_res.scan_duration_ms
         scan.completed_at = get_current_time()
         scan.error_message = scan_res.error_message
+
+        existing_meta = dict(scan.scan_metadata) if isinstance(scan.scan_metadata, dict) else {}
+        if getattr(scan_res, "scan_metadata", None):
+            existing_meta.update(scan_res.scan_metadata)
+        existing_meta.setdefault("scanner_version", getattr(scan_res, "scanner_version", "1.2.0"))
+        existing_meta.setdefault("scoring_version", getattr(scan_res, "scoring_version", "1.1.0"))
+        existing_meta["environment"] = settings.ENVIRONMENT
+        if getattr(scan_res, "availability_probe", None):
+            probe = scan_res.availability_probe
+            existing_meta["availability_probe"] = {
+                "ssrf_rejected": bool(probe.get("ssrf_rejected", False)),
+                "http_available": bool(probe.get("http_available", False)),
+                "https_available": bool(probe.get("https_available", False)),
+                "http_status": probe.get("http_status"),
+                "https_status": probe.get("https_status"),
+                "error_code": str(probe.get("error_code"))[:100] if probe.get("error_code") else None,
+            }
+        scan.scan_metadata = existing_meta
 
         # Idempotency guard: Purge any partial/existing checks for this scan_id to prevent duplicates on retry
         sync_db.execute(delete(ScanCheck).where(ScanCheck.scan_id == scan.id))
@@ -148,10 +259,14 @@ def execute_scan_job(scan_id: uuid.UUID, sync_db: Session) -> Scan:
         try:
             storage_dir = os.path.abspath(settings.STORAGE_PATH)
             pdf_path = generate_pdf_report(scan, check_models, org=org, plan=plan, output_directory=storage_dir)
+            pdf_size = os.path.getsize(pdf_path) if os.path.exists(pdf_path) else None
             rep_stmt = select(Report).where(Report.scan_id == scan.id)
             existing_report = sync_db.execute(rep_stmt).scalar_one_or_none()
             if existing_report:
+                if not existing_report.website_id and scan.website_id:
+                    existing_report.website_id = scan.website_id
                 existing_report.pdf_path = pdf_path
+                existing_report.file_size_bytes = pdf_size
             else:
                 report = Report(
                     id=uuid.uuid4(),
@@ -160,27 +275,39 @@ def execute_scan_job(scan_id: uuid.UUID, sync_db: Session) -> Scan:
                     website_id=scan.website_id,
                     report_number=f"RPT-{scan.created_at.strftime('%Y%m%d')}-{scan.id.hex[:6].upper()}",
                     pdf_path=pdf_path,
+                    file_size_bytes=pdf_size,
                 )
                 sync_db.add(report)
         except Exception as e:
-            logger.error(f"PDF generation failed for scan {scan.id}: {e}")
+            logger.error(f"PDF generation failed for scan {scan.id}: {sanitize_monitoring_error(str(e))}")
 
         sync_db.commit()
-        logger.info(f"Scan {scan.id} for {scan.domain} completed successfully with score {scan.score}.")
+        _dispatch_scan_completion_notifications(
+            sync_db,
+            scan=scan,
+            target_org_id=scan.organization_id or target_org_id,
+        )
+        logger.info(
+            f"Scan {scan.id} (website_id={scan.website_id}) completed successfully with score {scan.score}."
+        )
         return scan
 
     except Exception as e:
-        logger.exception(f"Scan execution failed for scan {scan_id}: {e}")
+        safe_err = sanitize_monitoring_error(str(e), max_length=500)
+        logger.error(
+            f"Scan execution failed for scan {scan_id} "
+            f"(website_id={scan.website_id if scan else 'unknown'}): {safe_err}"
+        )
         if scan and scan.status != "completed":
             scan.status = "failed"
-            scan.error_message = str(e)
+            scan.error_message = safe_err
             scan.completed_at = get_current_time()
             if scan.organization_id:
                 try:
                     from app.services.entitlement_service import refund_scan_quota_sync
                     refund_scan_quota_sync(sync_db, scan.organization_id, scan=scan)
                 except Exception as q_err:
-                    logger.warning(f"Could not refund quota for failed scan {scan_id}: {q_err}")
+                    logger.warning(f"Could not refund quota for failed scan {scan_id}: {sanitize_monitoring_error(str(q_err))}")
             sync_db.commit()
         return scan
 
@@ -208,9 +335,12 @@ def execute_deep_scan_job(scan_id: uuid.UUID, sync_db: Session) -> Optional[Scan
         logger.info(f"Deep scan {scan_id} is already completed. Skipping redundant execution.")
         return scan
 
-    # State transition guard: Never re-run a terminal failed scan
+    # State transition guard: Never re-run a terminal failed or cancelled scan
     if scan.status == "failed" and scan.completed_at is not None:
         logger.info(f"Deep scan {scan_id} is already in terminal failed state. Skipping.")
+        return scan
+    if scan.status in ("canceled", "cancelled"):
+        logger.info(f"Deep scan {scan_id} was cancelled before execution. Skipping.")
         return scan
 
     scan.status = "running"
@@ -306,10 +436,14 @@ def execute_deep_scan_job(scan_id: uuid.UUID, sync_db: Session) -> Optional[Scan
         try:
             storage_dir = os.path.abspath(settings.STORAGE_PATH)
             pdf_path = generate_pdf_report(scan, check_models, org=org, plan=plan, output_directory=storage_dir)
+            pdf_size = os.path.getsize(pdf_path) if os.path.exists(pdf_path) else None
             rep_stmt = select(Report).where(Report.scan_id == scan.id)
             existing_report = sync_db.execute(rep_stmt).scalar_one_or_none()
             if existing_report:
+                if not existing_report.website_id and scan.website_id:
+                    existing_report.website_id = scan.website_id
                 existing_report.pdf_path = pdf_path
+                existing_report.file_size_bytes = pdf_size
             else:
                 report = Report(
                     id=uuid.uuid4(),
@@ -318,26 +452,38 @@ def execute_deep_scan_job(scan_id: uuid.UUID, sync_db: Session) -> Optional[Scan
                     website_id=scan.website_id,
                     report_number=f"RPT-{scan.created_at.strftime('%Y%m%d')}-{scan.id.hex[:6].upper()}",
                     pdf_path=pdf_path,
+                    file_size_bytes=pdf_size,
                 )
                 sync_db.add(report)
         except Exception as e:
-            logger.warning(f"Deep scan PDF generation skipped or failed: {e}")
+            logger.warning(f"Deep scan PDF generation skipped or failed for scan {scan.id}: {sanitize_monitoring_error(str(e))}")
 
         sync_db.commit()
-        logger.info(f"Deep Scan {scan.id} for {scan.domain} completed successfully with score {scan.score}.")
+        _dispatch_scan_completion_notifications(
+            sync_db,
+            scan=scan,
+            target_org_id=scan.organization_id or target_org_id,
+        )
+        logger.info(
+            f"Deep Scan {scan.id} (website_id={scan.website_id}) completed successfully with score {scan.score}."
+        )
         return scan
 
     except Exception as e:
-        logger.exception(f"Deep scan execution failed for scan {scan_id}: {e}")
+        safe_err = sanitize_monitoring_error(str(e), max_length=500)
+        logger.error(
+            f"Deep scan execution failed for scan {scan_id} "
+            f"(website_id={scan.website_id if scan else 'unknown'}): {safe_err}"
+        )
         if scan and scan.status != "completed":
             scan.status = "failed"
-            scan.error_message = str(e)
+            scan.error_message = safe_err
             scan.completed_at = get_current_time()
             if scan.organization_id:
                 try:
                     from app.services.entitlement_service import refund_scan_quota_sync
                     refund_scan_quota_sync(sync_db, scan.organization_id, scan=scan)
                 except Exception as q_err:
-                    logger.warning(f"Could not refund quota for failed deep scan {scan_id}: {q_err}")
+                    logger.warning(f"Could not refund quota for failed deep scan {scan_id}: {sanitize_monitoring_error(str(q_err))}")
             sync_db.commit()
         return scan

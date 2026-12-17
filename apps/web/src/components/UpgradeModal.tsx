@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useModalDialogFocus } from "@/components/security-checks/AiAdvisorCommon";
 import {
   X,
   Sparkles,
@@ -23,6 +24,8 @@ import { useAuth } from "@/components/auth/AuthProvider";
 import { api } from "@/lib/api";
 import { getPricingPlans } from "@/lib/constants";
 import { normalizePlan } from "@/lib/entitlements";
+import { normalizeCurrencyParam, readPreferredCurrency } from "@/lib/currency";
+import { initiatePaidCheckout } from "@/lib/checkout";
 import { RazorpayCheckoutModal } from "@/components/pricing/RazorpayCheckoutModal";
 import { CheckoutSessionResponse, SubscriptionPlan } from "@/types";
 
@@ -241,7 +244,17 @@ export function UpgradeModal({
   const [isRazorpayModalOpen, setIsRazorpayModalOpen] = useState(false);
   const [razorpayData, setRazorpayData] = useState<CheckoutSessionResponse | null>(null);
 
-  // Sync user's existing subscription currency if available
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const closeBtnRef = useRef<HTMLButtonElement>(null);
+
+  useModalDialogFocus({
+    isOpen: isOpen && !isRazorpayModalOpen,
+    onClose,
+    dialogRef,
+    initialFocusRef: closeBtnRef,
+  });
+
+  // Sync user's existing subscription currency (locked for active paid tiers; fallback to preferred currency on Free)
   useEffect(() => {
     if (!isOpen || !isAuthenticated) return;
     let isMounted = true;
@@ -249,14 +262,23 @@ export function UpgradeModal({
       .getBilling()
       .then((billing) => {
         if (!isMounted) return;
-        if (billing?.currency === "usd") {
-          setCurrency("usd");
-        } else if (billing?.currency === "inr") {
-          setCurrency("inr");
+        const hasPaid =
+          billing?.plan &&
+          billing.plan !== "free" &&
+          billing?.status &&
+          billing.status !== "canceled" &&
+          billing.status !== "expired";
+        const serverCurr = normalizeCurrencyParam(billing?.currency);
+        if (hasPaid && serverCurr) {
+          setCurrency(serverCurr);
+        } else {
+          const prefCurr = readPreferredCurrency();
+          setCurrency(prefCurr || serverCurr || "inr");
         }
       })
       .catch(() => {
-        // Fallback to INR default
+        const prefCurr = readPreferredCurrency();
+        if (prefCurr) setCurrency(prefCurr);
       });
     return () => {
       isMounted = false;
@@ -297,13 +319,16 @@ export function UpgradeModal({
   const currencySymbol = currency === "inr" ? "₹" : "$";
   const isYearly = interval === "year";
 
+  const amountLocale = currency === "inr" ? "en-IN" : "en-US";
+  const inFlightRef = useRef<boolean>(false);
+
   const getPlanPriceFormatted = (pId: "basic" | "pro" | "agency"): string => {
     const item = pricingPlans.find((p) => p.id === pId);
     if (!item) return "";
     if (isYearly) {
-      return `${currencySymbol}${item.yearlyAnnualTotal.toLocaleString()}/yr`;
+      return `${currencySymbol}${item.yearlyAnnualTotal.toLocaleString(amountLocale)}/yr`;
     }
-    return `${currencySymbol}${item.monthlyPrice.toLocaleString()}/mo`;
+    return `${currencySymbol}${item.monthlyPrice.toLocaleString(amountLocale)}/mo`;
   };
 
   const title = customTitle || (featureName ? `Unlock ${featureName}` : config.title);
@@ -314,26 +339,30 @@ export function UpgradeModal({
   if (!isOpen) return null;
 
   const handleUpgrade = async (targetPlan: "basic" | "pro" | "agency") => {
+    if (inFlightRef.current || loading || verifying) return;
     if (!isAuthenticated) {
       router.push(`/register?plan=${targetPlan}&interval=${interval}&currency=${currency}`);
       return;
     }
 
+    inFlightRef.current = true;
     setLoading(true);
     setError(null);
     setNeedsAuth(false);
 
     try {
-      const res = await api.createCheckoutSession(targetPlan, interval, currency);
+      const result = await initiatePaidCheckout({
+        planId: targetPlan,
+        interval,
+        currency,
+        createSession: (p, i, c) => api.createCheckoutSession(p, i, c),
+      });
 
-      if (res.provider === "razorpay" && res.subscription_id) {
-        setRazorpayData(res);
+      if (result.kind === "razorpay" && result.response) {
+        setRazorpayData(result.response);
         setIsRazorpayModalOpen(true);
         setLoading(false);
-      } else if (res.checkout_url) {
-        window.location.href = res.checkout_url;
-      } else {
-        throw new Error("Billing service did not return a valid checkout session.");
+        inFlightRef.current = false;
       }
     } catch (err: any) {
       const msg = err.message || "Failed to start checkout.";
@@ -348,37 +377,46 @@ export function UpgradeModal({
         setError(msg);
       }
       setLoading(false);
+      inFlightRef.current = false;
     }
   };
 
   return (
     <>
       <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="upgrade-modal-title"
-        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-sm animate-in fade-in duration-200"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) onClose();
+        }}
+        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-sm animate-in fade-in duration-200 motion-reduce:animate-none"
       >
-        <div className="bg-white dark:bg-[#111C2E] rounded-2xl max-w-lg w-full max-h-[calc(100vh-2rem)] overflow-y-auto p-6 sm:p-8 shadow-2xl border border-slate-100 dark:border-slate-800 relative">
+        <div
+          ref={dialogRef}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="upgrade-modal-title"
+          tabIndex={-1}
+          className="bg-white dark:bg-[#111C2E] rounded-2xl max-w-lg w-full max-h-[calc(100vh-2rem)] overflow-y-auto p-5 sm:p-8 shadow-2xl border border-slate-100 dark:border-slate-800 relative focus:outline-none"
+        >
           {/* Close Button */}
           <button
+            ref={closeBtnRef}
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="absolute top-3 right-3 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            className="absolute top-3 right-3 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors focus:outline-none focus:ring-2 focus:ring-sky-500"
           >
             <X className="w-5 h-5" />
           </button>
 
           {/* Header Controls: Icon + Currency / Interval Badges */}
-          <div className="flex items-start justify-between mb-4 pr-10">
+          <div className="flex flex-wrap items-start justify-between gap-3 mb-4 pr-10">
             <div className="w-12 h-12 rounded-xl bg-sky-50 dark:bg-sky-950/60 text-sky-600 dark:text-sky-400 flex items-center justify-center border border-sky-100 dark:border-sky-800 shrink-0">
               <IconComponent className="w-6 h-6" />
             </div>
 
             {/* Currency & Interval Selectors */}
             {!isAlreadyAtTopTier && (
-              <div className="flex items-center gap-2 text-xs font-semibold">
+              <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
                 {/* Currency Switcher */}
                 <div className="inline-flex rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/60 p-0.5">
                   <button
@@ -528,7 +566,7 @@ export function UpgradeModal({
                     <div className="flex items-center gap-2">
                       <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
                       <span>
-                        Connecting to {currency === "inr" ? "Razorpay" : "Stripe"}...
+                        {currency === "inr" ? "Opening Razorpay..." : "Redirecting to Dodo Payments..."}
                       </span>
                     </div>
                   ) : (
@@ -588,7 +626,11 @@ export function UpgradeModal({
               </div>
 
               <p className="text-[11px] text-center text-slate-400 dark:text-slate-500 mt-4">
-                Cancel anytime • 14-day money-back guarantee • Secure checkout via {currency === "inr" ? "Razorpay" : "Stripe"}
+                Cancel anytime •{" "}
+                <Link href="/refunds" className="underline hover:text-slate-600 dark:hover:text-slate-300">
+                  Refund &amp; Cancellation Policy
+                </Link>{" "}
+                • Secure checkout via {currency === "inr" ? "Razorpay" : "Dodo Payments"}
               </p>
             </>
           )}

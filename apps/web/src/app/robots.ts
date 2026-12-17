@@ -11,10 +11,11 @@ export default function robots(): MetadataRoute.Robots {
   return {
     rules: {
       userAgent: "*",
-      allow: "/",
+      allow: ["/", "/api/v1/media/", "/og/"],
       disallow: [
         "/api/",
         "/dashboard/",
+        "/partner/",
         "/admin/",
         "/scan/",
         "/auth/",

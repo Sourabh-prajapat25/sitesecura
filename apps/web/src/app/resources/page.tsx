@@ -22,7 +22,7 @@ import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { api } from "@/lib/api";
 import { Resource, BlogPost } from "@/types";
-import { getSiteUrl } from "@/lib/seo";
+import { getSiteUrl, buildSocialMetadata } from "@/lib/seo";
 import { JsonLd } from "@/components/JsonLd";
 import { ResourcesHero } from "@/components/resources/ResourcesHero";
 import { ResourceHubClient } from "@/components/resources/ResourceHubClient";
@@ -34,34 +34,15 @@ import { NewsletterSignup } from "@/components/blog/NewsletterSignup";
 export const revalidate = 60; // ISR cache every 60 seconds
 
 export function generateMetadata(): Metadata {
-  const siteUrl = getSiteUrl();
-  const title = "Website Security Tools, Checklists & Guides | SiteSecura Resources";
-  const description =
-    "Explore actionable website security implementation guides, hardening checklists, and free defensive web utilities from SiteSecura.";
-  const canonical = `${siteUrl}/resources`;
-
-  return {
-    title: {
-      absolute: title,
-    },
-    description,
-    alternates: {
-      canonical,
-    },
-    openGraph: {
-      title,
-      description,
-      url: canonical,
-      siteName: "SiteSecura",
-      locale: "en_US",
-      type: "website",
-    },
-    twitter: {
-      card: "summary_large_image",
-      title,
-      description,
-    },
-  };
+  return buildSocialMetadata({
+    title: "Website Security Tools, Checklists & Guides | SiteSecura Resources",
+    description:
+      "Explore actionable website security implementation guides, hardening checklists, and free defensive web utilities from SiteSecura.",
+    path: "/resources",
+    preset: "docs",
+    absoluteTitle: true,
+    twitterTitle: "Website Security Tools, Checklists & Guides | SiteSecura Resources",
+  });
 }
 
 const LEARNING_PATHS = [

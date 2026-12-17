@@ -425,3 +425,130 @@ async def test_get_payment_history_tenant_isolation():
     # Verify organization_id is in where clause for both count and items queries
     assert "organization_id" in count_stmt_str
     assert "organization_id" in items_stmt_str
+
+
+# =========================================================================
+# 4. Cancellation Email Regression Tests (Issue 1: datetime NameError)
+# =========================================================================
+class _CancellationEmailAsyncSession:
+    """Minimal async DB session double whose real coroutine run_sync executes inline."""
+
+    def __init__(self, sub: Subscription):
+        self._sub = sub
+        self.added = []
+        self.commit_count = 0
+        self.refresh_count = 0
+        self.sync_db = MagicMock()
+
+    async def execute(self, _stmt):
+        res = MagicMock()
+        res.scalar_one_or_none.return_value = self._sub
+        return res
+
+    def add(self, obj):
+        self.added.append(obj)
+
+    async def commit(self):
+        self.commit_count += 1
+
+    async def refresh(self, _obj):
+        self.refresh_count += 1
+
+    async def run_sync(self, fn):
+        return fn(self.sync_db)
+
+
+@pytest.mark.asyncio
+async def test_cancel_subscription_dispatches_cancellation_email_with_utc_timestamp():
+    """Verifies cancel_subscription executes email scheduling with datetime.now(timezone.utc) and without NameError."""
+    org = Organization(id=uuid.uuid4(), name="Cancel Email Org")
+    user = User(id=uuid.uuid4(), email="owner@cancelemail.test", role="owner")
+    mem = OrganizationMember(id=uuid.uuid4(), organization_id=org.id, user_id=user.id, role="owner")
+    auth = AuthContext(user=user, organization=org, membership=mem, plan="pro", role="owner")
+
+    period_end = datetime.now(timezone.utc) + timedelta(days=15)
+    sub = Subscription(
+        id=uuid.uuid4(),
+        organization_id=org.id,
+        provider="razorpay",
+        plan="pro",
+        status="active",
+        billing_interval="month",
+        provider_subscription_id="sub_rzp_email_test",
+        razorpay_subscription_id="sub_rzp_email_test",
+        current_period_end=period_end,
+        cancel_at_period_end=False,
+    )
+    fake_db = _CancellationEmailAsyncSession(sub)
+    mock_provider = MagicMock()
+    mock_spec = MagicMock()
+
+    with patch("app.api.v1.billing.get_payment_provider", return_value=mock_provider), \
+         patch("app.services.billing_email_service.build_subscription_canceled_spec", return_value=mock_spec) as mock_build_spec, \
+         patch("app.services.billing_email_service.dispatch_billing_notifications_batch") as mock_dispatch:
+        res = await cancel_subscription(
+            cancel_in=CancelSubscriptionRequest(cancel_at_period_end=True),
+            auth=auth,
+            db=fake_db,
+        )
+
+    assert res.status == "pending_cancellation"
+    assert res.cancel_at_period_end is True
+    assert fake_db.commit_count == 1
+    assert len(fake_db.added) == 1
+    mock_provider.cancel_subscription.assert_called_once_with(sub, True)
+    mock_build_spec.assert_called_once()
+    kwargs = mock_build_spec.call_args.kwargs
+    assert kwargs["organization_id"] == org.id
+    assert kwargs["provider"] == "razorpay"
+    assert kwargs["plan"] == "pro"
+    assert kwargs["subscription_ref"] == "sub_rzp_email_test"
+    assert kwargs["cancellation_mode"] == "scheduled_period_end"
+    assert isinstance(kwargs["confirmation_at"], datetime)
+    assert kwargs["confirmation_at"].tzinfo == timezone.utc
+    assert kwargs["access_end_at"] == period_end
+    mock_dispatch.assert_called_once_with([mock_spec], sync_db=fake_db.sync_db)
+
+
+@pytest.mark.asyncio
+async def test_cancel_subscription_email_failure_does_not_reverse_cancellation():
+    """Verifies immediate cancellation succeeds even if cancellation email dispatch raises."""
+    org = Organization(id=uuid.uuid4(), name="Email Fail Org")
+    user = User(id=uuid.uuid4(), email="owner@emailfail.test", role="owner")
+    mem = OrganizationMember(id=uuid.uuid4(), organization_id=org.id, user_id=user.id, role="owner")
+    auth = AuthContext(user=user, organization=org, membership=mem, plan="basic", role="owner")
+
+    sub = Subscription(
+        id=uuid.uuid4(),
+        organization_id=org.id,
+        provider="dodo",
+        plan="basic",
+        status="active",
+        billing_interval="year",
+        provider_subscription_id="sub_dodo_email_fail",
+        cancel_at_period_end=False,
+    )
+    fake_db = _CancellationEmailAsyncSession(sub)
+    mock_provider = MagicMock()
+    mock_spec = MagicMock()
+
+    with patch("app.api.v1.billing.get_payment_provider", return_value=mock_provider), \
+         patch("app.api.v1.billing.pause_organization_monitoring_for_lapse", new_callable=AsyncMock) as mock_pause, \
+         patch("app.services.billing_email_service.build_subscription_canceled_spec", return_value=mock_spec), \
+         patch(
+             "app.services.billing_email_service.dispatch_billing_notifications_batch",
+             side_effect=RuntimeError("Resend service temporarily unavailable"),
+         ) as mock_dispatch:
+        res = await cancel_subscription(
+            cancel_in=CancelSubscriptionRequest(cancel_at_period_end=False),
+            auth=auth,
+            db=fake_db,
+        )
+
+    assert res.status == "canceled"
+    assert res.cancel_at_period_end is False
+    assert sub.status == "canceled"
+    assert sub.plan == "free"
+    assert fake_db.commit_count == 1
+    mock_pause.assert_awaited_once_with(fake_db, org.id, new_plan="free")
+    mock_dispatch.assert_called_once()

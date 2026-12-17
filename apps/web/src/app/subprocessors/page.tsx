@@ -105,12 +105,21 @@ export default function SubprocessorsPage() {
               </tr>
               <tr className="hover:bg-slate-50/50">
                 <td className="p-3 sm:p-4 font-bold text-slate-900">
-                  Stripe<br />
+                  Dodo Payments<br />
+                  <span className="text-xs font-normal text-slate-500">Dodo Payments Inc.</span>
+                </td>
+                <td className="p-3 sm:p-4">International subscription billing, invoicing, Merchant-of-Record tax handling (USD transactions)</td>
+                <td className="p-3 sm:p-4">Customer ID, subscription ID, billing plan, payment status (card details handled directly by Dodo Payments)</td>
+                <td className="p-3 sm:p-4">Payment Processor</td>
+              </tr>
+              <tr className="hover:bg-slate-50/50">
+                <td className="p-3 sm:p-4 font-bold text-slate-900">
+                  Stripe (Legacy Historical Accounts)<br />
                   <span className="text-xs font-normal text-slate-500">Stripe, Inc.</span>
                 </td>
-                <td className="p-3 sm:p-4">Subscription billing, invoicing, and PCI-compliant payment gateway</td>
+                <td className="p-3 sm:p-4">Continued billing, portal, and cancellation support for existing historical Stripe subscriptions</td>
                 <td className="p-3 sm:p-4">Customer ID, subscription ID, billing plan, payment status (card details handled directly by Stripe)</td>
-                <td className="p-3 sm:p-4">Payment Processor</td>
+                <td className="p-3 sm:p-4">Payment Processor (Legacy)</td>
               </tr>
               <tr className="hover:bg-slate-50/50">
                 <td className="p-3 sm:p-4 font-bold text-slate-900">
@@ -183,7 +192,7 @@ export default function SubprocessorsPage() {
           4. Payment Processing Services
         </h2>
         <p>
-          Subscription billing and checkout sessions are operated via Stripe (for USD transactions) and Razorpay (for INR transactions). Both providers act as
+          Subscription billing and checkout sessions are operated via Dodo Payments (for USD transactions), Razorpay (for INR transactions), and Stripe (for existing historical subscriptions). Providers act as
           independent data controllers for payment handling under PCI-DSS Level 1 certification.
         </p>
         <p>

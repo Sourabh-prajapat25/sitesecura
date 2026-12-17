@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { api } from "@/lib/api";
+import { trackContentEvent } from "@/lib/analytics";
 import { RobotsSitemapCheckResponse } from "@/types";
 import { RobotsSitemapForm } from "./RobotsSitemapForm";
 import { RobotsSitemapResults } from "./RobotsSitemapResults";
@@ -18,10 +19,28 @@ export function RobotsSitemapApp() {
 
     setIsLoading(true);
     setError(null);
+    trackContentEvent({
+      event_name: "start_free_scan",
+      content_type: "tool",
+      content_id: "robots-sitemap-checker",
+      source: "tool_page",
+    });
 
     try {
       const data = await api.checkRobotsSitemap({ domain: trimmed });
       setResults(data);
+      trackContentEvent({
+        event_name: "complete_free_scan",
+        content_type: "tool",
+        content_id: "robots-sitemap-checker",
+        source: "tool_page",
+      });
+      trackContentEvent({
+        event_name: "view_scan_results",
+        content_type: "scan_result",
+        content_id: "robots-sitemap-checker",
+        source: "tool_page",
+      });
     } catch (err: any) {
       console.error("Robots.txt & sitemap check error:", err);
       const errMsg =

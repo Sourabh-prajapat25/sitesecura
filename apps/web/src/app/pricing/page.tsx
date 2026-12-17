@@ -1,36 +1,21 @@
-import React from "react";
+import React, { Suspense } from "react";
 import type { Metadata } from "next";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { PricingContent } from "@/components/pricing/PricingContent";
 import { PRICING_PLANS, PRICING_PAGE_FAQS } from "@/lib/constants";
 
-import { getSiteUrl } from "@/lib/seo";
+import { getSiteUrl, buildSocialMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: {
-    absolute: "SiteSecura Pricing | Free, Pro & Agency Plans",
-  },
+export const metadata: Metadata = buildSocialMetadata({
+  title: "SiteSecura Pricing | Free, Pro & Agency Plans",
   description:
     "Compare SiteSecura Free, Basic, Pro, and Agency plans. Choose flexible monthly or annual pricing for website security scanning, monitoring, alerts, and reporting.",
-  alternates: {
-    canonical: `${getSiteUrl()}/pricing`,
-  },
-  openGraph: {
-    title: "SiteSecura Pricing | Website Security Plans",
-    description:
-      "Compare SiteSecura Free, Basic, Pro, and Agency plans. Choose flexible monthly or annual pricing for website security scanning, monitoring, alerts, and reporting.",
-    url: "https://sitesecura.com/pricing",
-    siteName: "SiteSecura",
-    type: "website",
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "SiteSecura Pricing | Website Security Plans",
-    description:
-      "Compare SiteSecura Free, Basic, Pro, and Agency plans. Choose flexible monthly or annual pricing for website security scanning, monitoring, alerts, and reporting.",
-  },
-};
+  path: "/pricing",
+  preset: "pricing",
+  absoluteTitle: true,
+  ogTitle: "SiteSecura Pricing | Website Security Plans",
+});
 
 export default function PricingPage() {
   const siteUrl =
@@ -91,7 +76,9 @@ export default function PricingPage() {
 
       {/* Main Pricing Interactive View */}
       <main className="flex-1">
-        <PricingContent />
+        <Suspense fallback={<div className="min-h-screen bg-slate-50" />}>
+          <PricingContent />
+        </Suspense>
       </main>
 
       {/* Global Footer */}

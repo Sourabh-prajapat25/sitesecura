@@ -1,13 +1,16 @@
 import type { Metadata } from "next";
-import { getSiteUrl } from "@/lib/seo";
+import { getSiteUrl, buildSocialMetadata } from "@/lib/seo";
 import { JsonLd } from "@/components/JsonLd";
 
-export const metadata: Metadata = {
-  title: {
-    absolute: "Contact SiteSecura | Get in Touch With Our Team",
-  },
+export const metadata: Metadata = buildSocialMetadata({
+  title: "Contact SiteSecura | Get in Touch With Our Team",
   description:
     "Contact SiteSecura for product questions, technical support, agency enquiries and business collaborations. SiteSecura is based in Indore, Madhya Pradesh, India.",
+  path: "/contact",
+  preset: "default",
+  absoluteTitle: true,
+  twitterDescription:
+    "Contact SiteSecura for product questions, technical support, agency enquiries and business collaborations.",
   keywords: [
     "Contact SiteSecura",
     "SiteSecura contact",
@@ -15,24 +18,7 @@ export const metadata: Metadata = {
     "SiteSecura support",
     "Website security platform enquiries",
   ],
-  alternates: {
-    canonical: `${getSiteUrl()}/contact`,
-  },
-  openGraph: {
-    title: "Contact SiteSecura | Get in Touch With Our Team",
-    description:
-      "Contact SiteSecura for product questions, technical support, agency enquiries and business collaborations. SiteSecura is based in Indore, Madhya Pradesh, India.",
-    url: `${getSiteUrl()}/contact`,
-    siteName: "SiteSecura",
-    type: "website",
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "Contact SiteSecura | Get in Touch With Our Team",
-    description:
-      "Contact SiteSecura for product questions, technical support, agency enquiries and business collaborations.",
-  },
-};
+});
 
 export default function ContactLayout({
   children,

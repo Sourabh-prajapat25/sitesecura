@@ -312,6 +312,7 @@ const CATEGORIES: { id: CategoryId; name: string }[] = [
 
 export function DashboardShowcase() {
   const [activeCategory, setActiveCategory] = useState<CategoryId>("dns");
+  const [showAllMobile, setShowAllMobile] = useState(false);
 
   const filteredChecks = useMemo(() => {
     if (activeCategory === "all") return SAMPLE_CHECKS;
@@ -322,248 +323,330 @@ export function DashboardShowcase() {
     <section
       id="dashboard-preview"
       aria-labelledby="dashboard-preview-heading"
-      className="reveal-on-scroll py-14 sm:py-18 lg:py-20 bg-[#F8FAFC] text-slate-900 overflow-hidden scroll-mt-24 border-b border-slate-200/80"
+      className="reveal-on-scroll py-14 sm:py-20 lg:py-24 bg-white text-[#0B1733] overflow-hidden scroll-mt-24 border-b border-[#DCE7F5]"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        {/* Section Heading */}
-        <div className="max-w-3xl mx-auto text-center space-y-4 mb-12 sm:mb-14">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-100/80 text-blue-800 text-xs font-bold border border-blue-200">
-            <Activity className="w-3.5 h-3.5 text-[#1677FF]" />
+        {/* Light Section Heading */}
+        <div className="max-w-3xl mx-auto text-center space-y-4 mb-10 sm:mb-14">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#EAF2FF] text-[#0866E9] text-xs font-bold border border-[#DCE7F5]">
+            <Activity className="w-3.5 h-3.5 text-[#0866E9]" aria-hidden="true" />
             <span>Product Showcase</span>
           </div>
           <h2
             id="dashboard-preview-heading"
-            className="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-[#071426] tracking-tight leading-tight"
+            className="text-3xl sm:text-4xl lg:text-[42px] font-extrabold text-[#0B1733] tracking-tight leading-tight"
           >
             See Your Website Security Clearly
           </h2>
-          <p className="text-slate-600 text-base sm:text-lg leading-relaxed">
+          <p className="text-[#475569] text-base sm:text-lg leading-relaxed">
             From your first assessment to continuous monitoring, SiteSecura turns technical security signals into clear findings and actionable engineering decisions.
           </p>
         </div>
 
-        {/* Polished Dark Navy Dashboard Window */}
-        <div className="bg-[#0B1E36] rounded-3xl border border-slate-700/80 shadow-2xl shadow-slate-900/15 overflow-hidden">
-          {/* Top Browser Window Controls & URL Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 bg-[#071426] border-b border-slate-800">
-            <div className="flex items-center gap-2">
-              <span className="w-3 h-3 rounded-full bg-rose-500/80 inline-block" />
-              <span className="w-3 h-3 rounded-full bg-amber-500/80 inline-block" />
-              <span className="w-3 h-3 rounded-full bg-emerald-500/80 inline-block" />
-              <div className="ml-3 flex items-center gap-2 px-3 py-1 rounded-lg bg-slate-900 border border-slate-800 text-xs font-mono text-slate-300">
-                <Lock className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                <span>https://sample-app.com</span>
+        {/* Restored Deep-Navy Dark Cybersecurity Dashboard Illustration */}
+        <div className="dashboard-showcase-dark rounded-3xl border shadow-[0_24px_60px_-18px_rgba(8,20,38,0.42)] overflow-hidden text-[#CBD5E1]">
+          {/* Top Dark Toolbar: Sample Domain, Demo Disclosure & Monitoring Status */}
+          <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 px-4 sm:px-6 py-3.5 bg-[#0D1B30] border-b border-[#263B56]">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#12243B] border border-[#263B56] text-[11px] sm:text-xs font-mono text-[#F8FAFC] min-w-0 truncate">
+                <Lock className="w-3.5 h-3.5 text-[#22C55E] shrink-0" aria-hidden="true" />
+                <span className="truncate">https://sample-app.com</span>
               </div>
             </div>
 
-            <div className="flex items-center gap-2 text-xs">
-              <span className="px-2.5 py-0.5 rounded-full bg-sky-500/10 text-sky-400 border border-sky-500/30 font-bold uppercase tracking-wider text-[10px]">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="px-2.5 py-0.5 rounded-full bg-[#1E40AF]/65 text-[#DBEAFE] border border-[#3B82F6]/50 font-bold uppercase tracking-wider text-[10px]">
                 DEMO / SAMPLE DATA
               </span>
-              <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 font-semibold text-[11px]">
-                <Activity className="w-3 h-3" />
+              <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#22C55E]/15 text-[#86EFAC] border border-[#22C55E]/40 font-semibold text-[11px]">
+                <Activity className="w-3 h-3 text-[#22C55E]" aria-hidden="true" />
                 <span>Monitoring Active (Daily)</span>
               </span>
             </div>
           </div>
 
-          {/* Dashboard Summary Header */}
-          <div className="p-5 sm:p-6 border-b border-slate-800 bg-gradient-to-r from-[#0B1E36] via-[#0E2746] to-[#0B1E36]">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
-              {/* Numerical Security Score Ring */}
-              <div className="lg:col-span-4 flex flex-col sm:flex-row items-center gap-5 p-4 rounded-2xl bg-[#071426]/70 border border-slate-800">
-                <div className="relative flex items-center justify-center shrink-0">
-                  <svg width="104" height="104" className="transform -rotate-90">
-                    <circle
-                      cx="52"
-                      cy="52"
-                      r="42"
-                      stroke="#1e293b"
-                      strokeWidth="7"
-                      fill="transparent"
-                    />
-                    <circle
-                      cx="52"
-                      cy="52"
-                      r="42"
-                      stroke="#10b981"
-                      strokeWidth="7"
-                      strokeDasharray={2 * Math.PI * 42}
-                      strokeDashoffset={2 * Math.PI * 42 * (1 - 82 / 100)}
-                      strokeLinecap="round"
-                      fill="transparent"
-                      className="transition-all duration-1000"
-                    />
-                  </svg>
-                  <div className="absolute inset-0 flex flex-col items-center justify-center">
-                    <span className="text-3xl font-black text-white tracking-tight">82</span>
-                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">/ 100</span>
-                  </div>
-                </div>
-
-                <div className="space-y-1 text-center sm:text-left">
-                  <span className="text-xs font-bold uppercase tracking-wider text-slate-400 block">
-                    Website Security Score
+          <div className="flex flex-col xl:flex-row">
+            {/* Desktop Dark Sidebar: Sample Vector Health Bars & Engine Metadata */}
+            <aside
+              aria-label="Sample vector posture summary"
+              className="hidden xl:flex flex-col justify-between w-60 shrink-0 bg-[#0D1B30] border-r border-[#263B56] p-5 space-y-6"
+            >
+              <div className="space-y-5">
+                <div className="space-y-1">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#94A3B8] block">
+                    Sample Posture
                   </span>
-                  <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 text-xs font-bold">
-                    <CheckCircle2 className="w-3 h-3" />
-                    <span>Good Posture</span>
-                  </div>
-                  <p className="text-xs text-slate-400 leading-relaxed pt-0.5">
-                    Based on verified defensive configuration checks.
+                  <p className="text-sm font-bold text-[#F8FAFC]">Perimeter Overview</p>
+                  <p className="text-xs text-[#94A3B8] leading-relaxed">
+                    Deterministic breakdown across 24 sample checks.
                   </p>
                 </div>
-              </div>
 
-              {/* 4 Summary Stat Metric Tiles */}
-              <div className="lg:col-span-8 grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div className="p-3.5 rounded-xl bg-[#071426]/60 border border-slate-800 space-y-1">
-                  <span className="text-xs text-slate-400 font-medium block">Total Checks</span>
-                  <span className="text-2xl font-black text-white">24</span>
-                  <span className="text-[11px] text-slate-400 block">Full web perimeter</span>
-                </div>
-
-                <div className="p-3.5 rounded-xl bg-[#071426]/60 border border-slate-800 space-y-1">
-                  <span className="text-xs text-slate-400 font-medium block">Passing</span>
-                  <span className="text-2xl font-black text-emerald-400">19</span>
-                  <span className="text-[11px] text-emerald-500/80 block">Verified compliant</span>
-                </div>
-
-                <div className="p-3.5 rounded-xl bg-[#071426]/60 border border-slate-800 space-y-1">
-                  <span className="text-xs text-slate-400 font-medium block">Warnings</span>
-                  <span className="text-2xl font-black text-amber-400">3</span>
-                  <span className="text-[11px] text-amber-400/80 block">Configuration gaps</span>
-                </div>
-
-                <div className="p-3.5 rounded-xl bg-[#071426]/60 border border-slate-800 space-y-1">
-                  <span className="text-xs text-slate-400 font-medium block">Critical Findings</span>
-                  <span className="text-2xl font-black text-rose-400">2</span>
-                  <span className="text-[11px] text-rose-400/80 block">Priority remediation</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Interactive Filter Pills */}
-          <div className="px-5 sm:px-6 py-3 bg-[#071426]/90 border-b border-slate-800 flex items-center gap-2 overflow-x-auto scrollbar-none">
-            <span className="text-xs text-slate-400 font-bold uppercase tracking-wider shrink-0 mr-1 hidden sm:inline">
-              Filter Area:
-            </span>
-            {CATEGORIES.map((cat) => {
-              const count =
-                cat.id === "all"
-                  ? SAMPLE_CHECKS.length
-                  : SAMPLE_CHECKS.filter((c) => c.category === cat.id).length;
-              const isActive = activeCategory === cat.id;
-
-              return (
-                <button
-                  key={cat.id}
-                  type="button"
-                  onClick={() => setActiveCategory(cat.id)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all duration-150 flex items-center gap-1.5 ${
-                    isActive
-                      ? "bg-[#1677FF] text-white shadow-md shadow-blue-500/25 border border-blue-400/30"
-                      : "bg-slate-900/80 text-slate-300 hover:bg-slate-800 hover:text-white border border-slate-800"
-                  }`}
-                >
-                  <span>{cat.name}</span>
-                  <span
-                    className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono leading-none ${
-                      isActive ? "bg-white/20 text-white font-bold" : "bg-slate-800 text-slate-400"
-                    }`}
-                  >
-                    {count}
+                {/* Deterministic Category Progress Bars derived strictly from SAMPLE_CHECKS */}
+                <div className="pt-4 border-t border-[#263B56] space-y-3.5">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#94A3B8] block">
+                    Vector Health (Sample)
                   </span>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Main Dashboard Workspace Content */}
-          <div className="p-5 sm:p-6 space-y-4">
-            {/* Filtered Count Header */}
-            <div className="flex items-center justify-between text-xs text-slate-400 pb-1">
-              <span>
-                Showing <strong className="text-white">{filteredChecks.length}</strong>{" "}
-                {activeCategory === "all"
-                  ? "total sample checks"
-                  : `${CATEGORIES.find((c) => c.id === activeCategory)?.name} sample checks`}
-              </span>
-              <span className="text-[11px] text-slate-500">
-                Interactive preview of verified checks
-              </span>
-            </div>
-
-            {/* Responsive Cards Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
-              {filteredChecks.map((check) => {
-                const Icon = check.icon;
-                return (
-                  <div
-                    key={check.id}
-                    className="p-4 rounded-xl bg-[#071426]/75 border border-slate-800 hover:border-slate-700 transition-colors flex flex-col justify-between space-y-3"
-                  >
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <Icon className="w-4 h-4 text-sky-400 shrink-0" />
-                          <span className="text-xs font-bold text-white truncate">
-                            {check.name}
+                  {[
+                    { id: "ssl" as const, label: "SSL / TLS" },
+                    { id: "headers" as const, label: "Headers" },
+                    { id: "dns" as const, label: "DNS & Email" },
+                    { id: "cookies" as const, label: "Cookies" },
+                  ].map((vec) => {
+                    const total = SAMPLE_CHECKS.filter((c) => c.category === vec.id).length;
+                    const passing = SAMPLE_CHECKS.filter(
+                      (c) => c.category === vec.id && c.status === "passing"
+                    ).length;
+                    const pct = Math.round((passing / total) * 100);
+                    return (
+                      <div key={vec.id} className="space-y-1.5">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="text-[#CBD5E1] font-medium">{vec.label}</span>
+                          <span className="text-[#F8FAFC] font-mono text-[11px] font-semibold">
+                            {passing}/{total}
                           </span>
                         </div>
-                        {check.status === "passing" && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 shrink-0">
-                            <CheckCircle2 className="w-3 h-3" />
-                            <span>Pass</span>
-                          </span>
-                        )}
-                        {check.status === "warning" && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/10 text-amber-400 border border-amber-500/20 shrink-0">
-                            <AlertTriangle className="w-3 h-3" />
-                            <span>Warning</span>
-                          </span>
-                        )}
-                        {check.status === "critical" && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-rose-500/10 text-rose-400 border border-rose-500/20 shrink-0">
-                            <XCircle className="w-3 h-3" />
-                            <span>Critical</span>
-                          </span>
-                        )}
+                        <div className="h-2 w-full rounded-full bg-[#12243B] overflow-hidden border border-[#263B56]">
+                          <div
+                            className={`h-full rounded-full ${
+                              pct === 100 ? "bg-[#22C55E]" : pct >= 70 ? "bg-[#3B82F6]" : "bg-[#F59E0B]"
+                            }`}
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
                       </div>
+                    );
+                  })}
+                </div>
+              </div>
 
-                      <div className="text-xs font-mono text-slate-300 bg-slate-900/60 px-2 py-1 rounded border border-slate-800/80 truncate">
-                        {check.value}
+              <div className="p-3.5 rounded-xl bg-[#12243B] border border-[#263B56] space-y-1 text-[11px] text-[#94A3B8] leading-relaxed">
+                <span className="font-bold text-[#F8FAFC] block">Sample Model</span>
+                <span>Static demonstration dataset illustrating SiteSecura check structure.</span>
+              </div>
+            </aside>
+
+            {/* Right Workspace Area */}
+            <div className="flex-1 min-w-0">
+              {/* Dashboard Summary Header */}
+              <div className="p-5 sm:p-6 border-b border-[#263B56] bg-[#0D1B30]/75">
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-center">
+                  {/* Numerical Security Score Ring */}
+                  <div className="lg:col-span-5 flex flex-col sm:flex-row items-center gap-5 p-4 rounded-2xl bg-[#12243B] border border-[#263B56]">
+                    <div className="relative flex items-center justify-center shrink-0">
+                      <svg width="104" height="104" className="transform -rotate-90" aria-hidden="true">
+                        <circle
+                          cx="52"
+                          cy="52"
+                          r="42"
+                          stroke="#263B56"
+                          strokeWidth="7"
+                          fill="transparent"
+                        />
+                        <circle
+                          cx="52"
+                          cy="52"
+                          r="42"
+                          stroke="#22C55E"
+                          strokeWidth="7"
+                          strokeDasharray={2 * Math.PI * 42}
+                          strokeDashoffset={2 * Math.PI * 42 * (1 - 82 / 100)}
+                          strokeLinecap="round"
+                          fill="transparent"
+                          className="transition-all duration-1000"
+                        />
+                      </svg>
+                      <div className="absolute inset-0 flex flex-col items-center justify-center">
+                        <span className="text-3xl font-black text-[#F8FAFC] tracking-tight">82</span>
+                        <span className="text-[10px] font-bold text-[#94A3B8] uppercase tracking-wider">/ 100</span>
                       </div>
+                    </div>
 
-                      <p className="text-[11px] text-slate-400 leading-relaxed">
-                        {check.detail}
+                    <div className="space-y-1.5 text-center sm:text-left">
+                      <span className="text-xs font-bold uppercase tracking-wider text-[#94A3B8] block">
+                        Website Security Score
+                      </span>
+                      <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#22C55E]/15 text-[#86EFAC] border border-[#22C55E]/40 text-xs font-bold">
+                        <CheckCircle2 className="w-3 h-3 text-[#22C55E]" aria-hidden="true" />
+                        <span>Good Posture</span>
+                      </div>
+                      <p className="text-xs text-[#CBD5E1] leading-relaxed">
+                        Based on verified defensive configuration checks.
                       </p>
                     </div>
+                  </div>
 
-                    <div className="pt-2 border-t border-slate-800/60 flex items-center justify-between text-[10px]">
-                      <span className="font-semibold text-slate-400">{check.categoryLabel}</span>
-                      <span
-                        className={
-                          check.status === "passing"
-                            ? "text-emerald-400 font-semibold"
-                            : check.status === "warning"
-                            ? "text-amber-400 font-semibold"
-                            : "text-rose-400 font-semibold"
-                        }
-                      >
-                        {check.points}
-                      </span>
+                  {/* 4 Summary Stat Metric Tiles */}
+                  <div className="lg:col-span-7 grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div className="p-3.5 sm:p-4 rounded-xl bg-[#12243B] border border-[#263B56] space-y-1">
+                      <span className="text-xs text-[#94A3B8] font-medium block">Total Checks</span>
+                      <span className="text-2xl font-black text-[#F8FAFC] block">24</span>
+                      <span className="text-[11px] text-[#CBD5E1] block">Full web perimeter</span>
+                    </div>
+
+                    <div className="p-3.5 sm:p-4 rounded-xl bg-[#12243B] border border-[#263B56] space-y-1">
+                      <span className="text-xs text-[#94A3B8] font-medium block">Passing</span>
+                      <span className="text-2xl font-black text-[#4ADE80] block">19</span>
+                      <span className="text-[11px] text-[#86EFAC] block">Verified compliant</span>
+                    </div>
+
+                    <div className="p-3.5 sm:p-4 rounded-xl bg-[#12243B] border border-[#263B56] space-y-1">
+                      <span className="text-xs text-[#94A3B8] font-medium block">Warnings</span>
+                      <span className="text-2xl font-black text-[#F59E0B] block">3</span>
+                      <span className="text-[11px] text-[#FCD34D] block">Configuration gaps</span>
+                    </div>
+
+                    <div className="p-3.5 sm:p-4 rounded-xl bg-[#12243B] border border-[#263B56] space-y-1">
+                      <span className="text-xs text-[#94A3B8] font-medium block">Critical Findings</span>
+                      <span className="text-2xl font-black text-[#F87171] block">2</span>
+                      <span className="text-[11px] text-[#FCA5A5] block">Priority fixes</span>
                     </div>
                   </div>
-                );
-              })}
+                </div>
+              </div>
+
+              {/* Interactive Filter Pills */}
+              <div className="px-5 sm:px-6 py-3.5 bg-[#0D1B30] border-b border-[#263B56] flex items-center gap-2 overflow-x-auto scrollbar-none">
+                <span className="text-xs text-[#94A3B8] font-bold uppercase tracking-wider shrink-0 mr-1 hidden sm:inline">
+                  Filter Area:
+                </span>
+                {CATEGORIES.map((cat) => {
+                  const count =
+                    cat.id === "all"
+                      ? SAMPLE_CHECKS.length
+                      : SAMPLE_CHECKS.filter((c) => c.category === cat.id).length;
+                  const isActive = activeCategory === cat.id;
+
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => setActiveCategory(cat.id)}
+                      aria-pressed={isActive}
+                      className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all duration-150 flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6] ${
+                        isActive
+                          ? "bg-[#2563EB] text-white shadow-sm shadow-[#2563EB]/30 border border-[#3B82F6]"
+                          : "bg-[#12243B] text-[#CBD5E1] hover:text-[#F8FAFC] hover:bg-[#182D48] border border-[#263B56]"
+                      }`}
+                    >
+                      <span>{cat.name}</span>
+                      <span
+                        className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono leading-none ${
+                          isActive
+                            ? "bg-[#1E3A8A] text-[#EFF6FF] font-bold"
+                            : "bg-[#081426] text-[#94A3B8] border border-[#263B56]"
+                        }`}
+                      >
+                        {count}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Main Dark Cards Grid */}
+              <div className="p-5 sm:p-6 space-y-4 bg-[#081426]">
+                {/* Filtered Count Header */}
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#94A3B8] pb-1">
+                  <span>
+                    Showing <strong className="text-[#F8FAFC]">{filteredChecks.length}</strong>{" "}
+                    {activeCategory === "all"
+                      ? "total sample checks"
+                      : `${CATEGORIES.find((c) => c.id === activeCategory)?.name} sample checks`}
+                  </span>
+                  <span className="text-[11px] text-[#94A3B8]">
+                    Interactive preview of verified checks
+                  </span>
+                </div>
+
+                {/* Responsive Cards Grid */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
+                  {filteredChecks.map((check, idx) => {
+                    const Icon = check.icon;
+                    const hiddenOnMobile = !showAllMobile && idx >= 3;
+                    return (
+                      <div
+                        key={check.id}
+                        className={`p-4 rounded-2xl bg-[#12243B] border border-[#263B56] hover:bg-[#182D48] hover:border-[#3B82F6]/60 transition-colors flex-col justify-between space-y-3 ${
+                          hiddenOnMobile ? "hidden sm:flex" : "flex"
+                        }`}
+                      >
+                        <div className="space-y-2.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <Icon className="w-4 h-4 text-[#60A5FA] shrink-0" aria-hidden="true" />
+                              <span className="text-xs font-bold text-[#F8FAFC] truncate">
+                                {check.name}
+                              </span>
+                            </div>
+                            {check.status === "passing" && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#22C55E]/15 text-[#86EFAC] border border-[#22C55E]/40 shrink-0">
+                                <CheckCircle2 className="w-3 h-3 text-[#22C55E]" aria-hidden="true" />
+                                <span>Pass</span>
+                              </span>
+                            )}
+                            {check.status === "warning" && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#F59E0B]/15 text-[#FCD34D] border border-[#F59E0B]/40 shrink-0">
+                                <AlertTriangle className="w-3 h-3 text-[#F59E0B]" aria-hidden="true" />
+                                <span>Warning</span>
+                              </span>
+                            )}
+                            {check.status === "critical" && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#EF4444]/15 text-[#FCA5A5] border border-[#EF4444]/40 shrink-0">
+                                <XCircle className="w-3 h-3 text-[#F87171]" aria-hidden="true" />
+                                <span>Critical</span>
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="text-xs font-mono text-[#CBD5E1] bg-[#081426] px-2.5 py-1.5 rounded-lg border border-[#263B56] truncate">
+                            {check.value}
+                          </div>
+
+                          <p className="text-xs text-[#94A3B8] leading-relaxed">
+                            {check.detail}
+                          </p>
+                        </div>
+
+                        <div className="pt-2.5 border-t border-[#263B56] flex items-center justify-between text-[11px]">
+                          <span className="font-semibold text-[#94A3B8]">{check.categoryLabel}</span>
+                          <span
+                            className={
+                              check.status === "passing"
+                                ? "text-[#86EFAC] font-semibold"
+                                : check.status === "warning"
+                                ? "text-[#FCD34D] font-semibold"
+                                : "text-[#FCA5A5] font-semibold"
+                            }
+                          >
+                            {check.points}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {filteredChecks.length > 3 && (
+                  <div className="sm:hidden pt-1 flex justify-center">
+                    <button
+                      type="button"
+                      onClick={() => setShowAllMobile((prev) => !prev)}
+                      className="min-h-[44px] px-4 py-2.5 rounded-xl text-xs font-bold text-[#93C5FD] bg-[#12243B] hover:bg-[#182D48] border border-[#263B56] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6]"
+                    >
+                      {showAllMobile
+                        ? "Show fewer checks"
+                        : `Show all ${filteredChecks.length} checks`}
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
 
           {/* Bottom Disclaimer Bar */}
-          <div className="px-6 py-3 bg-[#071426] border-t border-slate-800 text-center">
-            <p className="text-xs text-slate-400">
+          <div className="px-6 py-3 bg-[#0D1B30] border-t border-[#263B56] text-center">
+            <p className="text-xs text-[#94A3B8]">
               Demonstration model simulating SiteSecura customer dashboard. No external network requests are executed.
             </p>
           </div>

@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import {
   Menu,
   X,
@@ -123,6 +124,13 @@ const SOLUTIONS_ITEMS: NavDropdownItem[] = [
     icon: Rocket,
   },
   {
+    name: "Agency Partner Program",
+    href: "/partners",
+    description: "Earn 50% first payment & 20% recurring client commissions",
+    icon: Sparkles,
+    badge: "Partner",
+  },
+  {
     name: "E-Commerce",
     href: "/solutions/ecommerce",
     description: "Customer checkout trust, encryption & spoofing prevention",
@@ -171,12 +179,31 @@ const RESOURCES_ITEMS: NavDropdownItem[] = [
 ];
 
 export function Navbar() {
+  const pathname = usePathname() || "/";
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mobileAccordion, setMobileAccordion] = useState<string | null>(null);
   const [isScrolled, setIsScrolled] = useState(false);
   const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
+  const [pinnedDropdown, setPinnedDropdown] = useState<string | null>(null);
   const dropdownTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const desktopNavRef = useRef<HTMLElement | null>(null);
+  const mobileMenuTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const firstMobileLinkRef = useRef<HTMLAnchorElement | null>(null);
+  const wasMobileOpenRef = useRef(false);
   const { user } = useAuth();
+
+  const isHomeActive = pathname === "/";
+  const isFeaturesActive = pathname.startsWith("/features");
+  const isToolsActive = pathname.startsWith("/tools");
+  const isSolutionsActive = pathname.startsWith("/solutions") || pathname.startsWith("/partners");
+  const isResourcesActive =
+    pathname.startsWith("/resources") ||
+    pathname.startsWith("/glossary") ||
+    pathname === "/security" ||
+    pathname === "/status";
+  const isBlogActive = pathname.startsWith("/blog");
+  const isDocsActive = pathname.startsWith("/docs");
+  const isPricingActive = pathname.startsWith("/pricing");
 
   const toggleMobileAccordion = (section: string) => {
     setMobileAccordion((prev) => (prev === section ? null : section));
@@ -191,29 +218,65 @@ export function Navbar() {
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
-  // Lock body scroll when mobile menu is open
+  // Lock body scroll and manage keyboard focus when mobile drawer opens/closes
   useEffect(() => {
     if (mobileMenuOpen) {
       document.body.style.overflow = "hidden";
-    } else {
-      document.body.style.overflow = "";
+      wasMobileOpenRef.current = true;
+      const timer = setTimeout(() => {
+        firstMobileLinkRef.current?.focus();
+      }, 20);
+      return () => {
+        clearTimeout(timer);
+        document.body.style.overflow = "";
+      };
+    }
+
+    document.body.style.overflow = "";
+    if (wasMobileOpenRef.current) {
+      wasMobileOpenRef.current = false;
+      mobileMenuTriggerRef.current?.focus();
     }
     return () => {
       document.body.style.overflow = "";
     };
   }, [mobileMenuOpen]);
 
-  // Support Escape key to close open menus
+  // Support Escape key and click-outside dismissal for open menus
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        if (activeDropdown) setActiveDropdown(null);
+        if (activeDropdown || pinnedDropdown) {
+          setActiveDropdown(null);
+          setPinnedDropdown(null);
+        }
         if (mobileMenuOpen) setMobileMenuOpen(false);
       }
     };
+    const handlePointerDown = (e: MouseEvent) => {
+      if (
+        (activeDropdown || pinnedDropdown) &&
+        desktopNavRef.current &&
+        !desktopNavRef.current.contains(e.target as Node)
+      ) {
+        setActiveDropdown(null);
+        setPinnedDropdown(null);
+      }
+    };
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [activeDropdown, mobileMenuOpen]);
+    document.addEventListener("mousedown", handlePointerDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      document.removeEventListener("mousedown", handlePointerDown);
+    };
+  }, [activeDropdown, pinnedDropdown, mobileMenuOpen]);
+
+  // Close mobile menu and dropdown on route transitions
+  useEffect(() => {
+    setActiveDropdown(null);
+    setPinnedDropdown(null);
+    setMobileMenuOpen(false);
+  }, [pathname]);
 
   const handleDropdownEnter = (menu: string) => {
     if (dropdownTimeoutRef.current) {
@@ -222,13 +285,42 @@ export function Navbar() {
     setActiveDropdown(menu);
   };
 
-  const handleDropdownLeave = () => {
+  const handleDropdownLeave = (menu: string) => {
     dropdownTimeoutRef.current = setTimeout(() => {
-      setActiveDropdown(null);
+      if (pinnedDropdown !== menu) {
+        setActiveDropdown((prev) => (prev === menu ? null : prev));
+      }
     }, 150);
   };
 
+  const handleDropdownToggle = (menu: string, e: React.MouseEvent<HTMLButtonElement>) => {
+    if (dropdownTimeoutRef.current) {
+      clearTimeout(dropdownTimeoutRef.current);
+    }
+    // Pointer click (detail > 0) after hover-open pins the menu open; second pinned click or keyboard toggle closes it
+    const isKeyboardActivation = e.detail === 0;
+    if (isKeyboardActivation) {
+      if (activeDropdown === menu) {
+        setActiveDropdown(null);
+        setPinnedDropdown(null);
+      } else {
+        setActiveDropdown(menu);
+        setPinnedDropdown(menu);
+      }
+      return;
+    }
+
+    if (pinnedDropdown === menu) {
+      setActiveDropdown(null);
+      setPinnedDropdown(null);
+    } else {
+      setActiveDropdown(menu);
+      setPinnedDropdown(menu);
+    }
+  };
+
   return (
+    <>
     <header
       className={`sticky top-0 z-50 w-full transition-colors duration-200 ${
         isScrolled
@@ -246,21 +338,32 @@ export function Navbar() {
           <BrandLogo variant="dark-text" size="md" />
         </Link>
 
-        {/* Center: Desktop Navigation */}
+        {/* Center: Desktop Navigation (>=1280px prevents 1024px crowding/wrapping) */}
         <nav
-          className="hidden lg:flex items-center gap-1 xl:gap-2 text-sm font-medium text-slate-700"
+          ref={desktopNavRef}
+          className="hidden xl:flex items-center gap-1 text-sm font-medium text-slate-700"
           aria-label="Main Navigation"
         >
           <Link
             href="/"
-            className="px-3 py-2 rounded-lg hover:text-sky-600 hover:bg-slate-50 transition-colors"
+            aria-current={isHomeActive ? "page" : undefined}
+            className={`px-3 py-2 rounded-lg whitespace-nowrap transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
+              isHomeActive
+                ? "text-sky-700 bg-sky-50 font-semibold"
+                : "hover:text-sky-700 hover:bg-slate-50"
+            }`}
           >
             Home
           </Link>
 
           <Link
             href="/features"
-            className="px-3 py-2 rounded-lg hover:text-sky-600 hover:bg-slate-50 transition-colors"
+            aria-current={isFeaturesActive ? "page" : undefined}
+            className={`px-3 py-2 rounded-lg whitespace-nowrap transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
+              isFeaturesActive
+                ? "text-sky-700 bg-sky-50 font-semibold"
+                : "hover:text-sky-700 hover:bg-slate-50"
+            }`}
           >
             Features
           </Link>
@@ -269,34 +372,38 @@ export function Navbar() {
           <div
             className="relative"
             onMouseEnter={() => handleDropdownEnter("tools")}
-            onMouseLeave={handleDropdownLeave}
+            onMouseLeave={() => handleDropdownLeave("tools")}
           >
             <button
               type="button"
-              className={`inline-flex items-center gap-1 px-3 py-2 rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-sky-500 ${
-                activeDropdown === "tools"
-                  ? "text-sky-600 bg-sky-50"
-                  : "hover:text-sky-600 hover:bg-slate-50"
+              onClick={(e) => handleDropdownToggle("tools", e)}
+              className={`inline-flex items-center gap-1 px-3 py-2 rounded-lg whitespace-nowrap transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
+                activeDropdown === "tools" || isToolsActive
+                  ? "text-sky-700 bg-sky-50 font-semibold"
+                  : "hover:text-sky-700 hover:bg-slate-50"
               }`}
               aria-expanded={activeDropdown === "tools"}
               aria-haspopup="true"
+              aria-controls="desktop-menu-tools"
             >
               <span>Free Tools</span>
               <ChevronDown
                 className={`w-3.5 h-3.5 transition-transform duration-200 ${
-                  activeDropdown === "tools" ? "rotate-180 text-sky-600" : "text-slate-400"
+                  activeDropdown === "tools" ? "rotate-180 text-sky-700" : "text-slate-500"
                 }`}
+                aria-hidden="true"
               />
             </button>
 
             {activeDropdown === "tools" && (
               <div
+                id="desktop-menu-tools"
                 className="absolute left-1/2 -translate-x-1/2 top-full mt-1.5 w-[580px] bg-white rounded-2xl border border-slate-200 shadow-xl p-4 grid grid-cols-2 gap-2 animate-in fade-in slide-in-from-top-1 duration-150"
                 role="menu"
                 aria-label="Free Tools Menu"
               >
                 <div className="col-span-2 pb-2 mb-1 border-b border-slate-100 flex items-center justify-between">
-                  <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-600">
                     Standalone Security Utilities
                   </span>
                   <Link
@@ -347,34 +454,38 @@ export function Navbar() {
           <div
             className="relative"
             onMouseEnter={() => handleDropdownEnter("solutions")}
-            onMouseLeave={handleDropdownLeave}
+            onMouseLeave={() => handleDropdownLeave("solutions")}
           >
             <button
               type="button"
-              className={`inline-flex items-center gap-1 px-3 py-2 rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-sky-500 ${
-                activeDropdown === "solutions"
-                  ? "text-sky-600 bg-sky-50"
-                  : "hover:text-sky-600 hover:bg-slate-50"
+              onClick={(e) => handleDropdownToggle("solutions", e)}
+              className={`inline-flex items-center gap-1 px-3 py-2 rounded-lg whitespace-nowrap transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
+                activeDropdown === "solutions" || isSolutionsActive
+                  ? "text-sky-700 bg-sky-50 font-semibold"
+                  : "hover:text-sky-700 hover:bg-slate-50"
               }`}
               aria-expanded={activeDropdown === "solutions"}
               aria-haspopup="true"
+              aria-controls="desktop-menu-solutions"
             >
               <span>Solutions</span>
               <ChevronDown
                 className={`w-3.5 h-3.5 transition-transform duration-200 ${
-                  activeDropdown === "solutions" ? "rotate-180 text-sky-600" : "text-slate-400"
+                  activeDropdown === "solutions" ? "rotate-180 text-sky-700" : "text-slate-500"
                 }`}
+                aria-hidden="true"
               />
             </button>
 
             {activeDropdown === "solutions" && (
               <div
+                id="desktop-menu-solutions"
                 className="absolute left-1/2 -translate-x-1/2 top-full mt-1.5 w-80 bg-white rounded-2xl border border-slate-200 shadow-xl p-3 flex flex-col gap-1 animate-in fade-in slide-in-from-top-1 duration-150"
                 role="menu"
                 aria-label="Solutions Menu"
               >
                 <div className="px-2 py-1.5 mb-1 border-b border-slate-100">
-                  <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-600">
                     Use Cases & Teams
                   </span>
                 </div>
@@ -418,34 +529,38 @@ export function Navbar() {
           <div
             className="relative"
             onMouseEnter={() => handleDropdownEnter("resources")}
-            onMouseLeave={handleDropdownLeave}
+            onMouseLeave={() => handleDropdownLeave("resources")}
           >
             <button
               type="button"
-              className={`inline-flex items-center gap-1 px-3 py-2 rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-sky-500 ${
-                activeDropdown === "resources"
-                  ? "text-sky-600 bg-sky-50"
-                  : "hover:text-sky-600 hover:bg-slate-50"
+              onClick={(e) => handleDropdownToggle("resources", e)}
+              className={`inline-flex items-center gap-1 px-3 py-2 rounded-lg whitespace-nowrap transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
+                activeDropdown === "resources" || isResourcesActive
+                  ? "text-sky-700 bg-sky-50 font-semibold"
+                  : "hover:text-sky-700 hover:bg-slate-50"
               }`}
               aria-expanded={activeDropdown === "resources"}
               aria-haspopup="true"
+              aria-controls="desktop-menu-resources"
             >
               <span>Resources</span>
               <ChevronDown
                 className={`w-3.5 h-3.5 transition-transform duration-200 ${
-                  activeDropdown === "resources" ? "rotate-180 text-sky-600" : "text-slate-400"
+                  activeDropdown === "resources" ? "rotate-180 text-sky-700" : "text-slate-500"
                 }`}
+                aria-hidden="true"
               />
             </button>
 
             {activeDropdown === "resources" && (
               <div
+                id="desktop-menu-resources"
                 className="absolute left-1/2 -translate-x-1/2 top-full mt-1.5 w-80 bg-white rounded-2xl border border-slate-200 shadow-xl p-3 flex flex-col gap-1 animate-in fade-in slide-in-from-top-1 duration-150"
                 role="menu"
                 aria-label="Resources Menu"
               >
                 <div className="px-2 py-1.5 mb-1 border-b border-slate-100">
-                  <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-600">
                     Knowledge & Trust
                   </span>
                 </div>
@@ -480,75 +595,90 @@ export function Navbar() {
 
           <Link
             href="/blog"
-            className="px-3 py-2 rounded-lg hover:text-sky-600 hover:bg-slate-50 transition-colors"
+            aria-current={isBlogActive ? "page" : undefined}
+            className={`px-3 py-2 rounded-lg whitespace-nowrap transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
+              isBlogActive
+                ? "text-sky-700 bg-sky-50 font-semibold"
+                : "hover:text-sky-700 hover:bg-slate-50"
+            }`}
           >
             Blog
           </Link>
 
           <Link
             href="/docs"
-            className="px-3 py-2 rounded-lg hover:text-sky-600 hover:bg-slate-50 transition-colors"
+            aria-current={isDocsActive ? "page" : undefined}
+            className={`px-3 py-2 rounded-lg whitespace-nowrap transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
+              isDocsActive
+                ? "text-sky-700 bg-sky-50 font-semibold"
+                : "hover:text-sky-700 hover:bg-slate-50"
+            }`}
           >
             Docs
           </Link>
 
           <Link
             href="/pricing"
-            className="px-3 py-2 rounded-lg hover:text-sky-600 hover:bg-slate-50 transition-colors"
+            aria-current={isPricingActive ? "page" : undefined}
+            className={`px-3 py-2 rounded-lg whitespace-nowrap transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
+              isPricingActive
+                ? "text-sky-700 bg-sky-50 font-semibold"
+                : "hover:text-sky-700 hover:bg-slate-50"
+            }`}
           >
             Pricing
           </Link>
         </nav>
 
-        {/* Right: Actions */}
-        <div className="hidden lg:flex items-center gap-3">
+        {/* Right: Desktop & Tablet Actions + Hamburger Trigger */}
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
           {user ? (
             <Link
               href="/dashboard"
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold text-sky-700 bg-sky-50 hover:bg-sky-100 border border-sky-200 transition-colors"
+              className="hidden md:inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold text-sky-700 bg-sky-50 hover:bg-sky-100 border border-sky-200 whitespace-nowrap transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
             >
-              <UserIcon className="w-4 h-4" />
+              <UserIcon className="w-4 h-4" aria-hidden="true" />
               <span>Dashboard</span>
             </Link>
           ) : (
-            <>
+            <div className="hidden md:flex items-center gap-2.5">
               <Link
                 href="/login"
-                className="px-3.5 py-2 rounded-xl text-sm font-semibold text-slate-700 hover:text-slate-900 hover:bg-slate-100/70 transition-colors"
+                className="px-3.5 py-2 rounded-xl text-sm font-semibold text-slate-700 hover:text-slate-900 hover:bg-slate-100/80 whitespace-nowrap transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
               >
                 Sign In
               </Link>
               <Link
                 href="/register"
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-bold bg-sky-600 hover:bg-sky-700 text-white shadow-sm shadow-sky-600/20 hover:-translate-y-0.5 active:translate-y-0 transition-all"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-bold bg-sky-700 hover:bg-sky-800 text-white shadow-sm shadow-sky-700/20 hover:-translate-y-0.5 active:translate-y-0 whitespace-nowrap transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
               >
                 <span>Get Started</span>
-                <ArrowRight className="w-4 h-4" />
+                <ArrowRight className="w-4 h-4" aria-hidden="true" />
               </Link>
-            </>
+            </div>
           )}
-        </div>
 
-        {/* Mobile Hamburger Button */}
-        <div className="flex lg:hidden items-center">
+          {/* Tablet & Mobile Hamburger Button */}
           <button
+            ref={mobileMenuTriggerRef}
             type="button"
-            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="min-h-[44px] min-w-[44px] p-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500 flex items-center justify-center transition-colors"
+            onClick={() => setMobileMenuOpen((prev) => !prev)}
+            className="xl:hidden min-h-[44px] min-w-[44px] p-2 rounded-lg text-slate-700 hover:text-slate-900 hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500 flex items-center justify-center transition-colors"
             aria-expanded={mobileMenuOpen}
             aria-controls="mobile-nav-menu"
-            aria-label="Toggle navigation menu"
+            aria-label={mobileMenuOpen ? "Close navigation menu" : "Toggle navigation menu"}
           >
-            {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+            {mobileMenuOpen ? <X className="w-6 h-6" aria-hidden="true" /> : <Menu className="w-6 h-6" aria-hidden="true" />}
           </button>
         </div>
       </div>
+    </header>
 
-      {/* Mobile Drawer Menu */}
+      {/* Tablet & Mobile Drawer Menu */}
       {mobileMenuOpen && (
         <div
           id="mobile-nav-menu"
-          className="lg:hidden fixed inset-x-0 top-16 sm:top-20 bottom-0 bg-white/98 backdrop-blur-md overflow-y-auto px-4 pt-4 pb-16 space-y-4 shadow-2xl border-t border-slate-200 animate-in fade-in duration-200"
+          className="xl:hidden fixed inset-x-0 top-16 sm:top-20 bottom-0 z-50 bg-white overflow-y-auto px-4 sm:px-6 pt-4 pb-16 space-y-4 shadow-2xl border-t border-slate-200 animate-in fade-in duration-200"
           role="dialog"
           aria-modal="true"
           aria-label="Mobile navigation menu"
@@ -556,36 +686,62 @@ export function Navbar() {
           {/* Primary Top Nav Links */}
           <div className="flex flex-col space-y-1">
             <Link
+              ref={firstMobileLinkRef}
               href="/"
-              className="px-3 min-h-[44px] flex items-center rounded-xl text-base font-semibold text-slate-800 hover:text-sky-600 hover:bg-slate-50 transition-colors"
+              aria-current={isHomeActive ? "page" : undefined}
+              className={`px-3 min-h-[44px] flex items-center rounded-xl text-base font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
+                isHomeActive
+                  ? "text-sky-700 bg-sky-50"
+                  : "text-slate-800 hover:text-sky-700 hover:bg-slate-50"
+              }`}
               onClick={() => setMobileMenuOpen(false)}
             >
               Home
             </Link>
             <Link
               href="/features"
-              className="px-3 min-h-[44px] flex items-center rounded-xl text-base font-semibold text-slate-800 hover:text-sky-600 hover:bg-slate-50 transition-colors"
+              aria-current={isFeaturesActive ? "page" : undefined}
+              className={`px-3 min-h-[44px] flex items-center rounded-xl text-base font-semibold transition-colors ${
+                isFeaturesActive
+                  ? "text-sky-700 bg-sky-50"
+                  : "text-slate-800 hover:text-sky-600 hover:bg-slate-50"
+              }`}
               onClick={() => setMobileMenuOpen(false)}
             >
               Features
             </Link>
             <Link
               href="/pricing"
-              className="px-3 min-h-[44px] flex items-center rounded-xl text-base font-semibold text-slate-800 hover:text-sky-600 hover:bg-slate-50 transition-colors"
+              aria-current={isPricingActive ? "page" : undefined}
+              className={`px-3 min-h-[44px] flex items-center rounded-xl text-base font-semibold transition-colors ${
+                isPricingActive
+                  ? "text-sky-700 bg-sky-50"
+                  : "text-slate-800 hover:text-sky-600 hover:bg-slate-50"
+              }`}
               onClick={() => setMobileMenuOpen(false)}
             >
               Pricing
             </Link>
             <Link
               href="/blog"
-              className="px-3 min-h-[44px] flex items-center rounded-xl text-base font-semibold text-slate-800 hover:text-sky-600 hover:bg-slate-50 transition-colors"
+              aria-current={isBlogActive ? "page" : undefined}
+              className={`px-3 min-h-[44px] flex items-center rounded-xl text-base font-semibold transition-colors ${
+                isBlogActive
+                  ? "text-sky-700 bg-sky-50"
+                  : "text-slate-800 hover:text-sky-600 hover:bg-slate-50"
+              }`}
               onClick={() => setMobileMenuOpen(false)}
             >
               Blog
             </Link>
             <Link
               href="/docs"
-              className="px-3 min-h-[44px] flex items-center rounded-xl text-base font-semibold text-slate-800 hover:text-sky-600 hover:bg-slate-50 transition-colors"
+              aria-current={isDocsActive ? "page" : undefined}
+              className={`px-3 min-h-[44px] flex items-center rounded-xl text-base font-semibold transition-colors ${
+                isDocsActive
+                  ? "text-sky-700 bg-sky-50"
+                  : "text-slate-800 hover:text-sky-600 hover:bg-slate-50"
+              }`}
               onClick={() => setMobileMenuOpen(false)}
             >
               Documentation
@@ -822,7 +978,7 @@ export function Navbar() {
                 <Link
                   href="/register"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="w-full inline-flex items-center justify-center gap-1.5 min-h-[44px] py-2.5 px-4 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-sm shadow-sm transition-colors"
+                  className="w-full inline-flex items-center justify-center gap-1.5 min-h-[44px] py-2.5 px-4 rounded-xl bg-sky-700 hover:bg-sky-800 text-white font-bold text-sm shadow-sm transition-colors"
                 >
                   <span>Get Started Free</span>
                   <ArrowRight className="w-4 h-4" />
@@ -832,6 +988,6 @@ export function Navbar() {
           </div>
         </div>
       )}
-    </header>
+    </>
   );
 }

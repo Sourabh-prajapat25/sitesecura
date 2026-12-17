@@ -25,22 +25,27 @@ from app.models.website import Website, Monitoring
 from app.tasks.worker import schedule_monitored_scans_task
 from app.tasks.celery_app import celery_app
 
-TEST_PG_URL = "postgresql://scanly:scanly_dev_password@localhost:5432/scanly_test_m21"
+TEST_PG_URL = os.getenv(
+    "TEST_POSTGRES_URL",
+    "postgresql://scanly:scanly_dev_password@localhost:5432/scanly_test_m21",
+)
 
 
 def setup_database():
-    # Ensure database exists
-    conn = psycopg2.connect("postgresql://scanly:scanly_dev_password@localhost:5432/scanly")
-    conn.set_isolation_level(ISOLATION_LEVEL_AUTOCOMMIT)
-    cur = conn.cursor()
-    cur.execute("SELECT 1 FROM pg_database WHERE datname='scanly_test_m21'")
-    if not cur.fetchone():
-        cur.execute("CREATE DATABASE scanly_test_m21")
-    cur.close()
-    conn.close()
+    if "TEST_POSTGRES_URL" not in os.environ:
+        # Ensure default local test database exists
+        conn = psycopg2.connect("postgresql://scanly:scanly_dev_password@localhost:5432/scanly")
+        conn.set_isolation_level(ISOLATION_LEVEL_AUTOCOMMIT)
+        cur = conn.cursor()
+        cur.execute("SELECT 1 FROM pg_database WHERE datname='scanly_test_m21'")
+        if not cur.fetchone():
+            cur.execute("CREATE DATABASE scanly_test_m21")
+        cur.close()
+        conn.close()
 
     engine = create_engine(TEST_PG_URL, pool_size=10, max_overflow=20)
-    Base.metadata.drop_all(bind=engine)
+    if "TEST_POSTGRES_URL" not in os.environ:
+        Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
     return engine
 

@@ -92,7 +92,7 @@ def check_http_https(
                     Finding(
                         check_type="http_redirect",
                         name="HTTP Redirect Limit Exceeded",
-                        status=CheckStatus.UNKNOWN,
+                        status=CheckStatus.WARNING,
                         severity=Severity.MEDIUM,
                         score_impact=-10,
                         title="Maximum Redirect Limit Reached",
@@ -179,7 +179,7 @@ def check_http_https(
             Finding(
                 check_type="http_redirect",
                 name="Unsafe Redirect Blocked",
-                status=CheckStatus.UNKNOWN,
+                status=CheckStatus.CRITICAL,
                 severity=Severity.CRITICAL,
                 score_impact=-25,
                 title="Redirect to Prohibited Destination Blocked",
@@ -255,7 +255,7 @@ def check_http_https(
             Finding(
                 check_type="https_availability",
                 name="HTTPS SSRF Rejection",
-                status=CheckStatus.UNKNOWN,
+                status=CheckStatus.CRITICAL,
                 severity=Severity.CRITICAL,
                 score_impact=-25,
                 title="HTTPS Target Restricted",

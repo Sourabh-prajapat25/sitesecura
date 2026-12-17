@@ -99,10 +99,10 @@ export function RobotsSitemapForm({
   const cleanHost = getCleanHostname(domain);
 
   return (
-    <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/90 shadow-sm space-y-6 text-left">
+    <div className="bg-white rounded-3xl p-4 sm:p-8 border border-slate-200/90 shadow-sm space-y-6 text-left">
       <form onSubmit={handleFormSubmit} className="space-y-4">
         <div className="space-y-2">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <label htmlFor="target-domain-input" className="text-sm font-bold text-slate-800">
               Target Domain or Website URL
             </label>
@@ -147,11 +147,11 @@ export function RobotsSitemapForm({
           {cleanHost && (
             <div className="flex flex-wrap items-center gap-2 pt-1 text-xs text-slate-500">
               <span className="font-medium text-slate-700">Checking targets:</span>
-              <span className="font-mono text-sky-700 bg-sky-50 px-2 py-0.5 rounded border border-sky-200/80">
+              <span className="font-mono text-sky-700 bg-sky-50 px-2 py-0.5 rounded border border-sky-200/80 break-all max-w-full">
                 https://{cleanHost}/robots.txt
               </span>
               <span className="text-slate-300">•</span>
-              <span className="font-mono text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200/80">
+              <span className="font-mono text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200/80 break-all max-w-full">
                 https://{cleanHost}/sitemap.xml
               </span>
             </div>
@@ -213,7 +213,7 @@ export function RobotsSitemapForm({
             <button
               type="submit"
               disabled={isLoading || !domain.trim()}
-              className="flex-1 sm:flex-initial px-6 py-2.5 bg-sky-600 hover:bg-sky-700 text-white font-semibold text-sm rounded-xl shadow-xs transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed hover:shadow-md active:scale-[0.98]"
+              className="min-h-[44px] flex-1 sm:flex-initial px-6 py-2.5 bg-sky-600 hover:bg-sky-700 text-white font-semibold text-sm rounded-xl shadow-xs transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed hover:shadow-md active:scale-[0.98]"
             >
               {isLoading ? (
                 <>

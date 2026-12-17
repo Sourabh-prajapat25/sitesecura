@@ -9,7 +9,7 @@ import {
   BookOpen,
   Sparkles,
 } from "lucide-react";
-import { DocArticle } from "./docsArticles";
+import { DocArticle, DOC_RELATED_RESOURCES } from "./docsArticles";
 import { DocsSidebar } from "./DocsSidebar";
 import { DocsTableOfContents } from "./DocsTableOfContents";
 import { DocsBreadcrumbs } from "./DocsBreadcrumbs";
@@ -29,6 +29,7 @@ export function DocsArticleLayout({
   nextArticle,
 }: DocsArticleLayoutProps) {
   const tocItems = extractTocFromMarkdown(article.content);
+  const relatedResources = DOC_RELATED_RESOURCES[article.slug] || [];
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
@@ -138,6 +139,40 @@ export function DocsArticleLayout({
                         </span>
                         <div className="pt-2 mt-2 border-t border-slate-100 flex items-center justify-between text-[11px] font-semibold text-sky-600">
                           <span>Read guide</span>
+                          <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
+                        </div>
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              </section>
+            )}
+
+            {/* Related Guides, Platform Features & Solutions */}
+            {relatedResources.length > 0 && (
+              <section aria-labelledby="related-resources-heading" className="pt-4">
+                <div className="space-y-3">
+                  <h2 id="related-resources-heading" className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                    <Sparkles className="w-4 h-4 text-sky-600" />
+                    <span>Deep-Dive Guides &amp; Platform Capabilities</span>
+                  </h2>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {relatedResources.map((res) => (
+                      <Link
+                        key={res.href}
+                        href={res.href}
+                        className="group bg-white p-4 rounded-2xl border border-slate-200 hover:border-sky-300 shadow-2xs hover:shadow-xs transition-all flex flex-col justify-between"
+                      >
+                        <div className="space-y-1">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-sky-700 bg-sky-50 px-2 py-0.5 rounded-md">
+                            {res.categoryLabel}
+                          </span>
+                          <span className="block text-xs font-bold text-slate-900 group-hover:text-sky-600 transition-colors pt-1 line-clamp-2">
+                            {res.title}
+                          </span>
+                        </div>
+                        <div className="pt-2 mt-2 border-t border-slate-100 flex items-center justify-between text-[11px] font-semibold text-sky-600">
+                          <span>Explore resource</span>
                           <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
                         </div>
                       </Link>

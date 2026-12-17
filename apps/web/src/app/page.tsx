@@ -5,7 +5,13 @@ import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { JsonLd } from "@/components/JsonLd";
 import { PRICING_PLANS, FAQ_ITEMS } from "@/lib/constants";
-import { getSiteUrl } from "@/lib/seo";
+import {
+  getSiteUrl,
+  PRODUCTION_SITE_URL,
+  SOCIAL_IMAGE_HEIGHT,
+  SOCIAL_IMAGE_WIDTH,
+  SOCIAL_OG_IMAGES,
+} from "@/lib/seo";
 
 // Homepage Sections
 import { HeroSection } from "@/components/home/HeroSection";
@@ -39,10 +45,11 @@ export const metadata: Metadata = {
     type: "website",
     images: [
       {
-        url: "https://sitesecura.com/brand/sitesecura-logo.svg",
-        width: 1200,
-        height: 630,
-        alt: "SiteSecura Website Security Platform",
+        url: `${PRODUCTION_SITE_URL}${SOCIAL_OG_IMAGES.default.path}`,
+        width: SOCIAL_IMAGE_WIDTH,
+        height: SOCIAL_IMAGE_HEIGHT,
+        alt: SOCIAL_OG_IMAGES.default.alt,
+        type: "image/png",
       },
     ],
   },
@@ -51,7 +58,7 @@ export const metadata: Metadata = {
     title: "Website Security Checker & Scanner | SiteSecura",
     description:
       "Check your website's SSL/TLS, HTTPS, security headers, DNS, email authentication and cookie configuration with SiteSecura. Get a clear security score and actionable fixes.",
-    images: ["https://sitesecura.com/brand/sitesecura-logo.svg"],
+    images: [`${PRODUCTION_SITE_URL}${SOCIAL_OG_IMAGES.default.path}`],
   },
 };
 
@@ -64,7 +71,7 @@ export default function HomePage() {
     "@type": "Organization",
     name: "SiteSecura",
     url: siteUrl,
-    logo: `${siteUrl}/brand/sitesecura-logo.svg`,
+    logo: `${siteUrl}/android-chrome-512x512.png`,
     description:
       "Website Security Assessment, Security Monitoring and Reporting SaaS.",
     contactPoint: {
@@ -199,21 +206,21 @@ export default function HomePage() {
         <section
           id="faq"
           aria-labelledby="faq-heading"
-          className="reveal-on-scroll py-16 sm:py-20 lg:py-24 bg-white border-b border-slate-200/80 scroll-mt-24"
+          className="reveal-on-scroll py-14 sm:py-20 lg:py-24 bg-[#F5F8FF] border-b border-[#DCE7F5] scroll-mt-24"
         >
           <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="text-center space-y-4 mb-16">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-100/80 text-blue-800 text-xs font-bold border border-blue-200">
-                <HelpCircle className="w-3.5 h-3.5 text-blue-600" />
+            <div className="text-center space-y-4 mb-10 sm:mb-14">
+              <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-white text-[#0866E9] text-xs font-bold border border-[#DCE7F5] shadow-2xs">
+                <HelpCircle className="w-3.5 h-3.5 text-[#0866E9]" aria-hidden="true" />
                 <span>Frequently Asked Questions</span>
               </div>
               <h2
                 id="faq-heading"
-                className="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-[#071426] tracking-tight leading-tight"
+                className="text-3xl sm:text-4xl lg:text-[42px] font-extrabold text-[#0B1733] tracking-tight leading-tight"
               >
                 Clear Answers to Common Questions
               </h2>
-              <p className="text-slate-600 text-base sm:text-lg leading-relaxed max-w-2xl mx-auto">
+              <p className="text-[#475569] text-base sm:text-lg leading-relaxed max-w-2xl mx-auto">
                 Everything you need to know about our passive scanner, deterministic scoring methodology, and continuous monitoring service.
               </p>
             </div>

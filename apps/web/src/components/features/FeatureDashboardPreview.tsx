@@ -403,7 +403,7 @@ export function FeatureDashboardPreview({ featureId }: FeatureDashboardPreviewPr
             <span className="text-indigo-400">add_header</span> X-Frame-Options <span className="text-emerald-400">&quot;DENY&quot;</span> always;
           </div>
           <div className="flex items-center justify-between text-xs text-slate-400">
-            <span>Powered by Google Gemini</span>
+            <span>Multi-Provider AI Advisor (Groq &amp; Gemini)</span>
             <span className="text-emerald-400 font-mono text-[11px]">100 Requests/mo</span>
           </div>
         </div>

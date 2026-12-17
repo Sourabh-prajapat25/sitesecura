@@ -27,6 +27,25 @@ async def get_redis_client() -> redis.Redis:
     return _redis_client
 
 
+async def close_redis_client() -> None:
+    """Closes the cached async Redis client safely on application shutdown."""
+    global _redis_client, _redis_loop
+    client = _redis_client
+    loop = _redis_loop
+    _redis_client = None
+    _redis_loop = None
+    if client is not None and not (loop is not None and loop.is_closed()):
+        aclose = getattr(client, "aclose", None)
+        close = getattr(client, "close", None)
+        try:
+            if callable(aclose):
+                await aclose()
+            elif callable(close):
+                await close()
+        except Exception:
+            pass
+
+
 # In-memory fallback tracking when Redis daemon is not reachable
 _memory_rate_limits: dict = {}
 

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, Suspense } from "react";
+import React, { useState, useEffect, useRef, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -21,11 +21,21 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { api } from "@/lib/api";
+import { trackContentEvent } from "@/lib/analytics";
 import { PRICING_PLANS, INR_PRICING_PLANS, getPricingPlans, PlanPricingItem } from "@/lib/constants";
 import { BrandLogo } from "@/components/BrandLogo";
 import { AuthErrorAlert } from "@/components/auth/AuthErrorAlert";
 import { RazorpayCheckoutModal } from "@/components/pricing/RazorpayCheckoutModal";
 import { CheckoutSessionResponse } from "@/types";
+import { initiatePaidCheckout } from "@/lib/checkout";
+import {
+  buildAuthFlowUrl,
+  normalizeCurrencyParam,
+  readPreferredCurrency,
+  resolveCurrencyWithDefault,
+  savePreferredCurrency,
+  SupportedCurrency,
+} from "@/lib/currency";
 
 function OnboardingPlanContent() {
   const router = useRouter();
@@ -34,13 +44,16 @@ function OnboardingPlanContent() {
 
   const paramPlan = searchParams.get("plan")?.toLowerCase();
   const paramInterval = searchParams.get("interval")?.toLowerCase();
-  const paramCurrency = searchParams.get("currency")?.toLowerCase();
+  const rawParamCurrency = searchParams.get("currency");
   const domainParam = searchParams.get("domain");
   const scanIdParam = searchParams.get("scan_id");
 
-  const [currency, setCurrency] = useState<"inr" | "usd">(
-    paramCurrency === "usd" ? "usd" : "inr"
+  const resolvedInitialCurrency = resolveCurrencyWithDefault(
+    normalizeCurrencyParam(rawParamCurrency) ?? readPreferredCurrency(),
+    "inr"
   );
+
+  const [currency, setCurrency] = useState<SupportedCurrency>(resolvedInitialCurrency);
   const [billingInterval, setBillingInterval] = useState<"month" | "year">(
     paramInterval === "year" || paramInterval === "yearly" ? "year" : "month"
   );
@@ -48,29 +61,79 @@ function OnboardingPlanContent() {
     paramPlan && ["free", "basic", "pro", "agency"].includes(paramPlan) ? paramPlan : "free"
   );
   const [actionLoading, setActionLoading] = useState<string | null>(null);
+  const checkoutInFlightRef = useRef<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [razorpayData, setRazorpayData] = useState<CheckoutSessionResponse | null>(null);
   const [isRazorpayModalOpen, setIsRazorpayModalOpen] = useState(false);
 
   const pricingPlans = getPricingPlans(currency);
   const currencySymbol = currency === "inr" ? "₹" : "$";
+  const amountLocale = currency === "inr" ? "en-IN" : "en-US";
+
+  useEffect(() => {
+    const valid = normalizeCurrencyParam(rawParamCurrency);
+    if (valid) {
+      setCurrency(valid);
+      savePreferredCurrency(valid);
+    } else {
+      const stored = readPreferredCurrency();
+      if (stored) {
+        setCurrency(stored);
+      }
+    }
+  }, [rawParamCurrency]);
+
+  const handleCurrencyChange = (nextCurrency: SupportedCurrency) => {
+    setCurrency(nextCurrency);
+    savePreferredCurrency(nextCurrency);
+    const nextUrl = buildAuthFlowUrl("/onboarding/plan", {
+      plan: paramPlan,
+      interval: billingInterval,
+      currency: nextCurrency,
+      domain: domainParam,
+      scanId: scanIdParam,
+    });
+    router.replace(nextUrl, { scroll: false });
+  };
 
   // Authentication & Verification Guard
   useEffect(() => {
     if (!authLoading) {
       if (!isAuthenticated) {
-        router.push("/login?redirect=/onboarding/plan");
+        router.push(
+          buildAuthFlowUrl("/login", {
+            redirect: "/onboarding/plan",
+            plan: paramPlan,
+            interval: billingInterval,
+            currency,
+          })
+        );
       } else if (!isEmailVerified) {
-        router.push("/verify-email");
+        router.push(
+          buildAuthFlowUrl("/verify-email", {
+            plan: paramPlan,
+            interval: billingInterval,
+            currency,
+            domain: domainParam,
+            scanId: scanIdParam,
+          })
+        );
       }
     }
-  }, [authLoading, isAuthenticated, isEmailVerified, router]);
+  }, [authLoading, isAuthenticated, isEmailVerified, router, paramPlan, billingInterval, currency, domainParam, scanIdParam]);
 
   // Handle Plan Confirmation
   const handleSelectPlan = async (plan: PlanPricingItem) => {
-    if (actionLoading) return;
+    if (checkoutInFlightRef.current || actionLoading !== null) return;
+    checkoutInFlightRef.current = true;
     setErrorMessage(null);
     setSelectedPlanId(plan.id);
+    trackContentEvent({
+      event_name: "select_plan",
+      content_type: "plan",
+      content_id: plan.id === "free" ? "free" : `${plan.id}_${billingInterval}_${currency}`,
+      source: "onboarding_plan",
+    });
 
     if (plan.id === "free") {
       // Free Tier Activation
@@ -87,19 +150,34 @@ function OnboardingPlanContent() {
           err.message || "Failed to activate Free plan. Please try again or contact support."
         );
         setActionLoading(null);
+        checkoutInFlightRef.current = false;
       }
     } else {
-      // Paid Plan Checkout (Razorpay or Stripe)
+      // Paid Plan Checkout (Razorpay for INR, Dodo Payments for USD)
       setActionLoading(plan.id);
       try {
-        const res = await api.createOnboardingCheckout(plan.id, billingInterval, currency);
-        if (res.provider === "razorpay" && res.subscription_id) {
-          setRazorpayData(res);
+        const result = await initiatePaidCheckout({
+          planId: plan.id,
+          interval: billingInterval,
+          currency,
+          createSession: (p, i, c) => api.createOnboardingCheckout(p, i, c),
+        });
+        if (result.kind === "razorpay" && result.response) {
+          trackContentEvent({
+            event_name: "begin_checkout",
+            content_type: "billing",
+            content_id: `${plan.id}_${billingInterval}_${currency}`,
+            source: "onboarding_plan",
+          });
+          setRazorpayData(result.response);
           setIsRazorpayModalOpen(true);
-        } else if (res.checkout_url) {
-          window.location.href = res.checkout_url;
-        } else {
-          throw new Error("Billing service did not return a valid checkout session.");
+        } else if (result.kind === "redirect") {
+          trackContentEvent({
+            event_name: "begin_checkout",
+            content_type: "billing",
+            content_id: `${plan.id}_${billingInterval}_${currency}`,
+            source: "onboarding_plan",
+          });
         }
       } catch (err: any) {
         console.error("Onboarding checkout error:", err);
@@ -107,6 +185,7 @@ function OnboardingPlanContent() {
           err.message || "Failed to initiate Checkout. Please try again."
         );
         setActionLoading(null);
+        checkoutInFlightRef.current = false;
       }
     }
   };
@@ -172,7 +251,7 @@ function OnboardingPlanContent() {
               <div className="bg-slate-950 p-1 rounded-full border border-slate-800 inline-flex items-center text-xs font-semibold">
                 <button
                   type="button"
-                  onClick={() => setCurrency("inr")}
+                  onClick={() => handleCurrencyChange("inr")}
                   className={`px-3.5 py-1 rounded-full transition-all cursor-pointer ${
                     currency === "inr" ? "bg-sky-600 text-white shadow-xs font-bold" : "text-slate-400 hover:text-white"
                   }`}
@@ -181,7 +260,7 @@ function OnboardingPlanContent() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setCurrency("usd")}
+                  onClick={() => handleCurrencyChange("usd")}
                   className={`px-3.5 py-1 rounded-full transition-all cursor-pointer ${
                     currency === "usd" ? "bg-sky-600 text-white shadow-xs font-bold" : "text-slate-400 hover:text-white"
                   }`}
@@ -238,12 +317,12 @@ function OnboardingPlanContent() {
             const displayedPrice =
               billingInterval === "year" && !isFree
                 ? `${currencySymbol}${plan.yearlyEquivalentMonthly.toFixed(currency === "inr" ? 0 : 2)}`
-                : `${currencySymbol}${plan.monthlyPrice}`;
+                : `${currencySymbol}${plan.monthlyPrice.toLocaleString(amountLocale)}`;
 
             const billingSubtext = isFree
               ? "Free forever • No card required"
               : billingInterval === "year"
-              ? `Billed annually at ${currencySymbol}${plan.yearlyAnnualTotal}/yr`
+              ? `Billed annually at ${currencySymbol}${plan.yearlyAnnualTotal.toLocaleString(amountLocale)}/yr`
               : "Billed monthly • Cancel anytime";
 
             return (
@@ -338,7 +417,13 @@ function OnboardingPlanContent() {
                     {actionLoading === plan.id ? (
                       <>
                         <Loader2 className="w-4 h-4 animate-spin" />
-                        <span>{isFree ? "Activating Free..." : "Opening Checkout..."}</span>
+                        <span>
+                          {isFree
+                            ? "Activating Free..."
+                            : currency === "inr"
+                            ? "Opening Razorpay..."
+                            : "Redirecting to Dodo Payments..."}
+                        </span>
                       </>
                     ) : (
                       <>
@@ -363,7 +448,15 @@ function OnboardingPlanContent() {
             .
           </p>
           <p className="text-[11px] text-slate-400">
-            All paid plans include a 14-day refund policy. Change or cancel anytime directly in your account billing portal.
+            Manage or cancel your subscription anytime in your billing dashboard. Review our{" "}
+            <Link href="/refunds" className="text-sky-400 hover:underline">
+              Refund &amp; Cancellation Policy
+            </Link>{" "}
+            and{" "}
+            <Link href="/terms" className="text-sky-400 hover:underline">
+              Terms of Service
+            </Link>
+            .
           </p>
         </div>
       </main>
@@ -374,6 +467,7 @@ function OnboardingPlanContent() {
         onClose={() => {
           setIsRazorpayModalOpen(false);
           setActionLoading(null);
+          checkoutInFlightRef.current = false;
         }}
         checkoutData={razorpayData}
         userEmail={user?.email || undefined}
@@ -392,12 +486,14 @@ function OnboardingPlanContent() {
           } catch (err: any) {
             setErrorMessage(err.message || "Payment verification failed. Please contact support.");
             setActionLoading(null);
+            checkoutInFlightRef.current = false;
           }
         }}
         onError={(err) => {
           setErrorMessage(err.message || "Payment could not be completed.");
           setIsRazorpayModalOpen(false);
           setActionLoading(null);
+          checkoutInFlightRef.current = false;
         }}
       />
     </div>

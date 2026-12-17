@@ -7,27 +7,67 @@ import { Mail, CheckCircle2, Loader2 } from "lucide-react";
 import { signInWithEmail, signInWithGoogle, getAuthErrorMessage } from "@/lib/auth";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { api } from "@/lib/api";
+import {
+  buildAuthFlowUrl,
+  normalizeCurrencyParam,
+  readPreferredCurrency,
+  sanitizeInternalRedirect,
+  savePreferredCurrency,
+} from "@/lib/currency";
 import { AuthSplitLayout } from "@/components/auth/AuthSplitLayout";
 import { PasswordInput } from "@/components/auth/PasswordInput";
 import { AuthSocialButton } from "@/components/auth/AuthSocialButton";
 import { AuthErrorAlert } from "@/components/auth/AuthErrorAlert";
 import { AuthPageFooter } from "@/components/auth/AuthPageFooter";
 
-function sanitizeRedirect(target?: string | null): string {
-  if (!target) return "/dashboard";
-  const trimmed = target.trim();
-  // Ensure target is strictly an internal relative path starting with a single '/'
-  if (trimmed.startsWith("/") && !trimmed.startsWith("//") && !trimmed.includes("\\")) {
-    return trimmed;
-  }
-  return "/dashboard";
-}
-
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const redirectTarget = sanitizeRedirect(searchParams.get("redirect"));
+  const rawCurrencyParam = searchParams.get("currency");
+  const planParam = searchParams.get("plan");
+  const intervalParam = searchParams.get("interval");
+  const currencyParam = normalizeCurrencyParam(rawCurrencyParam) ?? readPreferredCurrency();
+  const rawRedirect = sanitizeInternalRedirect(searchParams.get("redirect"), "/dashboard") || "/dashboard";
+  const redirectTarget =
+    currencyParam &&
+    (rawRedirect === "/pricing" ||
+      rawRedirect.startsWith("/pricing?") ||
+      rawRedirect === "/onboarding/plan" ||
+      rawRedirect.startsWith("/onboarding/plan?") ||
+      rawRedirect === "/dashboard/billing" ||
+      rawRedirect.startsWith("/dashboard/billing?"))
+      ? buildAuthFlowUrl(rawRedirect, { currency: currencyParam })
+      : rawRedirect;
+  const onboardingUrl = buildAuthFlowUrl("/onboarding/plan", {
+    plan: planParam,
+    interval: intervalParam,
+    currency: currencyParam,
+  });
+  const verifyEmailUrl = buildAuthFlowUrl("/verify-email", {
+    plan: planParam,
+    interval: intervalParam,
+    currency: currencyParam,
+    redirect: rawRedirect === "/dashboard" ? null : rawRedirect,
+  });
+  const forgotPasswordUrl = buildAuthFlowUrl("/forgot-password", {
+    plan: planParam,
+    interval: intervalParam,
+    currency: currencyParam,
+    redirect: rawRedirect === "/dashboard" ? null : rawRedirect,
+  });
+  const isInviteRedirect =
+    redirectTarget === "/accept-invite" ||
+    redirectTarget.startsWith("/accept-invite?") ||
+    redirectTarget === "/partner" ||
+    redirectTarget.startsWith("/partner/");
   const { isAuthenticated, isEmailVerified, onboardingStatus, loading: authLoading } = useAuth();
+
+  useEffect(() => {
+    const valid = normalizeCurrencyParam(rawCurrencyParam);
+    if (valid) {
+      savePreferredCurrency(valid);
+    }
+  }, [rawCurrencyParam]);
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -39,16 +79,18 @@ function LoginForm() {
   useEffect(() => {
     if (!authLoading && isAuthenticated) {
       if (isEmailVerified) {
-        if (onboardingStatus === "pending_plan_selection") {
-          router.push("/onboarding/plan");
+        if (isInviteRedirect) {
+          router.push(redirectTarget);
+        } else if (onboardingStatus === "pending_plan_selection") {
+          router.push(onboardingUrl);
         } else {
           router.push(redirectTarget);
         }
       } else {
-        router.push("/verify-email");
+        router.push(verifyEmailUrl);
       }
     }
-  }, [isAuthenticated, isEmailVerified, onboardingStatus, authLoading, router, redirectTarget]);
+  }, [isAuthenticated, isEmailVerified, onboardingStatus, authLoading, router, redirectTarget, isInviteRedirect, onboardingUrl, verifyEmailUrl]);
 
   const handleEmailLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -67,15 +109,15 @@ function LoginForm() {
 
       // Check whether email address is verified
       if (!cred.user.emailVerified) {
-        router.push("/verify-email");
+        router.push(verifyEmailUrl);
         return;
       }
 
       // Synchronize with backend with retry
       try {
         const syncRes = await api.syncUser();
-        if (syncRes.onboarding_status === "pending_plan_selection") {
-          router.push("/onboarding/plan");
+        if (!isInviteRedirect && syncRes.onboarding_status === "pending_plan_selection") {
+          router.push(onboardingUrl);
           return;
         }
       } catch (syncErr) {
@@ -106,8 +148,8 @@ function LoginForm() {
       // Synchronize with backend with retry
       try {
         const syncRes = await api.syncUser();
-        if (syncRes.onboarding_status === "pending_plan_selection") {
-          router.push("/onboarding/plan");
+        if (!isInviteRedirect && syncRes.onboarding_status === "pending_plan_selection") {
+          router.push(onboardingUrl);
           return;
         }
       } catch (syncErr) {
@@ -197,7 +239,7 @@ function LoginForm() {
             autoComplete="current-password"
             rightAction={
               <Link
-                href="/forgot-password"
+                href={forgotPasswordUrl}
                 className="text-xs font-semibold text-sky-600 hover:text-sky-700 hover:underline"
               >
                 Forgot password?
@@ -230,7 +272,13 @@ function LoginForm() {
       </div>
 
       {/* Footer Links */}
-      <AuthPageFooter mode="login" redirect={redirectTarget} />
+      <AuthPageFooter
+        mode="login"
+        redirect={rawRedirect === "/dashboard" ? null : rawRedirect}
+        currency={currencyParam}
+        plan={planParam}
+        interval={intervalParam}
+      />
     </AuthSplitLayout>
   );
 }

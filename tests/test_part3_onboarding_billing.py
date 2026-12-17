@@ -59,25 +59,38 @@ def test_sanitize_return_url_open_redirect_prevention():
 # =========================================================================
 # 2. Checkout Session Price Mapping & Metadata Tests
 # =========================================================================
-def test_create_checkout_session_price_and_interval_mapping():
-    """Verifies mock and real checkout generation resolves correct plan and interval tags."""
+def test_create_checkout_session_price_and_interval_mapping(monkeypatch):
+    """Verifies PAY-3 checkout generation defaults to INR/Razorpay and resolves exact plan, interval, and amount."""
+    monkeypatch.setattr("app.services.payment_providers.razorpay_provider.settings.ENABLE_RAZORPAY", True)
+    monkeypatch.setattr("app.services.payment_providers.razorpay_provider.settings.RAZORPAY_KEY_ID", "rzp_test_placeholder")
+    monkeypatch.setattr("app.services.payment_providers.razorpay_provider.settings.RAZORPAY_KEY_SECRET", "")
+
     org = Organization(id=uuid.uuid4(), name="Test Org")
     user = User(id=uuid.uuid4(), email="tester@sitesecura.com", name="Tester", role="member")
 
-    # Monthly Basic
+    # Monthly Basic (default currency -> INR -> Razorpay)
     res_basic = create_checkout_session(org, user, "basic", "month")
-    assert "mock_plan=basic" in res_basic["checkout_url"]
-    assert "mock_interval=month" in res_basic["checkout_url"]
+    assert res_basic["provider"] == "razorpay"
+    assert res_basic["currency"] == "inr"
+    assert res_basic["plan"] == "basic"
+    assert res_basic["interval"] == "month"
+    assert res_basic["amount"] == 79900
 
     # Yearly Pro
     res_pro = create_checkout_session(org, user, "pro", "year")
-    assert "mock_plan=pro" in res_pro["checkout_url"]
-    assert "mock_interval=year" in res_pro["checkout_url"]
+    assert res_pro["provider"] == "razorpay"
+    assert res_pro["currency"] == "inr"
+    assert res_pro["plan"] == "pro"
+    assert res_pro["interval"] == "year"
+    assert res_pro["amount"] == 3999000
 
     # Yearly Agency
     res_agency = create_checkout_session(org, user, "agency", "yearly")
-    assert "mock_plan=agency" in res_agency["checkout_url"]
-    assert "mock_interval=year" in res_agency["checkout_url"]
+    assert res_agency["provider"] == "razorpay"
+    assert res_agency["currency"] == "inr"
+    assert res_agency["plan"] == "agency"
+    assert res_agency["interval"] == "year"
+    assert res_agency["amount"] == 7999000
 
 
 # =========================================================================

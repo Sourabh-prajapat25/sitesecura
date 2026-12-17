@@ -930,7 +930,7 @@ def test_monitoring_orchestration_diff_alert_creation():
 
 
 def test_monitoring_orchestration_scanner_error_handling():
-    """Handles scanner failures gracefully by marking status=error and recording last_error."""
+    """Handles scanner failures gracefully by marking status=failing and recording last_error."""
     t = create_tenant("pro")
     res = t["client"].post(
         "/api/v1/websites",
@@ -958,7 +958,7 @@ def test_monitoring_orchestration_scanner_error_handling():
             completed = run_monitored_scan_for_website(site_id, sync_db)
 
         mon = sync_db.execute(select(Monitoring).where(Monitoring.website_id == site_id)).scalar_one()
-        assert mon.status == "error"
+        assert mon.status == "failing"
         assert mon.last_failure_at is not None
         assert "timed out" in mon.last_error
 

@@ -1,125 +1,253 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import Link from "next/link";
-import {
-  Globe,
-  Plus,
-  Search,
-  Upload,
-  Download,
-  Play,
-  Trash2,
-  ExternalLink,
-  Shield,
-  Activity,
-  CheckCircle2,
-  X,
-  Lock,
-  Loader2,
-} from "lucide-react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { Activity, AlertTriangle, Clock, Globe } from "lucide-react";
 import { DashboardLayout } from "@/components/DashboardLayout";
-import { PageHeader } from "@/components/EmptyState";
-import { SeverityBadge } from "@/components/SeverityBadge";
-import { BulkImportModal } from "@/components/dashboard/BulkImportModal";
-import { UpgradeModal } from "@/components/UpgradeModal";
-import { useToast } from "@/components/ui/Toast";
-import { api } from "@/lib/api";
-import { Website } from "@/types";
 import { useAuth } from "@/components/auth/AuthProvider";
+import { useToast } from "@/components/ui/Toast";
+import { UpgradeModal, UpgradeContextType } from "@/components/UpgradeModal";
+import { BulkImportModal } from "@/components/dashboard/BulkImportModal";
+import { DashboardMetricCard } from "@/components/dashboard/DashboardMetricCard";
+import {
+  DashboardLoadError,
+  extractDashboardLoadError,
+} from "@/components/dashboard/DashboardLoadErrorBanner";
+import { WebsitesHeader } from "@/components/websites/WebsitesHeader";
+import { WebsitesToolbar } from "@/components/websites/WebsitesToolbar";
+import { WebsitePortfolioList } from "@/components/websites/WebsitePortfolioList";
+import {
+  AddWebsiteModal,
+  EditWebsiteModal,
+  RemoveWebsiteModal,
+  RunScanModal,
+} from "@/components/websites/WebsiteModals";
+import { api } from "@/lib/api";
+import { canAccessMonitoring } from "@/lib/entitlements";
+import {
+  computeWebsitePortfolioStats,
+  filterAndSortWebsites,
+  getWebsiteFilterCounts,
+  isWebsiteMonitoringActive,
+  paginateWebsites,
+  type WebsiteFilterKey,
+  type WebsiteSortKey,
+} from "@/lib/websites";
+import type { SubscriptionInfo, Website } from "@/types";
+
+const PAGE_SIZE = 10;
 
 export default function WebsitesPage() {
-  const { isAuthenticated, loading: authLoading, plan } = useAuth();
+  const { isAuthenticated, loading: authLoading, plan, profile } = useAuth();
   const { toast } = useToast();
+
   const [websites, setWebsites] = useState<Website[]>([]);
+  const [billingInfo, setBillingInfo] = useState<SubscriptionInfo | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<DashboardLoadError | null>(null);
+
+  // Filter / Search / Sort / Pagination states
   const [searchQuery, setSearchQuery] = useState("");
+  const [activeFilter, setActiveFilter] = useState<WebsiteFilterKey>("all");
+  const [sortBy, setSortBy] = useState<WebsiteSortKey>("recent");
+  const [page, setPage] = useState(1);
+
+  // Action & Modal states
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [isRunScanModalOpen, setIsRunScanModalOpen] = useState(false);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+  const [editingSite, setEditingSite] = useState<Website | null>(null);
+  const [removingSite, setRemovingSite] = useState<Website | null>(null);
+  const [upgradeContext, setUpgradeContext] = useState<UpgradeContextType>("bulk_import");
   const [isUpgradeModalOpen, setIsUpgradeModalOpen] = useState(false);
   const [exportingCsv, setExportingCsv] = useState(false);
+  const [scanningId, setScanningId] = useState<string | null>(null);
+  const [monitoringBusyId, setMonitoringBusyId] = useState<string | null>(null);
 
-  // Form states
-  const [newDomain, setNewDomain] = useState("");
-  const [newName, setNewName] = useState("");
-  const [enableMonitoring, setEnableMonitoring] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
-  const [modalError, setModalError] = useState<string | null>(null);
+  const effectivePlan = billingInfo?.plan || plan;
+  const isBulkAllowed =
+    effectivePlan === "pro" || effectivePlan === "agency" || effectivePlan === "admin";
+  const monitoringEntitled = canAccessMonitoring(effectivePlan);
 
-  const isBulkAllowed = plan === "pro" || plan === "agency" || plan === "admin";
+  const normalizedRole = (profile?.role || "").toLowerCase();
+  const canCreate = normalizedRole !== "viewer";
+  const canScan = normalizedRole !== "viewer";
+  const canEdit = normalizedRole !== "viewer";
+  const canDelete =
+    normalizedRole === "owner" || normalizedRole === "admin" || !normalizedRole;
 
-  const loadWebsites = async () => {
+  const loadPortfolio = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
     try {
-      const data = await api.getWebsites();
-      setWebsites(data);
-    } catch (err) {
-      console.error(err);
+      const [sitesRes, billingRes] = await Promise.allSettled([
+        api.getWebsites(),
+        api.getBilling(),
+      ]);
+
+      if (sitesRes.status === "fulfilled") {
+        setWebsites(sitesRes.value);
+      } else {
+        setWebsites([]);
+        setLoadError(
+          extractDashboardLoadError(sitesRes.reason, "Failed to load registered websites.")
+        );
+      }
+
+      if (billingRes.status === "fulfilled") {
+        setBillingInfo(billingRes.value);
+      }
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     if (!authLoading && isAuthenticated) {
-      loadWebsites();
+      loadPortfolio();
     }
-  }, [authLoading, isAuthenticated]);
+  }, [authLoading, isAuthenticated, loadPortfolio]);
 
-  const handleAddWebsite = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newDomain.trim()) return;
-    setSubmitting(true);
-    setModalError(null);
+  // Derived stats, filter counts, sorted list, and page slice
+  const stats = useMemo(() => computeWebsitePortfolioStats(websites), [websites]);
+  const filterCounts = useMemo(() => getWebsiteFilterCounts(websites), [websites]);
+
+  const filteredAndSorted = useMemo(
+    () =>
+      filterAndSortWebsites(websites, {
+        query: searchQuery,
+        filter: activeFilter,
+        sort: sortBy,
+      }),
+    [websites, searchQuery, activeFilter, sortBy]
+  );
+
+  const pagination = useMemo(
+    () => paginateWebsites(filteredAndSorted, page, PAGE_SIZE),
+    [filteredAndSorted, page]
+  );
+
+  useEffect(() => {
+    if (page !== pagination.page) {
+      setPage(pagination.page);
+    }
+  }, [page, pagination.page]);
+
+  const hasAnyCompletedScan = useMemo(
+    () =>
+      websites.some(
+        (w) =>
+          Boolean(w.last_scan_id) &&
+          w.last_scan_score !== null &&
+          w.last_scan_score !== undefined
+      ),
+    [websites]
+  );
+
+  const openUpgrade = (ctx: UpgradeContextType) => {
+    setUpgradeContext(ctx);
+    setIsUpgradeModalOpen(true);
+  };
+
+  // Real Operations
+  const handleAddWebsiteSubmit = async (payload: {
+    domain: string;
+    name?: string;
+    monitoring_enabled: boolean;
+  }) => {
+    const site = await api.createWebsite(payload);
     try {
-      const site = await api.createWebsite({
-        domain: newDomain.trim(),
-        name: newName.trim() || undefined,
-        monitoring_enabled: enableMonitoring,
-      });
-      // Automatically trigger initial scan
       await api.triggerWebsiteScan(site.id);
-      setIsAddModalOpen(false);
-      setNewDomain("");
-      setNewName("");
-      toast.success("Website Added", `${site.domain} registered and scan queued.`);
-      loadWebsites();
-    } catch (err: any) {
-      const msg = err.message || "Failed to create website.";
-      setModalError(msg);
-      toast.error("Unable to Add Website", msg);
+      toast.success(
+        "Website Registered & Scan Queued",
+        `${site.normalized_domain} added and initial security scan queued.`
+      );
+    } catch {
+      toast.warning(
+        "Website Added (Scan Deferred)",
+        `${site.normalized_domain} was saved, but initial scan could not be queued.`
+      );
+    }
+    setIsAddModalOpen(false);
+    await loadPortfolio();
+  };
+
+  const handleRunScan = async (site: Website) => {
+    if (scanningId === site.id) return;
+    setScanningId(site.id);
+    toast.info("Queueing Scan", `Submitting ${site.normalized_domain} to scanner queue...`);
+    try {
+      await api.triggerWebsiteScan(site.id);
+      toast.success(
+        "Scan Queued",
+        `Security assessment queued for ${site.normalized_domain}. Results appear once completed.`
+      );
+      await loadPortfolio();
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error && err.message ? err.message : "Failed to queue security scan.";
+      toast.error("Scan Not Started", msg);
     } finally {
-      setSubmitting(false);
+      setScanningId(null);
     }
   };
 
-  const handleScanNow = async (siteId: string) => {
-    toast.info("Scan Initiated", "Triggering on-demand security scan...");
+  const handleToggleMonitoring = async (site: Website) => {
+    if (!monitoringEntitled) {
+      openUpgrade("monitoring");
+      return;
+    }
+    if (monitoringBusyId === site.id) return;
+    setMonitoringBusyId(site.id);
+    const active = isWebsiteMonitoringActive(site);
     try {
-      await api.triggerWebsiteScan(siteId);
-      toast.success("Scan Queued", "Security check added to scanner pipeline.");
-      loadWebsites();
-    } catch (err: any) {
-      toast.error("Scan Failed", err.message || "Failed to trigger scan.");
+      if (active) {
+        await api.disableWebsiteMonitoring(site.id);
+        toast.info(
+          "Monitoring Paused",
+          `Automated continuous scans paused for ${site.normalized_domain}.`
+        );
+      } else {
+        await api.enableWebsiteMonitoring(site.id, "weekly");
+        toast.success(
+          "Monitoring Activated",
+          `Continuous weekly monitoring enabled for ${site.normalized_domain}.`
+        );
+      }
+      await loadPortfolio();
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error && err.message ? err.message : "Failed to update monitoring.";
+      toast.error("Monitoring Update Failed", msg);
+    } finally {
+      setMonitoringBusyId(null);
     }
   };
 
-  const handleDeleteSite = async (siteId: string, domain: string) => {
-    if (!confirm(`Are you sure you want to delete ${domain}? All past scan records will be removed.`)) return;
+  const handleEditSave = async (siteId: string, name: string) => {
+    await api.updateWebsite(siteId, { name });
+    toast.success("Website Updated", "Website label saved.");
+    await loadPortfolio();
+  };
+
+  const handleConfirmRemove = async (site: Website) => {
     try {
-      await api.deleteWebsite(siteId);
-      toast.success("Website Deleted", `${domain} removed from your dashboard.`);
-      loadWebsites();
-    } catch (err: any) {
-      toast.error("Delete Failed", err.message || "Failed to delete website.");
+      await api.deleteWebsite(site.id);
+      toast.success("Website Removed", `${site.normalized_domain} deleted from organization.`);
+      await loadPortfolio();
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error && err.message ? err.message : "Failed to delete website.";
+      toast.error("Removal Failed", msg);
+      throw err;
     }
   };
 
   const handleOpenImport = () => {
     if (!isBulkAllowed) {
-      setIsUpgradeModalOpen(true);
+      openUpgrade("bulk_import");
       toast.warning(
-        "Agency & Pro Feature",
-        "Bulk CSV website import is available on Pro and Agency plans."
+        "Pro & Agency Feature",
+        "Bulk CSV website import requires a Pro or Agency plan."
       );
       return;
     }
@@ -128,330 +256,243 @@ export default function WebsitesPage() {
 
   const handleExportCsv = async () => {
     if (!isBulkAllowed) {
-      setIsUpgradeModalOpen(true);
+      openUpgrade("bulk_import");
       toast.warning(
-        "Agency & Pro Feature",
-        "Portfolio CSV export is available on Pro and Agency plans."
+        "Pro & Agency Feature",
+        "Portfolio CSV export requires a Pro or Agency plan."
       );
       return;
     }
     setExportingCsv(true);
-    toast.info("Generating Export", "Exporting your registered website portfolio...");
     try {
       const blob = await api.exportWebsitesCsv();
       const url = window.URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `sitesecura-websites-${new Date().toISOString().slice(0, 10)}.csv`;
-      document.body.appendChild(a);
-      a.click();
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `sitesecura-websites-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(link);
+      link.click();
       window.URL.revokeObjectURL(url);
-      document.body.removeChild(a);
+      document.body.removeChild(link);
       toast.success("Portfolio Exported", "CSV downloaded to your device.");
-    } catch (err: any) {
-      toast.error("Export Failed", err.message || "Failed to export websites.");
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error && err.message ? err.message : "Failed to export CSV.";
+      toast.error("Export Failed", msg);
     } finally {
       setExportingCsv(false);
     }
   };
 
-  const filtered = websites.filter(
-    (w) =>
-      w.domain.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      w.name.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  const isErrorState = Boolean(loadError) && !loading;
 
   return (
     <DashboardLayout>
       <div className="space-y-6">
-        <PageHeader
-          title="Websites & Domains"
-          description="Manage registered domain targets, trigger on-demand security scans, and manage continuous monitoring."
-          action={
-            <div className="flex flex-wrap items-center gap-2.5">
-              <button
-                type="button"
-                onClick={handleExportCsv}
-                disabled={exportingCsv}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-semibold text-xs rounded-xl shadow-xs transition-colors cursor-pointer disabled:opacity-50"
-              >
-                {exportingCsv ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-500" />
-                ) : (
-                  <Download className="w-3.5 h-3.5 text-slate-500" />
-                )}
-                <span>Export CSV</span>
-                {!isBulkAllowed && <Lock className="w-3 h-3 text-amber-500" />}
-              </button>
-              <button
-                type="button"
-                onClick={handleOpenImport}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-semibold text-xs rounded-xl shadow-xs transition-colors cursor-pointer"
-              >
-                <Upload className="w-3.5 h-3.5 text-slate-500" />
-                <span>Import CSV</span>
-                {!isBulkAllowed && <Lock className="w-3 h-3 text-amber-500" />}
-              </button>
-              <button
-                type="button"
-                onClick={() => setIsAddModalOpen(true)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white font-semibold text-xs rounded-xl shadow-xs transition-colors cursor-pointer"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Add Website</span>
-              </button>
-            </div>
-          }
+        {/* Header + Real Quota + Actions */}
+        <WebsitesHeader
+          totalWebsites={websites.length}
+          maxWebsites={billingInfo?.max_websites ?? null}
+          usedWebsites={billingInfo?.used_websites ?? null}
+          planName={effectivePlan}
+          isBulkAllowed={isBulkAllowed}
+          canCreate={canCreate}
+          canScan={canScan}
+          exportingCsv={exportingCsv}
+          onAddWebsite={() => setIsAddModalOpen(true)}
+          onOpenRunScan={() => setIsRunScanModalOpen(true)}
+          onOpenImport={handleOpenImport}
+          onExportCsv={handleExportCsv}
+          onOpenUpgrade={() => openUpgrade("general")}
         />
 
-        {/* Filter Bar */}
-        <div className="bg-white dark:bg-[#111C2E] p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex items-center justify-between gap-4">
-          <div className="relative flex-1 max-w-md">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search domains or labels..."
-              className="w-full pl-9 pr-4 py-2 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl text-xs focus:outline-none focus:border-sky-500 focus:bg-white dark:focus:bg-[#0B1220] text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500"
-            />
-          </div>
-          <span className="text-xs text-slate-500 dark:text-slate-400 font-medium hidden sm:inline">
-            Showing {filtered.length} of {websites.length} websites
-          </span>
+        {/* Summary Metrics Row (4 explicit cards matching Phase 3A visual tokens) */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 sm:gap-5">
+          <DashboardMetricCard
+            testId="websites-metric-total"
+            title="Total Websites"
+            value={stats.total}
+            subtitle={
+              billingInfo && billingInfo.max_websites < 9999
+                ? `${billingInfo.used_websites} of ${billingInfo.max_websites} plan limit`
+                : "Registered organization targets"
+            }
+            icon={Globe}
+            iconTone="primary"
+            onClick={() => {
+              setActiveFilter("all");
+              setPage(1);
+            }}
+            loading={loading}
+            error={isErrorState}
+          />
+
+          <DashboardMetricCard
+            testId="websites-metric-monitoring"
+            title="Monitoring Active"
+            value={stats.monitoringActive}
+            statusLabel={stats.monitoringActive > 0 ? "Active" : "Paused"}
+            statusTone={stats.monitoringActive > 0 ? "success" : "neutral"}
+            subtitle={
+              monitoringEntitled
+                ? `${stats.total - stats.monitoringActive} paused or manual`
+                : "Upgrade to Basic+ to enable"
+            }
+            icon={Activity}
+            iconTone="success"
+            onClick={() => {
+              setActiveFilter("monitoring_active");
+              setPage(1);
+            }}
+            loading={loading}
+            error={isErrorState}
+          />
+
+          <DashboardMetricCard
+            testId="websites-metric-attention"
+            title="Needs Attention"
+            value={stats.needsAttention}
+            statusLabel={stats.needsAttention > 0 ? "Review" : "Healthy"}
+            statusTone={stats.needsAttention > 0 ? "warning" : "success"}
+            subtitle="Sites with warnings or critical findings"
+            icon={AlertTriangle}
+            iconTone={stats.needsAttention > 0 ? "critical" : "primary"}
+            onClick={() => {
+              if (filterCounts.needs_attention > 0) setActiveFilter("needs_attention");
+              else if (filterCounts.critical > 0) setActiveFilter("critical");
+              else setActiveFilter("all");
+              setPage(1);
+            }}
+            loading={loading}
+            error={isErrorState}
+          />
+
+          <DashboardMetricCard
+            testId="websites-metric-unscanned"
+            title="Not Scanned"
+            value={stats.notScanned}
+            statusLabel={stats.notScanned > 0 ? "Pending Scan" : "Complete"}
+            statusTone={stats.notScanned > 0 ? "info" : "success"}
+            subtitle="Awaiting baseline completed scan"
+            icon={Clock}
+            iconTone="purple"
+            onClick={() => {
+              setActiveFilter("not_scanned");
+              setPage(1);
+            }}
+            loading={loading}
+            error={isErrorState}
+          />
         </div>
 
-        {/* Websites List Table */}
-        <div className="bg-white dark:bg-[#111C2E] rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
-          {loading ? (
-            <div className="p-8 space-y-4">
-              {[1, 2, 3].map((i) => (
-                <div key={i} className="flex items-center justify-between p-4 bg-slate-50/60 dark:bg-slate-800/40 rounded-xl animate-pulse">
-                  <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-xl bg-slate-200 dark:bg-slate-700" />
-                    <div className="space-y-1.5">
-                      <div className="w-36 h-4 bg-slate-200 dark:bg-slate-700 rounded" />
-                      <div className="w-24 h-3 bg-slate-200 dark:bg-slate-700 rounded" />
-                    </div>
-                  </div>
-                  <div className="w-24 h-6 bg-slate-200 dark:bg-slate-700 rounded-full" />
-                </div>
-              ))}
-            </div>
-          ) : filtered.length === 0 ? (
-            <div className="p-12 text-center text-slate-500 dark:text-slate-400 text-xs">
-              No websites found matching your search.
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-wider">
-                  <tr>
-                    <th className="py-3.5 px-6">Domain / Name</th>
-                    <th className="py-3.5 px-6">Score & Risk</th>
-                    <th className="py-3.5 px-6">Monitoring</th>
-                    <th className="py-3.5 px-6">Added Date</th>
-                    <th className="py-3.5 px-6 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-medium text-slate-700 dark:text-slate-300">
-                  {filtered.map((site) => {
-                    const score = site.last_scan_score;
-                    const isScored = score !== undefined && score !== null;
-                    const scoreBadgeStyle =
-                      isScored && score >= 80
-                        ? "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800"
-                        : isScored && score >= 60
-                        ? "bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800"
-                        : "bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300 border-red-200 dark:border-red-800";
+        {/* Search + Filters + Sorting Toolbar */}
+        <WebsitesToolbar
+          query={searchQuery}
+          onQueryChange={(val) => {
+            setSearchQuery(val);
+            setPage(1);
+          }}
+          activeFilter={activeFilter}
+          onFilterChange={(f) => {
+            setActiveFilter(f);
+            setPage(1);
+          }}
+          filterCounts={filterCounts}
+          sortBy={sortBy}
+          onSortChange={(s) => {
+            setSortBy(s);
+            setPage(1);
+          }}
+          visibleCount={filteredAndSorted.length}
+          totalCount={websites.length}
+        />
 
-                    return (
-                      <tr key={site.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
-                        <td className="py-4 px-6">
-                          <div className="flex items-center gap-3.5">
-                            <div className="w-9 h-9 rounded-xl bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 flex items-center justify-center font-bold border border-sky-100 dark:border-sky-800 shrink-0">
-                              <Globe className="w-4 h-4" />
-                            </div>
-                            <div className="min-w-0">
-                              <Link
-                                href={`/dashboard/websites/${site.id}`}
-                                className="font-bold text-slate-900 dark:text-white hover:text-sky-600 dark:hover:text-sky-400 text-sm block truncate"
-                              >
-                                {site.name || site.domain}
-                              </Link>
-                              <div className="flex items-center gap-1.5 text-[11px] text-slate-400 dark:text-slate-500 font-mono">
-                                <span className="truncate">https://{site.normalized_domain}</span>
-                                <a
-                                  href={`https://${site.normalized_domain}`}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="hover:text-slate-600 dark:hover:text-slate-300"
-                                >
-                                  <ExternalLink className="w-3 h-3 shrink-0" />
-                                </a>
-                              </div>
-                            </div>
-                          </div>
-                        </td>
-
-                        <td className="py-4 px-6">
-                          {isScored ? (
-                            <div className="flex items-center gap-2">
-                              <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold border ${scoreBadgeStyle}`}>
-                                <span className={`w-1.5 h-1.5 rounded-full ${
-                                  score >= 80 ? "bg-emerald-500" : score >= 60 ? "bg-amber-500" : "bg-red-500"
-                                }`} />
-                                {score}/100
-                              </span>
-                              <span className="text-slate-500 dark:text-slate-400 text-[11px]">({site.last_scan_risk || "Assessed"})</span>
-                            </div>
-                          ) : (
-                            <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 text-[11px]">
-                              Not Scanned
-                            </span>
-                          )}
-                        </td>
-
-                        <td className="py-4 px-6">
-                          {site.monitoring_enabled ? (
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[11px] font-semibold">
-                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                              {site.monitoring_frequency ? `${site.monitoring_frequency.charAt(0).toUpperCase() + site.monitoring_frequency.slice(1)}` : "Weekly"}
-                            </span>
-                          ) : (
-                            <span className="text-slate-400 dark:text-slate-500 text-[11px]">Disabled</span>
-                          )}
-                        </td>
-
-                        <td className="py-4 px-6 text-slate-500 dark:text-slate-400 text-[11px]">
-                          {new Date(site.created_at).toLocaleDateString()}
-                        </td>
-
-                        <td className="py-4 px-6 text-right">
-                          <div className="flex items-center justify-end gap-2">
-                            <Link
-                              href={`/dashboard/websites/${site.id}`}
-                              className="inline-flex items-center px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-semibold text-xs transition-colors"
-                            >
-                              View Details
-                            </Link>
-                            <button
-                              onClick={() => handleDeleteSite(site.id, site.domain)}
-                              title={`Delete ${site.domain}`}
-                              className="p-1.5 rounded-xl text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors cursor-pointer"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
+        {/* Website List (Responsive Table + Mobile Card Stack + Pagination) */}
+        <WebsitePortfolioList
+          totalRegistered={websites.length}
+          allWebsitesCount={websites.length}
+          paginatedItems={pagination.items}
+          filteredTotal={filteredAndSorted.length}
+          page={pagination.page}
+          totalPages={pagination.totalPages}
+          startIndex={pagination.startIndex}
+          endIndex={pagination.endIndex}
+          loading={loading}
+          error={isErrorState ? loadError : null}
+          hasActiveFilters={Boolean(searchQuery.trim()) || activeFilter !== "all"}
+          hasAnyCompletedScan={hasAnyCompletedScan}
+          monitoringEntitled={monitoringEntitled}
+          canCreate={canCreate}
+          canScan={canScan}
+          canEdit={canEdit}
+          canDelete={canDelete}
+          scanningId={scanningId}
+          monitoringBusyId={monitoringBusyId}
+          onRetry={loadPortfolio}
+          onPageChange={setPage}
+          onClearFilters={() => {
+            setSearchQuery("");
+            setActiveFilter("all");
+            setSortBy("recent");
+            setPage(1);
+          }}
+          onAddWebsite={() => setIsAddModalOpen(true)}
+          onOpenRunScan={() => setIsRunScanModalOpen(true)}
+          onRunScan={handleRunScan}
+          onToggleMonitoring={handleToggleMonitoring}
+          onEditWebsite={setEditingSite}
+          onRemoveWebsite={setRemovingSite}
+        />
       </div>
 
-      {/* Add Website Modal */}
-      {isAddModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
-          <div className="bg-white dark:bg-[#111C2E] rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100 dark:border-slate-800 relative">
-            <button
-              onClick={() => setIsAddModalOpen(false)}
-              className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
-            >
-              <X className="w-5 h-5" />
-            </button>
-            <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-1">Add Website Target</h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
-              Enter the domain to initialize automated posture evaluation.
-            </p>
+      {/* Modals */}
+      <AddWebsiteModal
+        isOpen={isAddModalOpen}
+        plan={effectivePlan}
+        onClose={() => setIsAddModalOpen(false)}
+        onSubmit={handleAddWebsiteSubmit}
+        onOpenUpgradeMonitoring={() => {
+          setIsAddModalOpen(false);
+          openUpgrade("monitoring");
+        }}
+      />
 
-            {modalError && (
-              <div className="mb-4 p-2.5 bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800 rounded-lg text-xs text-red-600 dark:text-red-400">
-                {modalError}
-              </div>
-            )}
+      <EditWebsiteModal
+        site={editingSite}
+        onClose={() => setEditingSite(null)}
+        onSave={handleEditSave}
+      />
 
-            <form onSubmit={handleAddWebsite} className="space-y-4 text-xs">
-              <div>
-                <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Domain Name (Required)
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={newDomain}
-                  onChange={(e) => setNewDomain(e.target.value)}
-                  placeholder="example.com"
-                  className="w-full px-3.5 py-2 border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B1220] rounded-xl text-sm focus:outline-none focus:border-sky-500 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500"
-                />
-              </div>
+      <RemoveWebsiteModal
+        site={removingSite}
+        onClose={() => setRemovingSite(null)}
+        onConfirmRemove={handleConfirmRemove}
+      />
 
-              <div>
-                <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Friendly Label (Optional)
-                </label>
-                <input
-                  type="text"
-                  value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
-                  placeholder="Primary Production Site"
-                  className="w-full px-3.5 py-2 border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0B1220] rounded-xl text-sm focus:outline-none focus:border-sky-500 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500"
-                />
-              </div>
+      <RunScanModal
+        isOpen={isRunScanModalOpen}
+        websites={websites}
+        onClose={() => setIsRunScanModalOpen(false)}
+        onTriggerScan={handleRunScan}
+      />
 
-              <div className="flex items-center gap-2 pt-1">
-                <input
-                  type="checkbox"
-                  id="mon-toggle"
-                  checked={enableMonitoring}
-                  onChange={(e) => setEnableMonitoring(e.target.checked)}
-                  className="rounded text-sky-600 focus:ring-sky-500"
-                />
-                <label htmlFor="mon-toggle" className="text-slate-700 dark:text-slate-300 font-medium cursor-pointer">
-                  Enable weekly automated background monitoring
-                </label>
-              </div>
-
-              <div className="pt-3 flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => setIsAddModalOpen(false)}
-                  className="flex-1 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 font-semibold transition-colors"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="flex-1 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-semibold shadow-sm disabled:opacity-50"
-                >
-                  {submitting ? "Adding..." : "Add & Scan"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* CSV Bulk Import Modal */}
       <BulkImportModal
         isOpen={isImportModalOpen}
         onClose={() => setIsImportModalOpen(false)}
         onSuccess={() => {
-          loadWebsites();
-          toast.success("Websites Imported", "Your portfolio has been refreshed with imported domains.");
+          loadPortfolio();
+          toast.success(
+            "Websites Imported",
+            "Portfolio refreshed with newly registered domains."
+          );
         }}
       />
 
-      {/* Upgrade Context Modal for Plan Gating */}
       <UpgradeModal
         isOpen={isUpgradeModalOpen}
         onClose={() => setIsUpgradeModalOpen(false)}
-        contextType="bulk_import"
+        contextType={upgradeContext}
+        currentPlan={effectivePlan}
       />
     </DashboardLayout>
   );

@@ -4,22 +4,34 @@ Scanly API - Agency & Team Management Endpoints
 import os
 import glob
 import uuid
-from typing import Dict, Any, List
-from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File
+from typing import Dict, Any, List, Optional
+from fastapi import APIRouter, Depends, HTTPException, Query, status, UploadFile, File
 from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.session import get_db
 from app.core.authorization import AuthContext, get_current_auth_context
+from app.core.security import get_current_user_token
 from app.core.permissions import require_feature, get_plan_config
-from app.models.user import User, Organization, OrganizationMember
+from app.models.user import User, Organization, OrganizationMember, OrganizationInvitation
 from app.schemas.shared import (
     TeamInviteRequest,
     TeamMemberResponse,
+    TeamInvitationResponse,
+    TeamInvitationAcceptRequest,
+    TeamInvitationAcceptResponse,
     WhiteLabelSettingsUpdate,
     OrganizationResponse,
 )
 from app.services.audit_service import record_audit_event
+from app.services.agency_invitation_service import (
+    create_organization_invitation,
+    list_organization_invitations,
+    revoke_organization_invitation,
+    resend_organization_invitation,
+    accept_organization_invitation,
+    dispatch_invitation_email_after_commit,
+)
 
 router = APIRouter(prefix="/agency", tags=["Agency & Teams"])
 
@@ -55,89 +67,112 @@ async def list_team_members(
     return resp
 
 
-@router.post("/invite", response_model=TeamMemberResponse, status_code=status.HTTP_201_CREATED)
+@router.post("/invite", response_model=TeamInvitationResponse, status_code=status.HTTP_201_CREATED)
 async def invite_team_member(
     invite_in: TeamInviteRequest,
     auth: AuthContext = Depends(get_current_auth_context),
     db: AsyncSession = Depends(get_db),
 ):
-    """Invites a new member to the organization (restricted to owners and admins)."""
-    if auth.role not in ("owner", "admin") and not auth.is_admin:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail={"error": {"code": "INSUFFICIENT_PERMISSIONS", "message": "Only organization owners and admins can invite team members."}},
-        )
-
-    require_feature(auth.plan, "team_members_allowed")
-
-    # Check team members limit
-    plan_cfg = get_plan_config(auth.plan)
-    max_members = plan_cfg.get("max_team_members", 0)
-
-    count_res = await db.execute(
-        select(OrganizationMember).where(OrganizationMember.organization_id == auth.organization.id)
-    )
-    current_members_count = len(count_res.scalars().all())
-    # Owner counts as 1, so additional invites must not exceed max_members + 1
-    if current_members_count > max_members:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail={"error": {"code": "TEAM_LIMIT_REACHED", "message": f"Team member limit ({max_members}) reached for plan '{auth.plan}'."}},
-        )
-
-    # Find or provision user placeholder
-    u_stmt = select(User).where(User.email == invite_in.email)
-    u_res = await db.execute(u_stmt)
-    invited_user = u_res.scalar_one_or_none()
-
-    if not invited_user:
-        invited_user = User(
-            id=uuid.uuid4(),
-            firebase_uid=f"invited_{uuid.uuid4().hex[:12]}",
-            email=invite_in.email,
-            name=invite_in.email.split("@")[0],
-            role=auth.plan,
-            organization_id=auth.organization.id,
-        )
-        db.add(invited_user)
-        await db.flush()
-
-    # Check if already member
-    m_stmt = select(OrganizationMember).where(
-        OrganizationMember.organization_id == auth.organization.id,
-        OrganizationMember.user_id == invited_user.id,
-    )
-    m_res = await db.execute(m_stmt)
-    if m_res.scalar_one_or_none():
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="User is already a member of this team.")
-
-    new_member = OrganizationMember(
-        id=uuid.uuid4(),
-        organization_id=auth.organization.id,
-        user_id=invited_user.id,
+    """
+    Creates a cryptographic pending team invitation and sends an invite email via EMAIL-3.
+    Never grants active organization membership before verified authenticated acceptance,
+    and never exposes raw invitation tokens in responses or logs.
+    """
+    inv, raw_token = await create_organization_invitation(
+        db,
+        auth=auth,
+        invited_email=invite_in.email,
         role=invite_in.role,
     )
-    db.add(new_member)
-
-    await record_audit_event(
-        db=db,
-        action="MEMBER_ADDED",
-        entity_type="ORGANIZATION_MEMBER",
-        organization_id=auth.organization.id,
-        user_id=auth.user.id,
-        entity_id=str(new_member.id),
-        metadata={"invited_email": invite_in.email, "role": invite_in.role},
-    )
-
     await db.commit()
+    await db.refresh(inv)
 
-    return TeamMemberResponse(
-        id=new_member.id,
-        user_id=invited_user.id,
-        email=invited_user.email,
-        name=invited_user.name,
-        role=new_member.role,
-        created_at=new_member.created_at,
+    dispatch_invitation_email_after_commit(
+        invitation=inv,
+        organization_name=auth.organization.name,
+        inviter_name=auth.user.name or auth.user.email,
+        raw_token=raw_token,
+        invited_by_user_id=auth.user.id,
+    )
+    return TeamInvitationResponse.model_validate(inv)
+
+
+@router.get("/invitations", response_model=List[TeamInvitationResponse])
+async def list_team_invitations(
+    status_filter: Optional[str] = Query(None, alias="status"),
+    auth: AuthContext = Depends(get_current_auth_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """Lists workspace team invitations (pending, accepted, revoked, expired) without exposing tokens."""
+    invitations = await list_organization_invitations(db, auth=auth, status_filter=status_filter)
+    return [TeamInvitationResponse.model_validate(inv) for inv in invitations]
+
+
+@router.post("/invitations/{invitation_id}/revoke", response_model=TeamInvitationResponse)
+async def revoke_team_invitation(
+    invitation_id: uuid.UUID,
+    auth: AuthContext = Depends(get_current_auth_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """Revokes an existing workspace invitation so its token can no longer be accepted."""
+    inv = await revoke_organization_invitation(db, invitation_id=invitation_id, auth=auth)
+    await db.commit()
+    await db.refresh(inv)
+    return TeamInvitationResponse.model_validate(inv)
+
+
+@router.post("/invitations/{invitation_id}/resend", response_model=TeamInvitationResponse)
+async def resend_team_invitation(
+    invitation_id: uuid.UUID,
+    auth: AuthContext = Depends(get_current_auth_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """Rotates invitation token hash, extends expiry, and dispatches a fresh invitation email."""
+    inv, raw_token = await resend_organization_invitation(db, invitation_id=invitation_id, auth=auth)
+    await db.commit()
+    await db.refresh(inv)
+
+    dispatch_invitation_email_after_commit(
+        invitation=inv,
+        organization_name=auth.organization.name,
+        inviter_name=auth.user.name or auth.user.email,
+        raw_token=raw_token,
+        invited_by_user_id=auth.user.id,
+    )
+    return TeamInvitationResponse.model_validate(inv)
+
+
+@router.post("/invitations/accept", response_model=TeamInvitationAcceptResponse)
+async def accept_team_invitation(
+    payload: TeamInvitationAcceptRequest,
+    token_data: Dict[str, Any] = Depends(get_current_user_token),
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Accepts a pending workspace invitation using the authenticated Firebase user's verified email.
+    Never accepts an unauthenticated user_id or email override from request payload.
+    """
+    inv, org, member, user = await accept_organization_invitation(
+        db,
+        raw_token=payload.token,
+        token_data=token_data,
+    )
+    await db.commit()
+    await db.refresh(member)
+
+    return TeamInvitationAcceptResponse(
+        status="accepted",
+        organization_id=org.id,
+        organization_name=org.name,
+        role=inv.role,
+        member=TeamMemberResponse(
+            id=member.id,
+            user_id=user.id,
+            email=user.email,
+            name=user.name,
+            role=member.role,
+            created_at=member.created_at,
+        ),
     )
 
 
@@ -213,6 +248,31 @@ async def change_member_role(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Team member not found.")
 
     member, u = row
+    if member.user_id == auth.user.id:
+        await record_audit_event(
+            db=db,
+            action="ROLE_CHANGE_REJECTED",
+            entity_type="ORGANIZATION_MEMBER",
+            organization_id=auth.organization.id,
+            user_id=auth.user.id,
+            entity_id=str(member.id),
+            metadata={"reason": "Attempted self role modification"},
+        )
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"error": {"code": "CANNOT_MODIFY_OWN_ROLE", "message": "You cannot modify your own workspace role."}},
+        )
+    if member.user_id == auth.organization.owner_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"error": {"code": "CANNOT_MODIFY_OWNER", "message": "Cannot modify the organization owner's role."}},
+        )
+    if new_role == "admin" and auth.role != "owner" and not auth.is_admin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"error": {"code": "INSUFFICIENT_PERMISSIONS", "message": "Only organization owners can assign admin roles."}},
+        )
+
     old_role = member.role
     member.role = new_role
 

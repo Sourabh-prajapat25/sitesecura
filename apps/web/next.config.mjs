@@ -20,6 +20,19 @@ const nextConfig = {
   // Remove the X-Powered-By: Next.js response header.
   poweredByHeader: false,
 
+  images: {
+    formats: ["image/avif", "image/webp"],
+    deviceSizes: [640, 750, 828, 1080, 1200, 1920],
+    imageSizes: [16, 32, 48, 64, 96, 128, 256, 384],
+    remotePatterns: [
+      { protocol: "https", hostname: "sitesecura.com" },
+      { protocol: "https", hostname: "**.sitesecura.com" },
+      { protocol: "http", hostname: "localhost", port: "8000" },
+      { protocol: "http", hostname: "127.0.0.1", port: "8000" },
+      { protocol: "http", hostname: "api", port: "8000" },
+    ],
+  },
+
   env: {
     NEXT_PUBLIC_API_URL:
       process.env.NEXT_PUBLIC_API_URL ||
@@ -122,6 +135,26 @@ const nextConfig = {
         source: "/contact-us",
         destination: "/contact",
         permanent: true,
+      },
+    ];
+  },
+
+  async rewrites() {
+    const configuredApi =
+      process.env.INTERNAL_API_URL ||
+      (process.env.NEXT_PUBLIC_API_URL &&
+      (process.env.NEXT_PUBLIC_API_URL.startsWith("http://") ||
+        process.env.NEXT_PUBLIC_API_URL.startsWith("https://"))
+        ? process.env.NEXT_PUBLIC_API_URL
+        : "http://127.0.0.1:8000/api/v1");
+    const internalOrigin = configuredApi
+      .replace(/\/api\/v1\/?$/, "")
+      .replace(/\/+$/, "");
+
+    return [
+      {
+        source: "/api/v1/media/:path*",
+        destination: `${internalOrigin}/api/v1/media/:path*`,
       },
     ];
   },

@@ -24,37 +24,22 @@ import {
 } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
-import { getSiteUrl } from "@/lib/seo";
+import { getSiteUrl, buildSocialMetadata } from "@/lib/seo";
 import { JsonLd } from "@/components/JsonLd";
 import { DnsLookupApp } from "@/components/tools/dns/DnsLookupApp";
 import { DnsFaqAccordion } from "@/components/tools/dns/DnsFaqAccordion";
 import { DNS_TOOL_FAQS } from "@/components/tools/dns/faqData";
 
-export const metadata: Metadata = {
-  title: {
-    absolute: "DNS Checker — Real-Time DNS Record Lookup | SiteSecura",
-  },
+export const metadata: Metadata = buildSocialMetadata({
+  title: "DNS Checker — Real-Time DNS Record Lookup | SiteSecura",
   description:
     "Look up DNS records for any domain with SiteSecura. Inspect A, AAAA, CNAME, MX, NS, TXT, SOA, and CAA records with real-time resolution and TTL details.",
-  alternates: {
-    canonical: `${getSiteUrl()}/tools/dns-checker`,
-  },
-  openGraph: {
-    title: "DNS Checker — Real-Time DNS Record Lookup | SiteSecura",
-    description:
-      "Look up DNS records for any domain with SiteSecura. Inspect A, AAAA, CNAME, MX, NS, TXT, SOA, and CAA records with real-time resolution and TTL details.",
-    url: `${getSiteUrl()}/tools/dns-checker`,
-    siteName: "SiteSecura",
-    locale: "en_US",
-    type: "website",
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "DNS Checker — Real-Time DNS Record Lookup | SiteSecura",
-    description:
-      "Inspect domain DNS records (A, AAAA, MX, NS, TXT, CNAME, SOA, CAA) with real-time resolution and TTL details.",
-  },
-};
+  path: "/tools/dns-checker",
+  preset: "scanner",
+  absoluteTitle: true,
+  twitterDescription:
+    "Inspect domain DNS records (A, AAAA, MX, NS, TXT, CNAME, SOA, CAA) with real-time resolution and TTL details.",
+});
 
 export default function DnsCheckerPage() {
   const siteUrl = getSiteUrl();
@@ -72,8 +57,8 @@ export default function DnsCheckerPage() {
       {
         "@type": "ListItem",
         position: 2,
-        name: "Resources",
-        item: `${siteUrl}/resources`,
+        name: "Tools",
+        item: `${siteUrl}/tools`,
       },
       {
         "@type": "ListItem",
@@ -378,8 +363,8 @@ export default function DnsCheckerPage() {
                 Home
               </Link>
               <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-              <Link href="/resources" className="hover:text-slate-900 transition-colors">
-                Resources
+              <Link href="/tools" className="hover:text-slate-900 transition-colors">
+                Tools
               </Link>
               <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
               <span className="font-semibold text-slate-800 truncate" aria-current="page">

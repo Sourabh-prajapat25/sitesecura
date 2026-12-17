@@ -40,6 +40,11 @@ export const HTTP_TOOL_FAQS: FaqItem[] = [
       "Many simple tools rely on automated curl or browser engines that mask intermediate steps, drop response headers, fail to handle relative redirect paths correctly, or get fooled by DNS rebinding attacks. SiteSecura follows redirects manually hop-by-hop with strict socket-level connection pinning and displays sanitized headers, individual latency measurements, and exact Location values for each hop.",
   },
   {
+    question: "What is the difference between 404 Not Found and 410 Gone?",
+    answer:
+      "A 404 Not Found status indicates that the server cannot find the requested URL right now, which could be temporary or a broken link. A 410 Gone status explicitly tells visitors and search engines that the page was permanently removed and will not return, helping crawlers drop obsolete URLs faster.",
+  },
+  {
     question: "Does checking HTTP status replace a complete website security audit?",
     answer:
       "No. While checking HTTP status codes and redirect chains reveals crucial routing, canonicalization, and basic SSL configuration issues, it does not inspect TLS cipher suites, audit HTTP security headers (CSP, HSTS, XFO), scan for software vulnerabilities, detect sensitive data exposure, or check email security (SPF/DKIM/DMARC). To inspect your entire defensive posture, run SiteSecura's comprehensive Website Security Scanner.",

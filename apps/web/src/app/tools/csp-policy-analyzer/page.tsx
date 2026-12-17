@@ -23,37 +23,22 @@ import {
 } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
-import { getSiteUrl } from "@/lib/seo";
+import { getSiteUrl, buildSocialMetadata } from "@/lib/seo";
 import { JsonLd } from "@/components/JsonLd";
 import { CspPolicyApp } from "@/components/tools/csp-policy/CspPolicyApp";
 import { CspPolicyFaqAccordion } from "@/components/tools/csp-policy/CspPolicyFaqAccordion";
 import { CSP_POLICY_FAQS } from "@/components/tools/csp-policy/faqData";
 
-export const metadata: Metadata = {
-  title: {
-    absolute: "CSP Policy Analyzer & W3C Level 3 Validator | SiteSecura",
-  },
+export const metadata: Metadata = buildSocialMetadata({
+  title: "CSP Policy Analyzer & W3C Level 3 Validator | SiteSecura",
   description:
     "Free online CSP analyzer and W3C Level 3 validator. Audit directives, resolve fallback hierarchies, detect unsafe-inline bypasses, and score policy resistance.",
-  alternates: {
-    canonical: `${getSiteUrl()}/tools/csp-policy-analyzer`,
-  },
-  openGraph: {
-    title: "CSP Policy Analyzer & W3C Level 3 Validator | SiteSecura",
-    description:
-      "Free online CSP analyzer and W3C Level 3 validator. Audit directives, resolve fallback hierarchies, detect unsafe-inline bypasses, and score policy resistance.",
-    url: `${getSiteUrl()}/tools/csp-policy-analyzer`,
-    siteName: "SiteSecura",
-    locale: "en_US",
-    type: "website",
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "CSP Policy Analyzer & W3C Level 3 Validator | SiteSecura",
-    description:
-      "Audit Content Security Policy syntax, resolve default-src fallback inheritance, evaluate script-src injection protection, and score CSP security resistance.",
-  },
-};
+  path: "/tools/csp-policy-analyzer",
+  preset: "scanner",
+  absoluteTitle: true,
+  twitterDescription:
+    "Audit Content Security Policy syntax, resolve default-src fallback inheritance, evaluate script-src injection protection, and score CSP security resistance.",
+});
 
 export default function CspPolicyAnalyzerPage() {
   const siteUrl = getSiteUrl();
@@ -71,8 +56,8 @@ export default function CspPolicyAnalyzerPage() {
       {
         "@type": "ListItem",
         position: 2,
-        name: "Resources",
-        item: `${siteUrl}/resources`,
+        name: "Tools",
+        item: `${siteUrl}/tools`,
       },
       {
         "@type": "ListItem",
@@ -327,10 +312,10 @@ export default function CspPolicyAnalyzerPage() {
               </Link>
               <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
               <Link
-                href="/resources"
+                href="/tools"
                 className="hover:text-slate-900 transition-colors"
               >
-                Resources
+                Tools
               </Link>
               <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
               <span className="text-slate-900 font-bold" aria-current="page">
@@ -353,7 +338,7 @@ export default function CspPolicyAnalyzerPage() {
                 Content Security Policy (CSP) Analyzer
               </h1>
               <p className="text-base sm:text-lg text-slate-600 leading-relaxed max-w-3xl">
-                Validate your website's <code className="text-xs bg-slate-100 px-1.5 py-0.5 rounded font-mono font-semibold">Content-Security-Policy</code> against <strong>W3C CSP Level 3</strong> specifications. Inspect directive fallbacks, detect dangerous <code className="text-xs bg-rose-50 text-rose-700 px-1 rounded font-mono">&apos;unsafe-inline&apos;</code> execution, verify cryptographic nonces, and score injection resistance.
+                Validate your website&apos;s <code className="text-xs bg-slate-100 px-1.5 py-0.5 rounded font-mono font-semibold">Content-Security-Policy</code> against <strong>W3C CSP Level 3</strong> specifications. Inspect directive fallbacks, detect dangerous <code className="text-xs bg-rose-50 text-rose-700 px-1 rounded font-mono">&apos;unsafe-inline&apos;</code> execution, verify cryptographic nonces, and score injection resistance.
               </p>
             </div>
 

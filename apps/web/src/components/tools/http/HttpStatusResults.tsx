@@ -15,9 +15,10 @@ import {
   ChevronDown,
   ChevronUp,
   RotateCcw,
-  Network,
   Lock,
   Unlock,
+  Loader2,
+  Layers,
 } from "lucide-react";
 import { HttpStatusCheckResponse, HttpRedirectHop } from "@/types";
 
@@ -84,9 +85,41 @@ export function HttpStatusResults({
     });
   };
 
+  if (isLoading) {
+    return (
+      <div
+        role="status"
+        aria-live="polite"
+        className="bg-white rounded-3xl p-6 sm:p-8 border border-sky-200/90 shadow-sm space-y-5 text-left"
+      >
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center shrink-0">
+            <Loader2 className="w-5 h-5 animate-spin" />
+          </div>
+          <div>
+            <h3 className="text-base font-bold text-slate-900">
+              Checking HTTP Status &amp; Tracing Redirects
+            </h3>
+            <p className="text-xs sm:text-sm text-slate-500">
+              Connecting via pinned public IP and recording hop-by-hop response headers...
+            </p>
+          </div>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 animate-pulse">
+          {[1, 2, 3, 4].map((slot) => (
+            <div key={slot} className="h-20 rounded-2xl bg-slate-100" />
+          ))}
+        </div>
+      </div>
+    );
+  }
+
   if (error) {
     return (
-      <div className="bg-white rounded-3xl p-6 sm:p-8 border border-rose-200/90 shadow-sm space-y-4 text-left">
+      <div
+        role="alert"
+        className="bg-white rounded-3xl p-6 sm:p-8 border border-rose-200/90 shadow-sm space-y-4 text-left"
+      >
         <div className="flex items-start gap-3">
           <div className="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
             <AlertCircle className="w-5 h-5" />
@@ -114,7 +147,23 @@ export function HttpStatusResults({
   }
 
   if (!results) {
-    return null;
+    return (
+      <div className="bg-white/80 rounded-2xl px-5 py-4 border border-slate-200/80 text-left flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-start sm:items-center gap-3">
+          <div className="w-9 h-9 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center shrink-0">
+            <Layers className="w-4 h-4" />
+          </div>
+          <div>
+            <p className="text-xs sm:text-sm font-semibold text-slate-800">
+              Ready to inspect HTTP status codes and redirect hops
+            </p>
+            <p className="text-xs text-slate-500">
+              Enter any public URL above or choose a quick example to view status codes, latency per hop, HTTPS transitions, and response headers.
+            </p>
+          </div>
+        </div>
+      </div>
+    );
   }
 
   // Extract hostname for scanner link
@@ -168,6 +217,83 @@ export function HttpStatusResults({
             <h4 className="text-sm font-bold text-amber-900">Redirect Loop Detected</h4>
             <p className="text-xs sm:text-sm text-amber-700 leading-relaxed">
               {results.message || "The server created a loop that continually redirects back to a previously visited URL. Web browsers will fail with ERR_TOO_MANY_REDIRECTS."}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {results.result_status === "redirect_limit" && (
+        <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 sm:p-5 flex items-start gap-3.5">
+          <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0 mt-0.5">
+            <AlertTriangle className="w-5 h-5" />
+          </div>
+          <div className="space-y-1">
+            <h4 className="text-sm font-bold text-amber-900">Maximum Redirect Limit Exceeded</h4>
+            <p className="text-xs sm:text-sm text-amber-700 leading-relaxed">
+              {results.message || "The URL exceeded the 10-redirect safety cap. Simplify your server or CDN rules so requests resolve in 1–2 hops."}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {(results.result_status === "timeout" || results.result_status === "connection_error") && (
+        <div role="alert" className="bg-rose-50 border border-rose-200 rounded-2xl p-4 sm:p-5 flex items-start gap-3.5">
+          <div className="w-9 h-9 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center shrink-0 mt-0.5">
+            <AlertCircle className="w-5 h-5" />
+          </div>
+          <div className="space-y-1 flex-1">
+            <h4 className="text-sm font-bold text-rose-900">
+              {results.result_status === "timeout" ? "Target Request Timed Out" : "Connection Could Not Be Completed"}
+            </h4>
+            <p className="text-xs sm:text-sm text-rose-700 leading-relaxed">
+              {results.message || "Unable to reach the target URL within the allowed timeout window."}
+            </p>
+          </div>
+          {onRetry && (
+            <button
+              type="button"
+              onClick={onRetry}
+              disabled={isLoading}
+              className="shrink-0 px-3.5 py-2 bg-rose-700 hover:bg-rose-800 text-white rounded-xl text-xs font-bold transition-colors inline-flex items-center gap-1.5"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Retry</span>
+            </button>
+          )}
+        </div>
+      )}
+
+      {(results.result_status === "client_error" || results.result_status === "server_error") && results.message && (
+        <div
+          className={`rounded-2xl p-4 sm:p-5 flex items-start gap-3.5 border ${
+            results.result_status === "server_error"
+              ? "bg-rose-50 border-rose-200"
+              : "bg-amber-50 border-amber-200"
+          }`}
+        >
+          <div
+            className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${
+              results.result_status === "server_error"
+                ? "bg-rose-100 text-rose-700"
+                : "bg-amber-100 text-amber-800"
+            }`}
+          >
+            <AlertCircle className="w-5 h-5" />
+          </div>
+          <div className="space-y-1">
+            <h4
+              className={`text-sm font-bold ${
+                results.result_status === "server_error" ? "text-rose-900" : "text-amber-900"
+              }`}
+            >
+              {results.result_status === "server_error" ? "Server Error Response (5xx)" : "Client Error Response (4xx)"}
+            </h4>
+            <p
+              className={`text-xs sm:text-sm leading-relaxed ${
+                results.result_status === "server_error" ? "text-rose-700" : "text-amber-800"
+              }`}
+            >
+              {results.message}
             </p>
           </div>
         </div>
@@ -272,20 +398,21 @@ export function HttpStatusResults({
       </div>
 
       {/* Redirect Chain Timeline */}
-      <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/90 shadow-sm space-y-6">
-        <div className="flex items-center justify-between border-b border-slate-100 pb-4">
-          <div>
-            <h4 className="text-base font-bold text-slate-900">Redirect Chain Progression</h4>
-            <p className="text-xs text-slate-500">
-              Detailed step-by-step breakdown of every request, response status, and Location header.
-            </p>
+      {results.chain.length > 0 && (
+        <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/90 shadow-sm space-y-6">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+            <div>
+              <h4 className="text-base font-bold text-slate-900">Redirect Chain Progression</h4>
+              <p className="text-xs text-slate-500">
+                Detailed step-by-step breakdown of every request, response status, and Location header.
+              </p>
+            </div>
+            <span className="text-xs font-semibold px-2.5 py-1 bg-slate-100 rounded-lg text-slate-600">
+              {results.chain.length} {results.chain.length === 1 ? "Step" : "Steps"}
+            </span>
           </div>
-          <span className="text-xs font-semibold px-2.5 py-1 bg-slate-100 rounded-lg text-slate-600">
-            {results.chain.length} {results.chain.length === 1 ? "Step" : "Steps"}
-          </span>
-        </div>
 
-        <div className="space-y-4">
+          <div className="space-y-4">
           {results.chain.map((hop, idx) => {
             const isLast = idx === results.chain.length - 1;
             const isRedirect = hop.status_code >= 300 && hop.status_code < 400;
@@ -404,6 +531,7 @@ export function HttpStatusResults({
           })}
         </div>
       </div>
+      )}
 
       {/* Cross-Sell Perimeter Scanner CTA */}
       <div className="bg-gradient-to-r from-slate-900 to-sky-950 rounded-3xl p-6 sm:p-8 text-white flex flex-col sm:flex-row items-center justify-between gap-6 shadow-sm">
@@ -416,7 +544,7 @@ export function HttpStatusResults({
             Inspect Entire Perimeter Security for {finalDomain || "Your Website"}
           </h3>
           <p className="text-xs sm:text-sm text-slate-300 max-w-xl">
-            HTTP status checks verify routing, but don't inspect SSL certificate ciphers, HTTP security headers (CSP, HSTS), or email security records (SPF, DMARC). Run a full perimeter audit in 60 seconds.
+            HTTP status checks verify routing, but don&apos;t inspect SSL certificate ciphers, HTTP security headers (CSP, HSTS), or email security records (SPF, DMARC). Run a full perimeter audit in 60 seconds.
           </p>
         </div>
 

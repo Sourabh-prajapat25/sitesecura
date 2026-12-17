@@ -5,7 +5,7 @@ Implements PaymentProvider interface for Stripe billing, portal sessions, and we
 import uuid
 import logging
 from datetime import datetime, timezone
-from typing import Dict, Any, Optional
+from typing import Dict, Any, Mapping, Optional
 from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -19,6 +19,8 @@ from app.services.payment_providers.base import (
     PaymentProvider,
     CheckoutSessionResult,
     NormalizedSubscriptionEvent,
+    UnsupportedProviderOperationError,
+    normalize_webhook_headers,
 )
 
 logger = logging.getLogger(__name__)
@@ -32,6 +34,9 @@ class StripePaymentProvider(PaymentProvider):
 
     def get_provider_name(self) -> str:
         return "stripe"
+
+    def supports_customer_portal(self) -> bool:
+        return True
 
     def create_checkout_session(
         self,
@@ -118,9 +123,14 @@ class StripePaymentProvider(PaymentProvider):
                     "interval": pricing.interval,
                 },
             )
-        except Exception as e:
-            logger.error(f"Stripe Checkout Session creation failed: {e}")
+        except HTTPException:
             raise
+        except Exception as e:
+            logger.error("Stripe Checkout Session creation failed (%s).", type(e).__name__)
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail={"error": {"code": "STRIPE_SESSION_FAILED", "message": "Failed to initiate payment checkout session. Please try again later."}},
+            )
 
     def create_customer_portal_session(
         self,
@@ -187,16 +197,27 @@ class StripePaymentProvider(PaymentProvider):
                 subscription.status = "canceled"
                 subscription.plan = "free"
             return True
+        except HTTPException:
+            raise
         except Exception as e:
-            logger.error(f"Failed to cancel Stripe subscription {sub_id}: {e}")
+            logger.error("Failed to cancel Stripe subscription %s (%s).", sub_id, type(e).__name__)
             raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail={"error": {"code": "STRIPE_CANCELLATION_FAILED", "message": f"Could not cancel Stripe subscription: {str(e)}"}},
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail={"error": {"code": "STRIPE_CANCELLATION_FAILED", "message": "Could not cancel subscription with payment gateway. Please try again later."}},
             )
 
-    def verify_webhook_signature(self, payload: bytes, signature_header: str) -> Dict[str, Any]:
+    def verify_webhook_signature(
+        self,
+        payload: bytes,
+        signature_header: Optional[str] = None,
+        *,
+        headers: Optional[Mapping[str, str]] = None,
+        context: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        norm_headers = normalize_webhook_headers(headers)
+        effective_sig = norm_headers.get("stripe-signature") or (signature_header or "")
         if settings.STRIPE_WEBHOOK_SECRET and not settings.STRIPE_WEBHOOK_SECRET.startswith("whsec_placeholder"):
-            return stripe.Webhook.construct_event(payload, signature_header, settings.STRIPE_WEBHOOK_SECRET)
+            return stripe.Webhook.construct_event(payload, effective_sig, settings.STRIPE_WEBHOOK_SECRET)
         else:
             if settings.ENVIRONMENT.lower() in ("production", "prod"):
                 logger.error("STRIPE_WEBHOOK_SECRET is unconfigured in production. Rejecting unverified webhook.")
@@ -383,5 +404,6 @@ class StripePaymentProvider(PaymentProvider):
         )
 
     def verify_checkout_signature(self, payment_id: str, subscription_id: str, signature: str) -> bool:
-        # Stripe does not use signature verification on checkout completion; return True
-        return True
+        raise UnsupportedProviderOperationError(
+            "Stripe does not use client-side checkout callback signature verification."
+        )

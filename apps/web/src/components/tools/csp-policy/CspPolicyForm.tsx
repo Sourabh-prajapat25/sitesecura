@@ -177,7 +177,7 @@ export function CspPolicyForm({
               />
             </div>
 
-            <div className="flex items-center justify-between text-xs text-slate-400 pt-1">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400 pt-1">
               <span>Separate directives with semicolons (;)</span>
               <span className="font-mono">{policy.length.toLocaleString()} / 100,000 characters</span>
             </div>
@@ -185,7 +185,7 @@ export function CspPolicyForm({
         ) : (
           /* Mode B: Public Website URL Input */
           <div className="space-y-2">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <label htmlFor="target-url-input" className="text-sm font-bold text-slate-800">
                 Public Website URL or Hostname
               </label>
@@ -225,8 +225,8 @@ export function CspPolicyForm({
               )}
             </div>
 
-            <div className="text-xs text-slate-500 pt-0.5 flex items-center gap-1.5">
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+            <div className="text-xs text-slate-500 pt-0.5 flex flex-wrap items-center gap-1.5">
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
               <span>Safe TCP Socket Pinning • SSRF Protected • Zero body bytes downloaded</span>
             </div>
           </div>
@@ -315,7 +315,7 @@ export function CspPolicyForm({
             <button
               type="submit"
               disabled={isLoading || (mode === "paste" ? !policy.trim() : !url.trim())}
-              className="flex-1 sm:flex-initial px-6 py-2.5 bg-sky-600 hover:bg-sky-700 text-white font-semibold text-sm rounded-xl shadow-xs transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed hover:shadow-md active:scale-[0.98]"
+              className="min-h-[44px] flex-1 sm:flex-initial px-6 py-2.5 bg-sky-600 hover:bg-sky-700 text-white font-semibold text-sm rounded-xl shadow-xs transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed hover:shadow-md active:scale-[0.98]"
             >
               {isLoading ? (
                 <>

@@ -4,9 +4,15 @@ Covers parser, effective-directive fallback resolution, security rule evaluation
 quality scoring, remote header inspection with SSRF defenses, and FastAPI endpoints.
 """
 import pytest
+import sys
+import os
+from unittest.mock import patch
 from pydantic import ValidationError
 from starlette.testclient import TestClient
 import httpx
+
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "apps", "api")))
 
 from app.schemas.tools import (
     CspPolicyAnalyzeRequest,
@@ -508,19 +514,23 @@ class TestCspPolicyApiEndpoint:
         assert resp.status_code == 422  # Pydantic validation error
 
     def test_api_rate_limiting(self):
+        from app.core.rate_limit import _memory_rate_limits
+
+        _memory_rate_limits.pop("ratelimit:tools:csp_policy:198.51.100.99", None)
         payload = {
             "mode": "paste",
             "policy": "default-src 'self';",
         }
-        # Exhaust 15 req/min on dedicated test IP
-        hit_429 = False
-        for _ in range(20):
-            res = client.post(
-                "/api/v1/tools/csp-policy-analyze",
-                json=payload,
-                headers={"X-Forwarded-For": "198.51.100.99"},
-            )
-            if res.status_code == 429:
-                hit_429 = True
-                break
-        assert hit_429 is True
+        # Test authentic CSP_POLICY_RATE_LIMIT (15/min) deterministically without offline Redis TCP connect waits
+        with patch("app.core.rate_limit.get_redis_client", side_effect=ConnectionError("Redis offline in test")):
+            hit_429 = False
+            for _ in range(20):
+                res = client.post(
+                    "/api/v1/tools/csp-policy-analyze",
+                    json=payload,
+                    headers={"X-Forwarded-For": "198.51.100.99"},
+                )
+                if res.status_code == 429:
+                    hit_429 = True
+                    break
+            assert hit_429 is True

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import "@/styles/dashboard-theme.css";
 
 export const metadata: Metadata = {
   title: "Dashboard",

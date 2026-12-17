@@ -101,15 +101,7 @@ def override_get_sync_db():
         yield session
 
 
-app.dependency_overrides[get_db] = override_get_db
-app.dependency_overrides[get_sync_db] = override_get_sync_db
-session_module.get_db = override_get_db
-session_module.get_sync_db = override_get_sync_db
-session_module.AsyncSessionLocal = TestingAsyncSessionLocal
-session_module.SyncSessionLocal = TestingSyncSessionLocal
-
-
-@pytest.fixture(scope="session", autouse=True)
+@pytest.fixture(scope="module", autouse=True)
 def setup_test_db():
     if os.path.exists(TEST_CMS_E7_DB_FILE):
         try:
@@ -128,7 +120,13 @@ def setup_test_db():
 
 
 @pytest.fixture(autouse=True)
-def clear_rate_limits():
+def isolate_e7_db_and_rate_limits(monkeypatch):
+    app.dependency_overrides[get_db] = override_get_db
+    app.dependency_overrides[get_sync_db] = override_get_sync_db
+    monkeypatch.setattr(session_module, "get_db", override_get_db)
+    monkeypatch.setattr(session_module, "get_sync_db", override_get_sync_db)
+    monkeypatch.setattr(session_module, "AsyncSessionLocal", TestingAsyncSessionLocal)
+    monkeypatch.setattr(session_module, "SyncSessionLocal", TestingSyncSessionLocal)
     _memory_rate_limits.clear()
     try:
         import redis as sync_redis
@@ -138,6 +136,10 @@ def clear_rate_limits():
             r.delete(k)
     except Exception:
         pass
+    yield
+    app.dependency_overrides.pop(get_db, None)
+    app.dependency_overrides.pop(get_sync_db, None)
+    _memory_rate_limits.clear()
 
 
 @pytest.fixture
@@ -710,3 +712,40 @@ def test_23_audit_logging_e7(client):
         assert log is not None
         assert log.action == "RESOURCE_CREATED"
         assert log.user_id == admin_user.id
+
+
+def test_24_phase8_funnel_events_accepted(client):
+    funnel_events = [
+        ("view_pricing", "pricing", "pricing_page"),
+        ("select_plan", "plan", "pro_month_usd"),
+        ("start_registration", "auth", "email"),
+        ("complete_registration", "auth", "email"),
+        ("start_free_scan", "tool", "website-security-checker"),
+        ("complete_free_scan", "tool", "website-security-checker"),
+        ("view_scan_results", "scan_result", "website-security-checker"),
+        ("begin_checkout", "billing", "pro_month_usd"),
+        ("purchase", "billing", "pro"),
+    ]
+    for event_name, content_type, content_id in funnel_events:
+        res = client.post(
+            "/api/v1/analytics/events",
+            json={
+                "event_name": event_name,
+                "content_type": content_type,
+                "content_id": content_id,
+                "source": "google:organic",
+                "campaign": "seo-phase8",
+            },
+        )
+        assert res.status_code == 200, f"Expected 200 for {event_name}, got {res.status_code}: {res.text}"
+        assert res.json()["status"] == "recorded"
+
+    admin_user, _ = seed_user(f"admin_{uuid.uuid4().hex[:6]}@example.com", role="platform_admin")
+    summary_res = client.get("/api/v1/admin/analytics/content?days=30", headers=auth_headers(admin_user))
+    assert summary_res.status_code == 200
+    summary = summary_res.json()
+    for event_name, _, _ in funnel_events:
+        assert summary["event_counts"].get(event_name, 0) >= 1
+        assert summary["funnel_summary"].get(event_name, 0) >= 1
+    assert any(item["content_id"] == "website-security-checker" for item in summary["top_tools"])
+    assert any(item["source"] == "google:organic" and item["campaign"] == "seo-phase8" for item in summary["top_sources"])

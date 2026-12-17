@@ -122,7 +122,7 @@ export default function AdminUsersPage() {
   return (
     <AdminLayout>
       <div className="space-y-6">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold text-white tracking-tight">User Accounts Directory</h1>
             <p className="text-xs text-slate-400 mt-1">
@@ -141,7 +141,7 @@ export default function AdminUsersPage() {
 
         {/* Filters & Search Toolbar */}
         <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800 flex flex-wrap items-center justify-between gap-4">
-          <form onSubmit={handleSearchSubmit} className="relative flex-1 min-w-[260px] max-w-md">
+          <form onSubmit={handleSearchSubmit} className="relative flex-1 min-w-0 sm:min-w-[260px] w-full sm:w-auto max-w-md">
             <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
@@ -152,7 +152,7 @@ export default function AdminUsersPage() {
             />
           </form>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3 w-full sm:w-auto">
             <select
               value={roleFilter}
               onChange={(e) => {
@@ -386,7 +386,7 @@ export default function AdminUsersPage() {
 
               {/* Websites */}
               <div className="p-4 rounded-xl bg-slate-900/60 border border-slate-800/80 space-y-3">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-3">
                   <span className="font-bold text-white flex items-center gap-2">
                     <Globe className="w-4 h-4 text-emerald-400" /> Registered Websites ({selectedUser.websites?.length || 0})
                   </span>
@@ -406,7 +406,7 @@ export default function AdminUsersPage() {
               </div>
 
               {/* Actions Footer */}
-              <div className="pt-4 border-t border-slate-800 flex items-center justify-between">
+              <div className="pt-4 border-t border-slate-800 flex flex-wrap items-center justify-between gap-3">
                 <button
                   onClick={() => handleToggleStatus(selectedUser)}
                   className={`px-4 py-2 rounded-xl font-semibold transition-colors ${
@@ -434,8 +434,12 @@ export default function AdminUsersPage() {
 
       {/* Delete User Confirmation Modal */}
       {userToDelete && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-slate-950 border border-red-900 p-6 rounded-2xl max-w-md w-full space-y-4 shadow-2xl">
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <div className="bg-slate-950 border border-red-900 p-5 sm:p-6 rounded-2xl max-w-md w-full max-h-[90vh] overflow-y-auto space-y-4 shadow-2xl">
             <div className="flex items-center gap-3 text-red-400">
               <AlertCircle className="w-6 h-6 shrink-0" />
               <h3 className="font-bold text-white text-base">Permanent Account Deletion</h3>

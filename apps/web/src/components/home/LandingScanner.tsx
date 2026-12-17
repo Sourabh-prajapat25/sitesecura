@@ -2,8 +2,11 @@
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Shield, ArrowRight, Loader2, AlertCircle, Sparkles, CheckCircle2 } from "lucide-react";
+import { ArrowRight, Loader2, AlertCircle, CheckCircle2, X } from "lucide-react";
 import { api } from "@/lib/api";
+import { trackContentEvent } from "@/lib/analytics";
+import { normalizeScannerDomain } from "@/lib/domainFavicon";
+import { WebsiteFavicon } from "@/components/scan/WebsiteFavicon";
 
 interface LandingScannerProps {
   buttonLabel?: string;
@@ -25,20 +28,25 @@ export function LandingScanner({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
+
     const trimmed = domain.trim();
     if (!trimmed) {
       setErrorMessage("Please enter a domain name or URL (e.g. yourcompany.com).");
       return;
     }
 
-    // Clean protocol, path, and port for clean domain normalization
-    const cleanDomain = trimmed
-      .replace(/^https?:\/\//i, "")
-      .replace(/\/.*$/, "")
-      .replace(/:[0-9]+$/, "")
-      .trim();
+    // Clean protocol, credentials, path, query, and port cleanly for domain submission
+    const cleanDomain = normalizeScannerDomain(trimmed);
 
-    if (!cleanDomain || !cleanDomain.includes(".") || cleanDomain.startsWith(".") || cleanDomain.endsWith(".")) {
+    if (
+      !cleanDomain ||
+      !cleanDomain.includes(".") ||
+      cleanDomain.startsWith(".") ||
+      cleanDomain.endsWith(".") ||
+      cleanDomain.includes("..") ||
+      /\s/.test(cleanDomain)
+    ) {
       setErrorMessage("Please enter a valid domain name with an extension (e.g. example.com).");
       return;
     }
@@ -49,6 +57,12 @@ export function LandingScanner({
     try {
       const scan = await api.startScan(cleanDomain);
       if (scan && scan.id) {
+        trackContentEvent({
+          event_name: "start_free_scan",
+          content_type: "tool",
+          content_id: "home-security-scanner",
+          source: "home_hero",
+        });
         router.push(`/scan/${scan.id}`);
       } else {
         throw new Error("Unable to create scan job. Please try again.");
@@ -65,22 +79,26 @@ export function LandingScanner({
   const inputId = `landing-scanner-domain-${variant}`;
 
   return (
-    <div className="w-full max-w-2xl mx-auto">
+    <div className={`w-full ${isHero ? "max-w-xl mx-auto lg:mx-0" : "max-w-2xl mx-auto"}`}>
       <form onSubmit={handleSubmit} className="space-y-3">
         <div
-          className={`flex flex-col sm:flex-row items-stretch gap-2 p-1.5 sm:p-2 bg-white rounded-2xl border transition-all ${
+          className={`flex flex-col sm:flex-row items-stretch gap-2.5 sm:gap-2 p-2.5 sm:p-2 bg-white rounded-2xl border transition-all ${
             errorMessage
               ? "border-red-300 ring-4 ring-red-50 shadow-sm"
-              : variant === "cta"
-              ? "border-slate-300 shadow-md shadow-slate-950/20 hover:border-blue-400 focus-within:border-[#1677FF] focus-within:ring-2 focus-within:ring-blue-500/30"
-              : "border-slate-200/90 hover:border-blue-400 focus-within:border-[#1677FF] focus-within:ring-4 focus-within:ring-blue-100/80 shadow-md shadow-slate-200/40"
+              : "border-[#DCE7F5] hover:border-[#93BDF8] focus-within:border-[#0866E9] focus-within:ring-4 focus-within:ring-[#0866E9]/15 shadow-[0_10px_30px_-14px_rgba(11,23,51,0.12)]"
           }`}
         >
-          <div className="relative flex-1 flex items-center min-w-0">
+          <div className="relative flex-1 flex items-center min-w-0 bg-[#F8FBFF] sm:bg-transparent rounded-xl sm:rounded-none border border-[#DCE7F5]/80 sm:border-0 px-1 sm:px-0 min-h-[48px] sm:min-h-0">
             <label htmlFor={inputId} className="sr-only">
               Website domain to scan
             </label>
-            <Shield className="w-5 h-5 text-[#1677FF] ml-3.5 mr-2.5 shrink-0 pointer-events-none" />
+            <WebsiteFavicon
+              domainInput={domain}
+              debounceMs={420}
+              size="sm"
+              fallbackIcon="globe"
+              className="ml-2.5 sm:ml-3 mr-2.5"
+            />
             <input
               id={inputId}
               type="text"
@@ -95,14 +113,29 @@ export function LandingScanner({
               autoCapitalize="none"
               autoCorrect="off"
               spellCheck="false"
-              className="w-full py-3 pr-3 text-base text-slate-900 placeholder:text-slate-400 bg-transparent focus:outline-none disabled:opacity-50"
+              className={`w-full min-w-0 py-3 ${
+                domain && !isSubmitting ? "pr-9" : "pr-3"
+              } text-sm sm:text-base text-[#0B1733] placeholder:text-slate-500 bg-transparent focus:outline-none disabled:opacity-50`}
             />
+            {domain && !isSubmitting && (
+              <button
+                type="button"
+                onClick={() => {
+                  setDomain("");
+                  setErrorMessage(null);
+                }}
+                aria-label="Clear website URL"
+                className="absolute right-1.5 min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg text-slate-500 hover:text-[#0B1733] hover:bg-slate-100 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0866E9]"
+              >
+                <X className="w-4 h-4" aria-hidden="true" />
+              </button>
+            )}
           </div>
 
           <button
             type="submit"
             disabled={isSubmitting}
-            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl font-bold text-sm sm:text-base text-white bg-[#1677FF] hover:bg-blue-600 active:bg-blue-700 shadow-md shadow-blue-500/20 hover:-translate-y-0.5 active:translate-y-0 disabled:opacity-60 disabled:cursor-not-allowed disabled:transform-none transition-all whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
+            className="w-full sm:w-auto min-h-[48px] sm:min-h-[46px] inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl font-bold text-sm sm:text-base text-white bg-[#0866E9] hover:bg-[#0652BD] active:bg-[#0544A1] shadow-md shadow-[#0866E9]/25 hover:-translate-y-0.5 active:translate-y-0 disabled:opacity-60 disabled:cursor-not-allowed disabled:transform-none transition-all whitespace-nowrap cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0866E9] focus-visible:ring-offset-2"
           >
             {isSubmitting ? (
               <>
@@ -129,17 +162,17 @@ export function LandingScanner({
         )}
 
         {helperText && !errorMessage && (
-          <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 text-xs text-slate-500 pt-1">
+          <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 text-xs text-slate-600 pt-1">
             <span className="flex items-center gap-1.5">
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+              <CheckCircle2 className="w-3.5 h-3.5 text-[#16A34A] shrink-0" />
               <span>Free initial website security scan.</span>
             </span>
             <span className="flex items-center gap-1.5">
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+              <CheckCircle2 className="w-3.5 h-3.5 text-[#16A34A] shrink-0" />
               <span>No credit card required.</span>
             </span>
             <span className="flex items-center gap-1.5">
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+              <CheckCircle2 className="w-3.5 h-3.5 text-[#16A34A] shrink-0" />
               <span>Passive, non-intrusive assessment.</span>
             </span>
           </div>

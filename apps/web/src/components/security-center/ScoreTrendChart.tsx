@@ -106,7 +106,7 @@ export function ScoreTrendChart({ scans, onViewChanges }: ScoreTrendChartProps) 
           </div>
 
           {/* Metric Summary Badges */}
-          <div className="flex items-center gap-3 text-xs">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3 text-xs">
             <div className="px-3 py-1 bg-slate-50 dark:bg-slate-800/60 rounded-lg border border-slate-200/80 dark:border-slate-700/80">
               <span className="text-slate-400 dark:text-slate-400 block text-[10px] font-semibold uppercase">Current</span>
               <span className="font-bold text-slate-900 dark:text-white font-mono">
@@ -281,7 +281,7 @@ export function ScoreTrendChart({ scans, onViewChanges }: ScoreTrendChartProps) 
         )}
       </div>
 
-      <div className="pt-3.5 mt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs text-slate-400 dark:text-slate-500">
+      <div className="pt-3.5 mt-2 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400 dark:text-slate-500">
         <span>Historical posture based on verified completed scans</span>
         <span className="font-semibold text-slate-600 dark:text-slate-400 font-mono">
           {validScans.length} data point{validScans.length === 1 ? "" : "s"}

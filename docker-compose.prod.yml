@@ -22,6 +22,8 @@ volumes:
     driver: local
   storage_reports:
     driver: local
+  storage_media:
+    driver: local
   celerybeat_data:
     driver: local
   nginx_ssl:
@@ -101,8 +103,10 @@ services:
       CELERY_BROKER_URL: redis://redis:6379/0
       CELERY_RESULT_BACKEND: redis://redis:6379/0
       STORAGE_PATH: /storage/reports
+      MEDIA_ROOT: /app/storage/media
     volumes:
       - storage_reports:/storage/reports
+      - storage_media:/app/storage/media
     networks:
       - scanly_prod_net
     depends_on:
@@ -132,6 +136,8 @@ services:
       dockerfile: infra/Dockerfile.worker
     container_name: scanly-prod-worker
     restart: unless-stopped
+    command: ["celery", "-A", "app.tasks.celery_app.celery_app", "worker", "-Q", "celery", "--loglevel=info", "-c", "2"]
+    stop_grace_period: 30s
     env_file:
       - ${ENV_FILE:-.env.production}
     environment:
@@ -142,8 +148,10 @@ services:
       CELERY_BROKER_URL: redis://redis:6379/0
       CELERY_RESULT_BACKEND: redis://redis:6379/0
       STORAGE_PATH: /storage/reports
+      MEDIA_ROOT: /app/storage/media
     volumes:
       - storage_reports:/storage/reports
+      - storage_media:/app/storage/media
     networks:
       - scanly_prod_net
     depends_on:
@@ -151,6 +159,52 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A app.tasks.celery_app.celery_app inspect ping -d \"celery@$(hostname)\" --timeout=3 | grep -q pong"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+      start_period: 30s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "5"
+
+  # ----------------------------------------------------------------------------
+  # 4b. Dedicated Transactional Email Worker (Consumes Dedicated `email` Queue)
+  # ----------------------------------------------------------------------------
+  email_worker:
+    image: scanly-worker:${RELEASE_TAG:-latest}
+    build:
+      context: .
+      dockerfile: infra/Dockerfile.worker
+    container_name: scanly-prod-email-worker
+    restart: unless-stopped
+    command: ["celery", "-A", "app.tasks.celery_app.celery_app", "worker", "-Q", "email", "--loglevel=info", "-c", "2", "-n", "email@%h"]
+    stop_grace_period: 30s
+    env_file:
+      - ${ENV_FILE:-.env.production}
+    environment:
+      ENVIRONMENT: production
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-scanly}
+      DATABASE_URL_SYNC: postgresql+psycopg2://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-scanly}
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/0
+    networks:
+      - scanly_prod_net
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A app.tasks.celery_app.celery_app inspect ping -d \"email@$(hostname)\" --timeout=3 | grep -q pong"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+      start_period: 30s
     logging:
       driver: "json-file"
       options:
@@ -172,9 +226,11 @@ services:
       - ${ENV_FILE:-.env.production}
     environment:
       ENVIRONMENT: production
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-scanly}
       DATABASE_URL_SYNC: postgresql+psycopg2://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-scanly}
       REDIS_URL: redis://redis:6379/0
       CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/0
       CELERYBEAT_SCHEDULE_FILENAME: /var/lib/celery/beat-schedule
     volumes:
       - celerybeat_data:/var/lib/celery
@@ -185,6 +241,12 @@ services:
         condition: service_healthy
       postgres:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import pathlib; ok=any('celery' in (p/'cmdline').read_bytes().decode('utf-8','ignore') and 'beat' in (p/'cmdline').read_bytes().decode('utf-8','ignore') for p in pathlib.Path('/proc').glob('[0-9]*')); raise SystemExit(0 if ok else 1)\""]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
     logging:
       driver: "json-file"
       options:
@@ -202,6 +264,14 @@ services:
       args:
         NEXT_PUBLIC_API_URL: /api/v1
         NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-https://sitesecura.com}
+        NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-https://sitesecura.com}
+        NEXT_PUBLIC_FIREBASE_API_KEY: ${NEXT_PUBLIC_FIREBASE_API_KEY:-}
+        NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: ${NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN:-}
+        NEXT_PUBLIC_FIREBASE_PROJECT_ID: ${NEXT_PUBLIC_FIREBASE_PROJECT_ID:-}
+        NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: ${NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET:-}
+        NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: ${NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID:-}
+        NEXT_PUBLIC_FIREBASE_APP_ID: ${NEXT_PUBLIC_FIREBASE_APP_ID:-}
+        NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION: ${NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION:-}
     container_name: scanly-prod-web
     restart: unless-stopped
     environment:
@@ -240,8 +310,10 @@ services:
     networks:
       - scanly_prod_net
     depends_on:
-      - web
-      - api
+      web:
+        condition: service_healthy
+      api:
+        condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:80/nginx-health || exit 1"]
       interval: 15s

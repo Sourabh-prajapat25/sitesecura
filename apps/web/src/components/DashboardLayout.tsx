@@ -1,34 +1,18 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   Shield,
-  ShieldCheck,
-  LayoutDashboard,
-  Globe,
-  FileText,
-  Activity,
-  Bell,
-  Users,
-  Palette,
-  CreditCard,
-  Settings,
-  HelpCircle,
-  LogOut,
-  Menu,
-  X,
-  Lock,
   ShieldAlert,
 } from "lucide-react";
 import { useAuth } from "@/components/auth/AuthProvider";
-import { api } from "@/lib/api";
-import { UserProfile, Organization } from "@/types";
-import { BrandLogo } from "@/components/BrandLogo";
-import { ThemeToggle } from "@/components/theme/ThemeToggle";
-import { useTheme } from "@/components/theme/ThemeProvider";
-import { canAccessMonitoring, canAccessTeam, canAccessWhiteLabel, canAccessSecurityBadge } from "@/lib/entitlements";
+import { normalizePlan } from "@/lib/entitlements";
+import { DashboardLoadErrorBanner } from "@/components/dashboard/DashboardLoadErrorBanner";
+import { DashboardSidebar } from "@/components/dashboard/DashboardSidebar";
+import { DashboardTopbar } from "@/components/dashboard/DashboardTopbar";
+import { DashboardTourProvider } from "@/components/dashboard/tour/DashboardTourContext";
 
 interface DashboardLayoutProps {
   children: React.ReactNode;
@@ -37,20 +21,85 @@ interface DashboardLayoutProps {
 export function DashboardLayout({ children }: DashboardLayoutProps) {
   const pathname = usePathname();
   const router = useRouter();
-  const { theme } = useTheme();
-  const isDark = theme === "dark";
-  const { user, profile: authProfile, organization: authOrg, plan, onboardingStatus, loading: authLoading, isAuthenticated, logout } = useAuth();
+  const {
+    user,
+    profile: authProfile,
+    organization: authOrg,
+    plan,
+    onboardingStatus,
+    authError,
+    loading: authLoading,
+    isAuthenticated,
+    logout,
+    refreshProfile,
+  } = useAuth();
 
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [profile, setProfile] = useState<UserProfile | null>(authProfile);
-  const [org, setOrg] = useState<Organization | null>(authOrg);
-  const syncInProgressRef = useRef(false);
+  const [tourActive, setTourActive] = useState(false);
 
-  // Sync profile when authProfile changes
+  const mobileTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const drawerCloseButtonRef = useRef<HTMLButtonElement | null>(null);
+  const drawerContainerRef = useRef<HTMLDivElement | null>(null);
+
+  const closeMobileDrawer = useCallback((restoreFocus = false) => {
+    setMobileOpen(false);
+    if (restoreFocus) {
+      requestAnimationFrame(() => {
+        mobileTriggerRef.current?.focus();
+      });
+    }
+  }, []);
+
+  // Close mobile drawer on route navigation
   useEffect(() => {
-    if (authProfile) setProfile(authProfile);
-    if (authOrg) setOrg(authOrg);
-  }, [authProfile, authOrg]);
+    setMobileOpen(false);
+  }, [pathname]);
+
+  // Body scroll lock, initial focus management, focus trap & Escape handling when drawer is open
+  // Yield Escape & focus trap when the guided onboarding tour owns the viewport overlay
+  useEffect(() => {
+    if (!mobileOpen || tourActive) return;
+
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    const rafId = requestAnimationFrame(() => {
+      drawerCloseButtonRef.current?.focus();
+    });
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        closeMobileDrawer(true);
+        return;
+      }
+
+      if (e.key === "Tab" && drawerContainerRef.current) {
+        const focusable = drawerContainerRef.current.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        );
+        if (focusable.length === 0) return;
+
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      cancelAnimationFrame(rafId);
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [mobileOpen, tourActive, closeMobileDrawer]);
 
   // Client-side route protection & Onboarding guard
   useEffect(() => {
@@ -63,216 +112,118 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
     }
   }, [authLoading, isAuthenticated, onboardingStatus, router]);
 
-  interface NavGroup {
-    title: string;
-    items: {
-      label: string;
-      href: string;
-      icon: React.ComponentType<{ className?: string }>;
-      locked?: boolean;
-    }[];
-  }
-
-  const navGroups: NavGroup[] = [
-    {
-      title: "Overview",
-      items: [
-        { label: "Overview", href: "/dashboard", icon: LayoutDashboard },
-      ],
-    },
-    {
-      title: "Security",
-      items: [
-        { label: "Websites", href: "/dashboard/websites", icon: Globe },
-        { label: "Reports", href: "/dashboard/reports", icon: FileText },
-        { label: "Monitoring", href: "/dashboard/monitoring", icon: Activity, locked: !canAccessMonitoring(plan) },
-        { label: "Security Badge", href: "/dashboard/security-badge", icon: ShieldCheck, locked: !canAccessSecurityBadge(plan) },
-      ],
-    },
-    {
-      title: "Workspace",
-      items: [
-        { label: "Team", href: "/dashboard/team", icon: Users, locked: !canAccessTeam(plan) },
-        { label: "White Label", href: "/dashboard/white-label", icon: Palette, locked: !canAccessWhiteLabel(plan) },
-      ],
-    },
-    {
-      title: "Account",
-      items: [
-        { label: "Billing", href: "/dashboard/billing", icon: CreditCard },
-        { label: "Settings", href: "/dashboard/settings", icon: Settings },
-        { label: "Support", href: "/dashboard/support", icon: HelpCircle },
-      ],
-    },
-  ];
-
   const handleSignOut = async () => {
     await logout();
     router.push("/login");
   };
 
-  // 1. Initial Auth Loading State - Prevents redirect flash
+  // Theme classes (dark, dashboard-theme-dark / dashboard-theme-light) live on <html>
+  // via blocking <head> script + ThemeProvider so auth loading never flashes dark when light is saved.
   if (authLoading) {
     return (
-      <div className="min-h-screen bg-slate-50 dark:bg-[#0B1220] flex flex-col items-center justify-center p-6">
+      <div className="dashboard-theme min-h-screen dashboard-page-surface flex flex-col items-center justify-center p-6">
         <div className="flex flex-col items-center gap-4 text-center">
           <div className="relative w-12 h-12">
-            <div className="w-12 h-12 border-4 border-sky-100 dark:border-sky-900/60 border-t-sky-600 rounded-full animate-spin" />
-            <Shield className="w-5 h-5 text-sky-600 absolute inset-0 m-auto" />
+            <div className="w-12 h-12 border-4 border-[var(--dashboard-border)] border-t-[var(--dashboard-primary)] rounded-full animate-spin" />
+            <Shield className="w-5 h-5 text-[var(--dashboard-primary)] absolute inset-0 m-auto" />
           </div>
-          <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">Loading your workspace...</p>
+          <p className="text-xs font-semibold text-[var(--dashboard-text-secondary)]">Loading your workspace...</p>
         </div>
       </div>
     );
   }
 
-  // 2. Unauthenticated state (Redirecting to /login)
+  // Unauthenticated state (Redirecting to /login)
   if (!isAuthenticated) {
     return null;
   }
 
-  const displayName = profile?.name || user?.displayName || user?.email?.split("@")[0] || "User";
-  const displayEmail = profile?.email || user?.email || "";
-  const avatarLetter = (displayName || displayEmail || "U")[0].toUpperCase();
+  const normalizedPlan = normalizePlan(plan);
+  const planLoading = Boolean(isAuthenticated && !authProfile && !authError);
+  const planUnavailable = Boolean(authError && !authProfile);
 
   return (
-    <div className={`${isDark ? "dark" : ""} min-h-screen bg-slate-50 dark:bg-[#0B1220] text-slate-900 dark:text-slate-100 transition-colors duration-150`}>
-      {/* Desktop Fixed Sidebar */}
-      <aside className="hidden lg:flex flex-col w-64 fixed inset-y-0 left-0 z-30 border-r border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#0F172A] h-screen transition-colors duration-150">
-        {/* Brand */}
-        <div className="h-14 px-5 flex items-center justify-between border-b border-slate-100 dark:border-slate-800/80 shrink-0">
-          <Link href="/dashboard">
-            <BrandLogo size="sm" />
-          </Link>
-          <span className="text-[10px] font-bold uppercase tracking-wider bg-sky-50 dark:bg-sky-500/10 text-sky-700 dark:text-sky-300 px-2.5 py-0.5 rounded-full border border-sky-200/70 dark:border-sky-500/20">
-            {plan || profile?.role || "Free"}
-          </span>
-        </div>
-
-        {/* Grouped Navigation Links */}
-        <nav className="flex-1 px-3 py-2.5 space-y-2.5 overflow-y-auto min-h-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          {navGroups.map((group) => (
-            <div key={group.title} className="space-y-0.5">
-              <p className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider px-2.5 pb-0.5">
-                {group.title}
-              </p>
-              {group.items.map((item) => {
-                const Icon = item.icon;
-                const active = pathname === item.href || (item.href !== "/dashboard" && pathname.startsWith(item.href));
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                      active
-                        ? "bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300 shadow-xs border border-sky-100 dark:border-sky-500/25"
-                        : "text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-white"
-                    }`}
-                  >
-                    <div className="flex items-center gap-2">
-                      <Icon className={`w-4 h-4 ${active ? "text-sky-600 dark:text-sky-400" : "text-slate-400 dark:text-slate-500"}`} />
-                      <span>{item.label}</span>
-                    </div>
-                    {item.locked && (
-                      <span title="Upgrade required">
-                        <Lock className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500" />
-                      </span>
-                    )}
-                  </Link>
-                );
-              })}
-            </div>
-          ))}
-        </nav>
-
-        {/* Sidebar Bottom Area: Theme Toggle + User profile + Logout */}
-        <div className="p-2.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/60 shrink-0 mt-auto space-y-1.5">
-          {/* Theme Toggle - Immediately above account/profile details */}
-          <ThemeToggle />
-
-          <div className="flex items-center gap-2.5 p-1.5 rounded-lg">
-            <div className="w-7 h-7 rounded-full bg-gradient-to-br from-sky-500 to-sky-700 text-white flex items-center justify-center font-bold text-xs uppercase shadow-xs shrink-0">
-              {avatarLetter}
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
-                {displayName}
-              </p>
-              <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">{displayEmail || org?.name || "Workspace"}</p>
-            </div>
-          </div>
-          <button
-            onClick={handleSignOut}
-            className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors cursor-pointer"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            <span>Sign Out</span>
-          </button>
-        </div>
+    <DashboardTourProvider
+      mobileDrawerOpen={mobileOpen}
+      onSetMobileDrawer={setMobileOpen}
+      onTourActiveChange={setTourActive}
+    >
+      <div className="dashboard-theme min-h-screen dashboard-page-surface transition-colors duration-150 motion-reduce:transition-none">
+      {/* Desktop Fixed Sidebar (1024px+) */}
+      <aside className="hidden lg:flex flex-col w-[280px] fixed inset-y-0 left-0 z-30 border-r dashboard-sidebar-surface h-screen transition-colors duration-150 motion-reduce:transition-none">
+        <DashboardSidebar
+          pathname={pathname}
+          plan={normalizedPlan}
+          planLoading={planLoading}
+          planUnavailable={planUnavailable}
+          profile={authProfile}
+          organization={authOrg}
+          fallbackDisplayName={user?.displayName}
+          fallbackEmail={user?.email}
+          onSignOut={handleSignOut}
+        />
       </aside>
 
-      {/* Main Content Area */}
-      <div className="lg:pl-64 flex flex-col min-h-screen min-w-0">
-        {/* Mobile Header */}
-        <header className="lg:hidden h-14 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] px-4 flex items-center justify-between transition-colors duration-150">
-          <Link href="/dashboard">
-            <BrandLogo size="sm" />
-          </Link>
-          <button
-            onClick={() => setMobileOpen(!mobileOpen)}
-            className="p-2 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white rounded-xl"
-            aria-label="Toggle Navigation"
-          >
-            {mobileOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
-          </button>
-        </header>
+      {/* Main Content Area (offset matches 280px sidebar width) */}
+      <div className="lg:pl-[280px] flex flex-col min-h-screen min-w-0">
+        {/* Shared Dashboard Topbar (Desktop + Mobile/Tablet) */}
+        <DashboardTopbar
+          profile={authProfile}
+          organization={authOrg}
+          fallbackDisplayName={user?.displayName}
+          fallbackEmail={user?.email}
+          isAuthenticated={isAuthenticated}
+          mobileNavOpen={mobileOpen}
+          onOpenMobileNav={() => setMobileOpen((prev) => !prev)}
+          mobileTriggerRef={mobileTriggerRef}
+          onSignOut={handleSignOut}
+        />
 
-        {/* Mobile menu drawer */}
+        {/* Mobile & Tablet Slide-Over Drawer (<1024px) */}
         {mobileOpen && (
-          <div className="lg:hidden border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] px-4 py-3 space-y-3 shadow-lg dark:shadow-2xl transition-colors duration-150">
-            {navGroups.map((group) => (
-              <div key={group.title} className="space-y-0.5">
-                <p className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider px-2.5 pb-0.5">
-                  {group.title}
-                </p>
-                {group.items.map((item) => {
-                  const Icon = item.icon;
-                  const active = pathname === item.href || (item.href !== "/dashboard" && pathname.startsWith(item.href));
-                  return (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      onClick={() => setMobileOpen(false)}
-                      className={`flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-semibold transition-all ${
-                        active
-                          ? "bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-100 dark:border-sky-500/25"
-                          : "text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/60"
-                      }`}
-                    >
-                      <div className="flex items-center gap-2">
-                        <Icon className={`w-4 h-4 ${active ? "text-sky-600 dark:text-sky-400" : "text-slate-400 dark:text-slate-500"}`} />
-                        <span>{item.label}</span>
-                      </div>
-                      {item.locked && <Lock className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500" />}
-                    </Link>
-                  );
-                })}
-              </div>
-            ))}
-            <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2">
-              <ThemeToggle />
-              <button
-                onClick={handleSignOut}
-                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors cursor-pointer"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-                <span>Sign Out</span>
-              </button>
+          <>
+            <div
+              className="lg:hidden fixed inset-0 z-40 bg-[var(--dashboard-overlay)] backdrop-blur-[2px] animate-in fade-in duration-150 motion-reduce:animate-none"
+              onClick={() => closeMobileDrawer(true)}
+              aria-hidden="true"
+            />
+            <div
+              ref={drawerContainerRef}
+              id="dashboard-mobile-drawer"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Dashboard navigation"
+              className="lg:hidden fixed inset-y-0 left-0 z-50 w-[min(300px,calc(100vw-2rem))] max-w-full border-r dashboard-sidebar-surface shadow-2xl flex flex-col animate-in slide-in-from-left duration-200 motion-reduce:animate-none"
+            >
+              <DashboardSidebar
+                pathname={pathname}
+                plan={normalizedPlan}
+                planLoading={planLoading}
+                planUnavailable={planUnavailable}
+                profile={authProfile}
+                organization={authOrg}
+                fallbackDisplayName={user?.displayName}
+                fallbackEmail={user?.email}
+                onSignOut={handleSignOut}
+                onNavigate={() => setMobileOpen(false)}
+                isMobileDrawer
+                onCloseDrawer={() => closeMobileDrawer(true)}
+                closeButtonRef={drawerCloseButtonRef}
+              />
             </div>
-          </div>
+          </>
         )}
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto space-y-6">
+          {isAuthenticated && authError && (
+            <DashboardLoadErrorBanner
+              title="Account session verification issue"
+              error={authError}
+              onRetry={() => {
+                void refreshProfile();
+              }}
+            />
+          )}
           {isAuthenticated && user && !user.emailVerified && (
             <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-amber-900 dark:text-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
               <div className="flex items-start gap-3">
@@ -295,6 +246,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
           {children}
         </main>
       </div>
-    </div>
+      </div>
+    </DashboardTourProvider>
   );
 }

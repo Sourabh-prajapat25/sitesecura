@@ -381,7 +381,7 @@ export default function TermsPage() {
         </p>
         <ul className="list-disc pl-6 space-y-1 text-slate-600">
           <li><strong>Firebase Authentication:</strong> User authentication and identity verification;</li>
-          <li><strong>Stripe &amp; Razorpay:</strong> Payment processing and subscription management;</li>
+          <li><strong>Razorpay, Dodo Payments &amp; Legacy Stripe:</strong> Payment processing and subscription management;</li>
           <li><strong>Cloudflare:</strong> Reverse proxy, CDN, and DDoS mitigation;</li>
           <li><strong>Transactional Email Providers:</strong> Dispatch of security alerts and system emails; and</li>
           <li><strong>Infrastructure & Hosting Providers:</strong> Secure application hosting and database services.</li>
@@ -403,7 +403,7 @@ export default function TermsPage() {
           with applicable law.
         </p>
         <p>
-          Payments are securely processed by authorized payment providers (Stripe and Razorpay). SiteSecura does not store raw credit card or
+          Payments are securely processed by authorized payment providers (Razorpay for INR, Dodo Payments for USD, and Stripe for legacy historical subscriptions). SiteSecura does not store raw credit card or
           debit card numbers in its application databases.
         </p>
       </section>

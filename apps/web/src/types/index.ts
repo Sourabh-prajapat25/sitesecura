@@ -27,22 +27,44 @@ export interface OnboardingStatusResponse {
 
 export interface SessionStatusResponse {
   session_id: string;
-  status: "complete" | "pending" | "canceled" | "failed";
+  checkout_session_id?: string | null;
+  status: "complete" | "pending" | "canceled" | "failed" | "expired" | string;
   plan: SubscriptionPlan;
   is_active: boolean;
-  provider?: "stripe" | "razorpay" | string;
+  provider?: "stripe" | "razorpay" | "dodo" | "none" | string;
+  payment_status?: string | null;
+  billing_interval?: "month" | "year" | string | null;
+  currency?: "inr" | "usd" | string | null;
+  amount?: number | null;
+  subscription_status?: string | null;
 }
 
 export interface CheckoutSessionResponse {
   checkout_url?: string | null;
   session_id: string;
-  provider: "stripe" | "razorpay" | string;
+  provider: "stripe" | "razorpay" | "dodo" | string;
   subscription_id?: string | null;
   key_id?: string | null;
   amount?: number | null;
   currency?: string | null;
   plan?: string | null;
   interval?: string | null;
+}
+
+export interface BillingPlanCatalogItem {
+  plan: "free" | "basic" | "pro" | "agency" | string;
+  name: string;
+  currency: "inr" | "usd" | string;
+  provider: "none" | "razorpay" | "dodo" | string;
+  monthly_amount: number;
+  yearly_amount: number;
+  currency_symbol: string;
+}
+
+export interface BillingPlansCatalogResponse {
+  currency: "inr" | "usd" | string;
+  provider: "razorpay" | "dodo" | string;
+  plans: BillingPlanCatalogItem[];
 }
 
 export interface VerifyPaymentPayload {
@@ -1331,6 +1353,25 @@ export interface RiskIntelligenceData {
   errors?: string[] | null;
 }
 
+export interface MonitoringIncident {
+  id: string;
+  website_id: string;
+  organization_id: string;
+  status: "open" | "recovered";
+  opened_at: string;
+  recovered_at?: string | null;
+  last_checked_at: string;
+  opening_scan_id?: string | null;
+  recovery_scan_id?: string | null;
+  failure_count: number;
+  failure_reason_code: string;
+  failure_summary: string;
+  down_notification_sent_at?: string | null;
+  recovery_notification_sent_at?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface MonitoringConfig {
   id: string;
   website_id: string;
@@ -1348,6 +1389,8 @@ export interface MonitoringConfig {
   last_dispatched_at?: string;
   last_scan_started_at?: string;
   retry_count?: number;
+  availability_status?: "unknown" | "up" | "degraded" | "down" | string;
+  consecutive_down_count?: number;
   created_at: string;
   updated_at: string;
 }
@@ -1362,11 +1405,82 @@ export interface Website {
   last_scan_id?: string;
   last_scan_score?: number;
   last_scan_risk?: RiskLevel;
+  last_scan_at?: string | null;
+  critical_issues_count?: number;
+  warning_issues_count?: number;
+  is_verified?: boolean;
   monitoring_enabled: boolean;
   monitoring_frequency?: "weekly" | "daily";
   monitoring?: MonitoringConfig;
+  active_incident?: MonitoringIncident | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface TeamInvitation {
+  id: string;
+  organization_id: string;
+  invited_email: string;
+  role: "admin" | "member" | "viewer";
+  status: "pending" | "accepted" | "revoked" | "expired";
+  expires_at: string;
+  accepted_at?: string | null;
+  revoked_at?: string | null;
+  resend_count: number;
+  last_sent_at?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface TeamInvitationAcceptResponse {
+  status: string;
+  organization_id: string;
+  organization_name: string;
+  role: string;
+  member: {
+    id: string;
+    user_id: string;
+    email: string;
+    name?: string | null;
+    role: string;
+    created_at: string;
+  };
+}
+
+export interface SupportTicketItem {
+  id: string;
+  subject: string;
+  message: string;
+  status: "open" | "pending" | "closed" | string;
+  priority: string;
+  created_at: string;
+  updated_at?: string | null;
+}
+
+export interface SupportTicketMessage {
+  id: string;
+  ticket_id: string;
+  author_type: "customer" | "staff" | "system" | string;
+  author_name?: string | null;
+  visibility: "public";
+  body: string;
+  created_at: string;
+}
+
+export interface SupportTicketDetail extends SupportTicketItem {
+  messages: SupportTicketMessage[];
+}
+
+export interface AdminSupportTicketMessage {
+  id: string;
+  ticket_id: string;
+  author_user_id?: string | null;
+  author_email?: string | null;
+  author_name?: string | null;
+  author_type: "customer" | "staff" | "system" | string;
+  visibility: "public" | "internal";
+  body: string;
+  created_at: string;
 }
 
 export interface BulkImportRowResult {
@@ -1383,6 +1497,19 @@ export interface BulkImportResponse {
   results: BulkImportRowResult[];
 }
 
+export interface NotificationPreferences {
+  email_alerts: boolean;
+  weekly_digest: boolean;
+  ssl_expiry: boolean;
+  score_drop: boolean;
+  critical_finding: boolean;
+}
+
+export interface NotificationPreferencesResponse {
+  status?: string;
+  preferences: NotificationPreferences;
+}
+
 export interface UserProfile {
   id: string;
   firebase_uid: string;
@@ -1392,6 +1519,7 @@ export interface UserProfile {
   organization_id?: string;
   avatar_url?: string;
   is_active: boolean;
+  notification_preferences?: Partial<NotificationPreferences> | null;
   created_at: string;
 }
 
@@ -1422,6 +1550,396 @@ export interface AlertItem {
   created_at: string;
 }
 
+export interface AlertSummaryResponse {
+  unread_count: number;
+  active_count: number;
+  alerts: AlertItem[];
+}
+
+export interface AlertMarkAllReadResponse {
+  status: string;
+  updated_count: number;
+}
+
+export interface GlobalSearchWebsiteItem {
+  id: string;
+  name: string;
+  domain: string;
+  normalized_domain: string;
+  status: string;
+  last_scan_id?: string | null;
+  last_scan_score?: number | null;
+  last_scan_risk?: string | null;
+  monitoring_enabled: boolean;
+}
+
+export interface GlobalSearchReportItem {
+  scan_id: string;
+  website_id?: string | null;
+  domain: string;
+  scan_type: string;
+  status: string;
+  score?: number | null;
+  risk_level?: string | null;
+  report_number?: string | null;
+  created_at: string;
+}
+
+export interface GlobalSearchIssueItem {
+  check_id: string;
+  scan_id: string;
+  website_id: string;
+  domain: string;
+  check_type: string;
+  name: string;
+  title: string;
+  status: string;
+  severity: string;
+  summary?: string | null;
+  created_at: string;
+}
+
+export interface GlobalSearchResponse {
+  query: string;
+  websites: GlobalSearchWebsiteItem[];
+  reports: GlobalSearchReportItem[];
+  issues: GlobalSearchIssueItem[];
+}
+
+export interface DashboardOverviewKpis {
+  average_score: number | null;
+  scored_websites_count: number;
+  score_status_label?: string | null;
+  registered_websites_count: number;
+  monitored_websites_count: number;
+  verified_websites_count: number;
+  active_critical_issues_count: number;
+  affected_critical_websites_count: number;
+  critical_destination_website_id?: string | null;
+  ssl_expiring_alerts_count: number;
+  ssl_expiring_websites_count: number;
+  nearest_ssl_days_remaining?: number | null;
+  locked_findings_hidden: boolean;
+}
+
+export interface DashboardHealthSummary {
+  secure: number;
+  warnings: number;
+  critical: number;
+  total_evaluated: number;
+  evaluated_websites_count: number;
+  locked_findings_excluded: number;
+}
+
+export interface DashboardTrendPoint {
+  date: string;
+  average_score: number;
+  scan_count: number;
+  website_count: number;
+  min_score: number;
+  max_score: number;
+  domains: string[];
+}
+
+export interface DashboardWebsiteSummaryItem {
+  id: string;
+  name: string;
+  domain: string;
+  normalized_domain: string;
+  status: string;
+  monitoring_enabled: boolean;
+  monitoring_frequency?: string | null;
+  monitoring_status?: string | null;
+  availability_status?: string | null;
+  last_scan_id?: string | null;
+  last_scan_score?: number | null;
+  last_scan_risk?: string | null;
+  last_scan_at?: string | null;
+  critical_issues_count: number;
+  warning_issues_count: number;
+  is_verified: boolean;
+}
+
+export interface DashboardAlertItem {
+  id: string;
+  organization_id: string;
+  website_id?: string | null;
+  website_domain?: string | null;
+  scan_id?: string | null;
+  type: string;
+  severity: Severity;
+  title: string;
+  message: string;
+  status: "unread" | "read" | "dismissed";
+  sent_at?: string | null;
+  created_at: string;
+}
+
+export interface DashboardOverviewResponse {
+  plan: string;
+  retention_days: number;
+  requested_days: number;
+  effective_days: number;
+  retention_restricted: boolean;
+  kpis: DashboardOverviewKpis;
+  health: DashboardHealthSummary;
+  trend_points: DashboardTrendPoint[];
+  websites: DashboardWebsiteSummaryItem[];
+  recent_alerts: DashboardAlertItem[];
+}
+
+export interface MonitoringOverviewSummary {
+  total_registered_websites: number;
+  total_monitored_configured: number;
+  monitoring_active: number;
+  monitoring_paused: number;
+  monitoring_failing: number;
+  not_enrolled: number;
+  upcoming_scheduled_scans: number;
+  coverage_percent: number;
+}
+
+export interface MonitoringActivityItem {
+  id: string;
+  event_type:
+    | "monitoring_enabled"
+    | "monitoring_paused"
+    | "monitoring_resumed"
+    | "monitoring_updated"
+    | "scheduled_scan_completed"
+    | "scheduled_scan_failed"
+    | string;
+  title: string;
+  status: string;
+  website_id?: string | null;
+  website_domain?: string | null;
+  scan_id?: string | null;
+  frequency?: string | null;
+  detail?: string | null;
+  timestamp: string;
+}
+
+export interface MonitoringOverviewResponse {
+  plan: string;
+  monitoring_allowed: boolean;
+  max_frequency?: "weekly" | "daily" | string | null;
+  max_websites: number;
+  used_websites: number;
+  summary: MonitoringOverviewSummary;
+  websites: Website[];
+  recent_activity: MonitoringActivityItem[];
+  monitoring_alerts: DashboardAlertItem[];
+}
+
+export interface AlertOverviewSummary {
+  total_all: number;
+  total_active: number;
+  unread_count: number;
+  read_count: number;
+  dismissed_count: number;
+  critical_active_count: number;
+  high_active_count: number;
+  medium_warning_active_count: number;
+  low_active_count: number;
+  info_active_count: number;
+}
+
+export interface AlertFilterWebsiteOption {
+  id: string;
+  name: string;
+  normalized_domain: string;
+}
+
+export interface AlertPortfolioItem {
+  id: string;
+  organization_id: string;
+  website_id?: string | null;
+  website_name?: string | null;
+  website_domain?: string | null;
+  scan_id?: string | null;
+  scan_score?: number | null;
+  scan_risk_level?: string | null;
+  report_id?: string | null;
+  report_number?: string | null;
+  has_pdf_artifact?: boolean;
+  type: string;
+  severity: string;
+  title: string;
+  message: string;
+  status: "unread" | "read" | "dismissed";
+  sent_at?: string | null;
+  created_at: string;
+  updated_at?: string | null;
+}
+
+export interface AlertOverviewResponse {
+  summary: AlertOverviewSummary;
+  websites: AlertFilterWebsiteOption[];
+  total_matching: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
+  items: AlertPortfolioItem[];
+}
+
+export interface AlertRelatedFinding {
+  check_id: string;
+  check_type: string;
+  title: string;
+  status: string;
+  severity: string;
+  summary?: string | null;
+  why_it_matters?: string | null;
+  how_to_fix?: string | null;
+  documentation_url?: string | null;
+  evidence?: Record<string, unknown> | null;
+}
+
+export interface AlertDetailResponse {
+  id: string;
+  organization_id: string;
+  website_id?: string | null;
+  website_name?: string | null;
+  website_domain?: string | null;
+  scan_id?: string | null;
+  scan_type?: string | null;
+  scan_score?: number | null;
+  scan_risk_level?: string | null;
+  scan_created_at?: string | null;
+  report_id?: string | null;
+  report_number?: string | null;
+  has_pdf_artifact?: boolean;
+  type: string;
+  severity: string;
+  title: string;
+  message: string;
+  status: "unread" | "read" | "dismissed";
+  sent_at?: string | null;
+  created_at: string;
+  updated_at?: string | null;
+  related_findings: AlertRelatedFinding[];
+  findings_redacted_by_plan: boolean;
+}
+
+export interface AlertBulkStatusResponse {
+  status: string;
+  updated_count: number;
+}
+
+export interface ReportsOverviewSummary {
+  total_reports: number;
+  reports_this_month: number;
+  available_downloads: number;
+  websites_with_reports: number;
+}
+
+export interface ReportWebsiteOption {
+  id: string;
+  name: string;
+  normalized_domain: string;
+}
+
+export interface ReportEligibleScanOption {
+  scan_id: string;
+  website_id?: string | null;
+  website_name?: string | null;
+  website_domain: string;
+  scan_type: string;
+  score?: number | null;
+  risk_level?: string | null;
+  created_at: string;
+  has_report: boolean;
+  report_id?: string | null;
+  report_number?: string | null;
+}
+
+export interface ReportPortfolioItem {
+  id: string;
+  report_number: string;
+  title: string;
+  organization_id?: string | null;
+  website_id?: string | null;
+  website_name?: string | null;
+  website_domain?: string | null;
+  scan_id: string;
+  scan_type?: string | null;
+  scan_status?: string | null;
+  score?: number | null;
+  risk_level?: string | null;
+  scan_created_at?: string | null;
+  created_at: string;
+  updated_at?: string | null;
+  file_size_bytes?: number | null;
+  pdf_available: boolean;
+  report_status: "available" | "missing_artifact";
+  active_alert_count: number;
+}
+
+export interface ReportsOverviewResponse {
+  plan: string;
+  can_download_full_pdf: boolean;
+  white_label_enabled: boolean;
+  summary: ReportsOverviewSummary;
+  websites: ReportWebsiteOption[];
+  eligible_scans: ReportEligibleScanOption[];
+  total_matching: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
+  items: ReportPortfolioItem[];
+}
+
+export interface ReportRelatedAlertItem {
+  id: string;
+  title: string;
+  severity: string;
+  status: string;
+  type: string;
+  created_at: string;
+}
+
+export interface ReportFindingItem {
+  id: string;
+  check_type: string;
+  name: string;
+  title: string;
+  status: string;
+  severity: string;
+  score_impact: number;
+  summary?: string | null;
+  why_it_matters?: string | null;
+  how_to_fix?: string | null;
+  estimated_fix_minutes: number;
+  documentation_url?: string | null;
+  evidence?: string | null;
+  is_locked: boolean;
+}
+
+export interface ReportDetailResponse {
+  id: string;
+  report_number: string;
+  title: string;
+  organization_id?: string | null;
+  website_id?: string | null;
+  website_name?: string | null;
+  website_domain?: string | null;
+  scan_id: string;
+  scan_type?: string | null;
+  scan_status?: string | null;
+  score?: number | null;
+  risk_level?: string | null;
+  scan_created_at?: string | null;
+  created_at: string;
+  updated_at?: string | null;
+  file_size_bytes?: number | null;
+  pdf_available: boolean;
+  report_status: "available" | "missing_artifact";
+  plan_findings_redacted: boolean;
+  locked_findings_count: number;
+  findings: ReportFindingItem[];
+  related_alerts: ReportRelatedAlertItem[];
+}
+
 export interface SubscriptionInfo {
   plan: UserRole;
   status: string;
@@ -1432,10 +1950,11 @@ export interface SubscriptionInfo {
   max_scans_per_month: number;
   used_scans: number;
   used_websites: number;
-  provider?: "stripe" | "razorpay" | string;
+  provider?: "stripe" | "razorpay" | "dodo" | "none" | string;
   currency?: "usd" | "inr" | string;
   amount_cents?: number | null;
   billing_interval?: "month" | "year" | string;
+  provider_subscription_id?: string | null;
   razorpay_subscription_id?: string | null;
   stripe_subscription_id?: string | null;
 }
@@ -1443,10 +1962,14 @@ export interface SubscriptionInfo {
 export interface PaymentTransactionItem {
   id: string;
   created_at: string;
-  provider: "stripe" | "razorpay" | string;
+  provider: "stripe" | "razorpay" | "dodo" | string;
   provider_payment_id: string;
   provider_subscription_id?: string | null;
   amount: number;
+  gross_amount_minor?: number | null;
+  tax_amount_minor?: number | null;
+  discount_amount_minor?: number | null;
+  net_amount_minor?: number | null;
   currency: "inr" | "usd" | string;
   status: "succeeded" | "failed" | "refunded" | string;
   plan?: string | null;
@@ -1471,6 +1994,8 @@ export interface MediaAsset {
   height?: number | null;
   storage_key: string;
   public_url: string;
+  optimized_url?: string | null;
+  thumbnail_url?: string | null;
   alt_text?: string | null;
   caption?: string | null;
   checksum_sha256?: string | null;
@@ -1484,6 +2009,7 @@ export interface BlogCategory {
   name: string;
   slug: string;
   description?: string | null;
+  post_count?: number;
   created_at?: string;
   updated_at?: string;
 }
@@ -1529,18 +2055,22 @@ export interface BlogPostSummary {
   id: string;
   title: string;
   slug: string;
-  excerpt: string;
+  excerpt?: string | null;
+  seo_title?: string | null;
   published_at?: string | null;
+  created_at?: string;
+  updated_at?: string;
   category?: BlogCategory | null;
   featured_image?: string | null;
   featured_media?: MediaAsset | null;
   author?: BlogAuthor | null;
   tags?: BlogTag[];
   is_featured?: boolean;
+  reading_time_minutes?: number;
 }
 
 export interface BlogPostListResponse {
-  items: BlogPost[];
+  items: BlogPostSummary[];
   total: number;
   page: number;
   page_size: number;
@@ -1555,6 +2085,7 @@ export interface BlogPost {
   slug: string;
   excerpt?: string | null;
   content: string;
+  reading_time_minutes?: number;
   featured_image?: string | null;
   featured_media_id?: string | null;
   featured_media?: MediaAsset | null;
@@ -1639,6 +2170,12 @@ export interface TopContentMetric {
   views: number;
 }
 
+export interface SourceCampaignMetric {
+  source?: string | null;
+  campaign?: string | null;
+  events: number;
+}
+
 export interface ContentAnalyticsSummary {
   time_window_days: number;
   total_article_views: number;
@@ -1647,6 +2184,10 @@ export interface ContentAnalyticsSummary {
   total_newsletter_signups: number;
   top_articles: TopContentMetric[];
   top_resources: TopContentMetric[];
+  event_counts?: Record<string, number>;
+  funnel_summary?: Record<string, number>;
+  top_tools?: TopContentMetric[];
+  top_sources?: SourceCampaignMetric[];
 }
 
 export type BadgeVerificationStatus =
@@ -2154,5 +2695,1487 @@ export interface CspPolicyAnalyzeResponse {
   error_message?: string | null;
   warnings: string[];
 }
+
+export interface PartnerApplicationCreateRequest {
+  full_name: string;
+  business_email: string;
+  phone_country_code: string;
+  phone_number: string;
+  country: string;
+  business_name: string;
+  website_url?: string | null;
+  business_type: string;
+  city: string;
+  region: string;
+  social_profile_url?: string | null;
+  client_website_count: string;
+  client_categories: string[];
+  current_security_approach?: string | null;
+  partnership_interests: string[];
+  business_description?: string | null;
+  accuracy_confirmed: boolean;
+  privacy_acknowledged: boolean;
+  company_fax_trap?: string | null;
+}
+
+export interface PartnerApplicationResponse {
+  application_reference: string;
+  status: "pending";
+  submitted_at: string;
+  acknowledgement_email_status: "queued" | "deferred";
+  message: string;
+}
+
+export type PartnerApplicationStatus =
+  | "pending"
+  | "under_review"
+  | "approved"
+  | "rejected"
+  | "withdrawn";
+
+export interface AdminPartnerApplicationStats {
+  total: number;
+  pending: number;
+  under_review: number;
+  approved: number;
+  rejected: number;
+  withdrawn: number;
+}
+
+export interface AdminPartnerApplicationListItem {
+  id: string;
+  application_reference: string;
+  business_name: string;
+  full_name: string;
+  business_type: string;
+  country: string;
+  client_website_count: string;
+  status: PartnerApplicationStatus;
+  created_at: string;
+  updated_at: string;
+  reviewed_at?: string | null;
+}
+
+export interface AdminPartnerApplicationListResponse {
+  items: AdminPartnerApplicationListItem[];
+  total: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
+  stats: AdminPartnerApplicationStats;
+}
+
+export interface AdminPartnerReviewerSummary {
+  id: string;
+  name?: string | null;
+  email: string;
+}
+
+export interface AdminPartnerAuditEvent {
+  id: string;
+  action: string;
+  actor_id?: string | null;
+  actor_name?: string | null;
+  actor_email?: string | null;
+  metadata: Record<string, any>;
+  created_at: string;
+}
+
+export interface AdminPartnerEmailDeliverySummary {
+  id?: string | null;
+  recipient_email?: string | null;
+  template_id?: string | null;
+  status: string;
+  provider?: string | null;
+  provider_message_id?: string | null;
+  attempt_count?: number;
+  is_retryable_failure?: boolean;
+  can_retry?: boolean;
+  last_error_code?: string | null;
+  last_error_message?: string | null;
+  created_at: string;
+  updated_at?: string | null;
+  sent_at?: string | null;
+  delivered_at?: string | null;
+  bounced_at?: string | null;
+  complained_at?: string | null;
+  failed_at?: string | null;
+}
+
+export interface AdminPartnerApplicationDetail {
+  id: string;
+  application_reference: string;
+  status: PartnerApplicationStatus;
+  created_at: string;
+  updated_at: string;
+  reviewed_at?: string | null;
+  reviewer?: AdminPartnerReviewerSummary | null;
+  full_name: string;
+  business_email: string;
+  phone_country_code: string;
+  phone_number: string;
+  country: string;
+  business_name: string;
+  website_url?: string | null;
+  business_type: string;
+  city: string;
+  region: string;
+  social_profile_url?: string | null;
+  client_website_count: string;
+  client_categories: string[];
+  current_security_approach?: string | null;
+  partnership_interests: string[];
+  business_description?: string | null;
+  admin_notes?: string | null;
+  notes_updated_at?: string | null;
+  notes_updated_by?: AdminPartnerReviewerSummary | null;
+  audit_history: AdminPartnerAuditEvent[];
+  email_deliveries: AdminPartnerEmailDeliverySummary[];
+  partner?: AdminPartnerAccountSummary | null;
+  latest_invitation?: AdminPartnerInvitationSummary | null;
+  invitations?: AdminPartnerInvitationSummary[];
+}
+
+export type PartnerAccountStatus = "invited" | "active" | "suspended" | "deactivated";
+export type PartnerInvitationStatus = "pending" | "accepted" | "revoked" | "expired";
+
+export interface AdminPartnerAccountSummary {
+  id: string;
+  partner_reference: string;
+  status: PartnerAccountStatus;
+  activated_at?: string | null;
+  created_at: string;
+}
+
+export interface AdminPartnerInvitationSummary {
+  id: string;
+  status: PartnerInvitationStatus;
+  invited_email: string;
+  expires_at: string;
+  accepted_at?: string | null;
+  revoked_at?: string | null;
+  resend_count: number;
+  last_sent_at?: string | null;
+  created_at: string;
+  is_expired: boolean;
+}
+
+export interface AdminPartnerInviteActionResponse {
+  application: AdminPartnerApplicationDetail;
+  invitation: AdminPartnerInvitationSummary;
+  partner?: AdminPartnerAccountSummary | null;
+  email_status?: "queued" | "deferred" | "skipped" | null;
+  message: string;
+}
+
+export interface PartnerInvitationValidateResponse {
+  valid: boolean;
+  status: "pending" | "expired" | "revoked" | "accepted" | "invalid" | "unavailable";
+  message: string;
+  business_name?: string | null;
+  application_reference?: string | null;
+  invited_email?: string | null;
+  expires_at?: string | null;
+}
+
+export interface PartnerInvitationAcceptResponse {
+  partner_reference: string;
+  status: "active";
+  business_name: string;
+  application_reference: string;
+  activated_at: string;
+  activation_email_status: "queued" | "deferred";
+  message: string;
+}
+
+export interface PartnerMeResponse {
+  partner_reference: string;
+  status: PartnerAccountStatus;
+  activated_at: string;
+  business_name: string;
+  application_reference: string;
+  user_email: string;
+  user_name?: string | null;
+}
+
+export interface PartnerDashboardResponse {
+  partner_reference: string;
+  status: "active";
+  activated_at: string;
+  application_reference: string;
+  business_name: string;
+  full_name?: string | null;
+  commission_structure: {
+    first_eligible_payment_percent: number;
+    recurring_eligible_payment_percent: number;
+    duration_note: string;
+    eligibility_note: string;
+  };
+  onboarding_checklist: Array<{
+    key: string;
+    label: string;
+    completed: boolean;
+    detail: string;
+  }>;
+  upcoming_capabilities: Array<{
+    key: string;
+    title: string;
+    description: string;
+    badge: "Coming soon";
+  }>;
+  referral_metrics?: PartnerReferralMetrics;
+}
+
+export interface PartnerProfileResponse {
+  partner_reference: string;
+  status: PartnerAccountStatus;
+  activated_at: string;
+  application_reference: string;
+  business_name: string;
+  full_name: string;
+  business_email: string;
+  phone_country_code: string;
+  phone_number: string;
+  country: string;
+  website_url?: string | null;
+  business_type: string;
+  city: string;
+  region: string;
+}
+
+export interface AdminPartnerStatusUpdateResponse {
+  application: AdminPartnerApplicationDetail;
+  previous_status: PartnerApplicationStatus;
+  new_status: PartnerApplicationStatus;
+  notification_email_status?: "queued" | "deferred" | "skipped" | null;
+}
+
+export type PartnerReferralStatus =
+  | "awaiting_customer_confirmation"
+  | "customer_confirmed"
+  | "under_review"
+  | "approved"
+  | "rejected"
+  | "declined"
+  | "expired"
+  | "withdrawn";
+
+export type PartnerReferralConfirmationStatus =
+  | "pending"
+  | "confirmed"
+  | "declined"
+  | "expired"
+  | "revoked";
+
+export type PartnerAttributionStatus = "active" | "revoked";
+
+export type DomainConsistencyStatus =
+  | "matched_website_in_org"
+  | "no_websites_in_org_admin_review_required"
+  | "different_domain_in_org_admin_review_required"
+  | "no_organization_selected";
+
+export interface PartnerReferralMetrics {
+  total: number;
+  awaiting_customer_confirmation: number;
+  customer_confirmed: number;
+  under_review: number;
+  approved: number;
+  rejected: number;
+  declined: number;
+  expired: number;
+  withdrawn: number;
+  rejected_or_declined: number;
+}
+
+export interface PartnerReferralCreateRequest {
+  customer_business_name: string;
+  customer_contact_name: string;
+  customer_email: string;
+  website_url: string;
+  relationship_description?: string | null;
+  business_type?: string | null;
+  estimated_website_count?: string | null;
+  additional_context?: string | null;
+  partner_consent_confirmed: boolean;
+}
+
+export interface PartnerReferralCreateResponse {
+  id: string;
+  referral_reference: string;
+  status: PartnerReferralStatus;
+  normalized_website_domain: string;
+  expires_at: string;
+  confirmation_email_status: "queued" | "deferred";
+  message: string;
+}
+
+export interface PartnerReferralListItem {
+  id: string;
+  referral_reference: string;
+  customer_business_name: string;
+  customer_contact_name: string;
+  normalized_website_domain: string;
+  status: PartnerReferralStatus;
+  created_at: string;
+  updated_at: string;
+  expires_at: string;
+  customer_confirmed_at?: string | null;
+}
+
+export interface PartnerReferralListResponse {
+  items: PartnerReferralListItem[];
+  total: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
+  metrics: PartnerReferralMetrics;
+}
+
+export interface PartnerReferralDetail {
+  id: string;
+  referral_reference: string;
+  customer_business_name: string;
+  customer_contact_name: string;
+  customer_email_masked: string;
+  submitted_website_url: string;
+  normalized_website_domain: string;
+  business_type?: string | null;
+  estimated_website_count?: string | null;
+  relationship_description?: string | null;
+  status: PartnerReferralStatus;
+  created_at: string;
+  updated_at: string;
+  expires_at: string;
+  customer_confirmed_at?: string | null;
+  customer_declined_at?: string | null;
+  admin_reviewed_at?: string | null;
+  customer_visible_rejection_reason?: string | null;
+  attribution_status?: PartnerAttributionStatus | null;
+  attributed_at?: string | null;
+  can_resend_confirmation: boolean;
+  can_withdraw: boolean;
+  confirmation_last_sent_at?: string | null;
+  confirmation_resend_count: number;
+}
+
+export interface PartnerReferralActionResponse {
+  referral: PartnerReferralDetail;
+  email_status?: "queued" | "deferred" | "skipped" | null;
+  message: string;
+}
+
+export interface CustomerReferralValidateResponse {
+  valid: boolean;
+  status: "pending" | "confirmed" | "declined" | "revoked" | "expired" | "invalid" | "unavailable";
+  message: string;
+  referral_reference?: string | null;
+  partner_business_name?: string | null;
+  customer_business_name?: string | null;
+  submitted_website_domain?: string | null;
+  invited_email?: string | null;
+  expires_at?: string | null;
+}
+
+export interface CustomerEligibleOrganizationItem {
+  organization_id: string;
+  organization_name: string;
+  organization_type: string;
+  member_role: string;
+  current_plan: string;
+  eligible: boolean;
+  ineligible_reason?: string | null;
+  website_domains: string[];
+  domain_match_status: DomainConsistencyStatus;
+}
+
+export interface CustomerEligibleOrganizationsResponse {
+  organizations: CustomerEligibleOrganizationItem[];
+}
+
+export interface CustomerReferralConfirmResponse {
+  referral_reference: string;
+  status: "customer_confirmed";
+  organization_name: string;
+  confirmed_at: string;
+  confirmation_email_status: "queued" | "deferred";
+  message: string;
+}
+
+export interface CustomerReferralDeclineResponse {
+  referral_reference: string;
+  status: "declined";
+  declined_at: string;
+  message: string;
+}
+
+export interface AdminPartnerReferralStats {
+  total: number;
+  awaiting_customer_confirmation: number;
+  customer_confirmed: number;
+  under_review: number;
+  approved: number;
+  rejected: number;
+  declined: number;
+  expired: number;
+  withdrawn: number;
+}
+
+export interface AdminPartnerReferralListItem {
+  id: string;
+  referral_reference: string;
+  partner_id: string;
+  partner_reference: string;
+  partner_business_name: string;
+  customer_business_name: string;
+  customer_contact_name: string;
+  customer_email_normalized: string;
+  normalized_website_domain: string;
+  status: PartnerReferralStatus;
+  created_at: string;
+  updated_at: string;
+  customer_confirmed_at?: string | null;
+}
+
+export interface AdminPartnerReferralListResponse {
+  items: AdminPartnerReferralListItem[];
+  total: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
+  stats: AdminPartnerReferralStats;
+}
+
+export interface AdminReferralEligibilityChecks {
+  partner_active: boolean;
+  customer_confirmation_completed: boolean;
+  customer_email_verified: boolean;
+  organization_ownership_verified: boolean;
+  organization_not_attributed: boolean;
+  no_prior_paid_subscription: boolean;
+  no_conflicting_referral: boolean;
+  not_expired_or_withdrawn: boolean;
+  domain_consistency_status: DomainConsistencyStatus;
+  all_hard_checks_passed: boolean;
+  blocking_reasons: string[];
+}
+
+export interface AdminPartnerReferralDetail {
+  id: string;
+  referral_reference: string;
+  status: PartnerReferralStatus;
+  created_at: string;
+  updated_at: string;
+  expires_at: string;
+  customer_confirmed_at?: string | null;
+  customer_declined_at?: string | null;
+  admin_reviewed_at?: string | null;
+  reviewer?: AdminPartnerReviewerSummary | null;
+  customer_business_name: string;
+  customer_contact_name: string;
+  customer_email_normalized: string;
+  submitted_website_url: string;
+  normalized_website_domain: string;
+  business_type?: string | null;
+  estimated_website_count?: string | null;
+  relationship_description?: string | null;
+  additional_context?: string | null;
+  partner_consent_confirmed: boolean;
+  partner: {
+    partner_id: string;
+    partner_reference: string;
+    partner_status: PartnerAccountStatus;
+    application_reference: string;
+    business_name: string;
+    business_email: string;
+  };
+  customer_user?: {
+    user_id: string;
+    email: string;
+    name?: string | null;
+    is_active: boolean;
+  } | null;
+  selected_organization?: {
+    organization_id: string;
+    organization_name: string;
+    organization_type: string;
+    current_plan: string;
+    owner_verified: boolean;
+    member_role?: string | null;
+    website_domains: string[];
+  } | null;
+  eligibility_checks: AdminReferralEligibilityChecks;
+  attribution?: {
+    id: string;
+    partner_id: string;
+    organization_id: string;
+    status: PartnerAttributionStatus;
+    attributed_at: string;
+  } | null;
+  customer_visible_rejection_reason?: string | null;
+  rejection_reason?: string | null;
+  admin_notes?: string | null;
+  confirmation_status?: PartnerReferralConfirmationStatus | null;
+  confirmation_expires_at?: string | null;
+  confirmation_last_sent_at?: string | null;
+  confirmation_resend_count: number;
+  audit_history: AdminPartnerAuditEvent[];
+  email_deliveries: AdminPartnerEmailDeliverySummary[];
+}
+
+export interface AdminPartnerReferralStatusUpdateResponse {
+  referral: AdminPartnerReferralDetail;
+  previous_status: PartnerReferralStatus;
+  new_status: PartnerReferralStatus;
+  notification_email_status?: "queued" | "deferred" | "skipped" | null;
+}
+
+export type PartnerCommissionEntryType =
+  | "first_payment"
+  | "recurring_payment"
+  | "refund_reversal"
+  | "chargeback_reversal"
+  | "adjustment";
+
+export type PartnerCommissionStatus =
+  | "pending"
+  | "eligible"
+  | "held"
+  | "settled"
+  | "reversed"
+  | "adjusted"
+  | "voided";
+
+export type PartnerCommissionSortMode =
+  | "newest"
+  | "oldest"
+  | "highest_amount"
+  | "lowest_amount";
+
+export interface PartnerCommissionCurrencySummary {
+  currency: string;
+  total_entries: number;
+  first_payment_entries: number;
+  recurring_payment_entries: number;
+  reversal_entries: number;
+  adjustment_entries: number;
+  gross_earned_minor: number;
+  first_payment_minor: number;
+  recurring_payment_minor: number;
+  pending_minor: number;
+  held_minor: number;
+  eligible_minor?: number;
+  settled_minor?: number;
+  reversed_minor: number;
+  adjustment_minor: number;
+  net_recorded_minor: number;
+  gross_earned_display: string;
+  first_payment_display: string;
+  recurring_payment_display: string;
+  pending_display: string;
+  held_display: string;
+  eligible_display?: string;
+  settled_display?: string;
+  reversed_display: string;
+  adjustment_display: string;
+  net_recorded_display: string;
+  minimum_threshold_minor?: number | null;
+  minimum_threshold_display?: string | null;
+  meets_minimum_threshold?: boolean | null;
+  remaining_to_threshold_minor?: number | null;
+  remaining_to_threshold_display?: string | null;
+}
+
+export interface PartnerCommissionSummaryResponse {
+  currencies: PartnerCommissionCurrencySummary[];
+  total_entries: number;
+  first_payment_count: number;
+  recurring_payment_count: number;
+  reversal_count: number;
+  attributed_customers_count: number;
+  hold_days_configured?: number | null;
+  commission_rules: {
+    first_eligible_payment_percent?: number;
+    recurring_eligible_payment_percent?: number;
+    first_payment_rate_percent?: number;
+    recurring_payment_rate_percent?: number;
+    duration_note?: string;
+    eligibility_note?: string;
+  };
+  payout_notice?: string;
+}
+
+export interface PartnerCommissionListItem {
+  id: string;
+  entry_reference: string;
+  entry_type: PartnerCommissionEntryType;
+  status: PartnerCommissionStatus;
+  commission_rate_bps: number;
+  rate_percentage_label: string;
+  eligible_amount_minor: number;
+  eligible_amount_display: string;
+  commission_amount_minor: number;
+  commission_amount_display: string;
+  currency: string;
+  customer_organization_name: string;
+  customer_website_domain?: string | null;
+  plan_label?: string | null;
+  billing_interval?: string | null;
+  original_entry_id?: string | null;
+  original_entry_reference?: string | null;
+  hold_until?: string | null;
+  created_at: string;
+}
+
+export interface PartnerCommissionListResponse {
+  items: PartnerCommissionListItem[];
+  total: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
+  currencies: PartnerCommissionCurrencySummary[];
+}
+
+export interface PartnerCommissionLinkedEntryItem {
+  id: string;
+  entry_reference: string;
+  entry_type: PartnerCommissionEntryType;
+  status: PartnerCommissionStatus;
+  commission_amount_minor: number;
+  commission_amount_display: string;
+  currency: string;
+  reason?: string | null;
+  created_at: string;
+}
+
+export interface PartnerCommissionDetailResponse {
+  id: string;
+  entry_reference: string;
+  entry_type: PartnerCommissionEntryType;
+  status: PartnerCommissionStatus;
+  commission_rate_bps: number;
+  rate_percentage_label: string;
+  eligible_amount_minor: number;
+  eligible_amount_display: string;
+  commission_amount_minor: number;
+  commission_amount_display: string;
+  net_after_reversals_minor: number;
+  net_after_reversals_display: string;
+  currency: string;
+  customer_organization_name: string;
+  customer_website_domain?: string | null;
+  attribution_id: string;
+  attributed_at?: string | null;
+  plan_label?: string | null;
+  billing_interval?: string | null;
+  hold_until?: string | null;
+  reason?: string | null;
+  calculation_explanation: string;
+  calculation_breakdown: Record<string, any>;
+  original_entry?: PartnerCommissionLinkedEntryItem | null;
+  linked_entries: PartnerCommissionLinkedEntryItem[];
+  created_at: string;
+}
+
+export interface AdminPartnerCommissionStats {
+  total_entries: number;
+  pending_count: number;
+  eligible_count: number;
+  held_count: number;
+  settled_count?: number;
+  reversed_count: number;
+  adjusted_count: number;
+  voided_count: number;
+  requires_admin_review_count: number;
+  first_payment_count: number;
+  recurring_payment_count: number;
+  reversal_count: number;
+  adjustment_count: number;
+  currencies: PartnerCommissionCurrencySummary[];
+}
+
+export interface AdminPartnerCommissionListItem {
+  id: string;
+  entry_reference: string;
+  entry_type: PartnerCommissionEntryType;
+  status: PartnerCommissionStatus;
+  partner_id: string;
+  partner_reference: string;
+  partner_business_name: string;
+  partner_status_at_creation: string;
+  customer_organization_id: string;
+  customer_organization_name: string;
+  attribution_id: string;
+  payment_transaction_id?: string | null;
+  provider: string;
+  provider_payment_reference?: string | null;
+  commission_rate_bps: number;
+  rate_percentage_label: string;
+  eligible_amount_minor: number;
+  eligible_amount_display: string;
+  commission_amount_minor: number;
+  commission_amount_display: string;
+  currency: string;
+  requires_admin_review: boolean;
+  hold_until?: string | null;
+  created_at: string;
+}
+
+export interface AdminPartnerCommissionListResponse {
+  items: AdminPartnerCommissionListItem[];
+  total: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
+  stats: AdminPartnerCommissionStats;
+}
+
+export interface AdminPartnerCommissionDetail {
+  id: string;
+  entry_reference: string;
+  entry_type: PartnerCommissionEntryType;
+  status: PartnerCommissionStatus;
+  commission_rate_bps: number;
+  rate_percentage_label: string;
+  eligible_amount_minor: number;
+  eligible_amount_display: string;
+  commission_amount_minor: number;
+  commission_amount_display: string;
+  net_after_reversals_minor: number;
+  net_after_reversals_display: string;
+  currency: string;
+  partner_id: string;
+  partner_reference: string;
+  partner_business_name: string;
+  partner_status: string;
+  partner_status_at_creation: string;
+  attribution_id: string;
+  attribution_status: string;
+  attributed_at?: string | null;
+  customer_organization_id: string;
+  customer_organization_name: string;
+  customer_website_domain?: string | null;
+  subscription_id?: string | null;
+  payment_transaction_id?: string | null;
+  provider: string;
+  provider_payment_reference?: string | null;
+  provider_event_reference?: string | null;
+  provider_reversal_reference?: string | null;
+  plan_label?: string | null;
+  billing_interval?: string | null;
+  requires_admin_review: boolean;
+  hold_until?: string | null;
+  reason?: string | null;
+  calculation_explanation: string;
+  calculation_metadata: Record<string, any>;
+  original_entry?: PartnerCommissionLinkedEntryItem | null;
+  linked_entries: PartnerCommissionLinkedEntryItem[];
+  audit_history: AdminPartnerAuditEvent[];
+  created_at: string;
+}
+
+export interface AdminPartnerCommissionAdjustmentRequest {
+  adjustment_amount_minor: number;
+  currency: string;
+  reason: string;
+}
+
+export interface AdminPartnerCommissionAdjustmentResponse {
+  adjustment: AdminPartnerCommissionListItem;
+  original_entry_id: string;
+  original_entry_status: PartnerCommissionStatus;
+}
+
+export interface AdminPartnerCommissionReconcileRequest {
+  dry_run: boolean;
+  organization_id?: string | null;
+  partner_id?: string | null;
+  limit?: number;
+}
+
+export interface AdminPartnerCommissionDiscrepancyItem {
+  discrepancy_type: string;
+  severity: "info" | "warning" | "error";
+  payment_transaction_id?: string | null;
+  commission_entry_id?: string | null;
+  organization_id?: string | null;
+  partner_id?: string | null;
+  currency?: string | null;
+  summary: string;
+  repaired: boolean;
+  repair_outcome?: string | null;
+}
+
+export interface AdminPartnerCommissionReconcileResponse {
+  dry_run: boolean;
+  scanned_transactions: number;
+  scanned_ledger_entries: number;
+  discrepancies_found: number;
+  repairs_applied: number;
+  missing_commissions_detected: number;
+  missing_refund_reversals_detected: number;
+  missing_dispute_actions_detected: number;
+  inconsistencies_detected: number;
+  items: AdminPartnerCommissionDiscrepancyItem[];
+}
+
+export type PartnerPayoutMethod = "bank_transfer" | "upi";
+export type PartnerPayoutProfileStatus =
+  | "not_submitted"
+  | "pending_review"
+  | "verified"
+  | "rejected"
+  | "needs_update";
+export type PartnerPayoutBatchStatus =
+  | "draft"
+  | "pending_review"
+  | "approved"
+  | "processing"
+  | "completed"
+  | "partially_completed"
+  | "cancelled";
+export type PartnerPayoutStatus =
+  | "draft"
+  | "pending_review"
+  | "approved"
+  | "processing"
+  | "paid"
+  | "rejected"
+  | "failed"
+  | "cancelled"
+  | "on_hold";
+export type PartnerPayoutSortMode = "newest" | "oldest" | "highest_amount" | "lowest_amount";
+
+export interface PartnerPayoutProfileUpsertRequest {
+  payout_method: PartnerPayoutMethod;
+  account_holder_name: string;
+  country_code: string;
+  currency: "inr" | "usd";
+  bank_name?: string | null;
+  account_type?: "checking" | "savings" | "business" | null;
+  account_number?: string | null;
+  confirm_account_number?: string | null;
+  ifsc_code?: string | null;
+  routing_number?: string | null;
+  swift_bic?: string | null;
+  iban?: string | null;
+  upi_id?: string | null;
+  is_default?: boolean;
+}
+
+export interface PartnerPayoutProfileItem {
+  id: string;
+  profile_reference: string;
+  payout_method: PartnerPayoutMethod;
+  account_holder_name: string;
+  country_code: string;
+  currency: string;
+  bank_name?: string | null;
+  account_type?: string | null;
+  masked_account_number?: string | null;
+  masked_routing_number?: string | null;
+  ifsc_code?: string | null;
+  swift_bic?: string | null;
+  masked_iban?: string | null;
+  masked_upi_id?: string | null;
+  masked_destination: string;
+  verification_status: PartnerPayoutProfileStatus;
+  verification_method?: string | null;
+  verification_notes?: string | null;
+  verified_at?: string | null;
+  is_default: boolean;
+  is_active: boolean;
+  is_locked_by_payout: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PartnerPayoutProfileListResponse {
+  items: PartnerPayoutProfileItem[];
+  encryption_configured: boolean;
+  supported_countries: string[];
+  supported_currencies: string[];
+}
+
+export interface AdminPartnerPayoutProfileItem extends PartnerPayoutProfileItem {
+  partner_id: string;
+  partner_reference: string;
+  partner_business_name: string;
+  partner_status: string;
+  admin_notes?: string | null;
+}
+
+export interface AdminPartnerPayoutProfileListResponse {
+  items: AdminPartnerPayoutProfileItem[];
+  total: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
+}
+
+export interface PartnerPayoutCurrencySummary {
+  currency: string;
+  total_payouts: number;
+  paid_count: number;
+  pending_review_count: number;
+  approved_count: number;
+  processing_count: number;
+  on_hold_count: number;
+  failed_count: number;
+  paid_total_minor: number;
+  paid_total_display: string;
+  pending_review_minor: number;
+  pending_review_display: string;
+  approved_minor: number;
+  approved_display: string;
+  processing_minor: number;
+  processing_display: string;
+  last_paid_at?: string | null;
+}
+
+export interface PartnerPayoutSummaryResponse {
+  currencies: PartnerPayoutCurrencySummary[];
+  payout_profile_status: PartnerPayoutProfileStatus;
+  payout_profile_reference?: string | null;
+  has_verified_profile: boolean;
+  commission_hold_days?: number | null;
+  minimum_threshold_inr_paise?: number | null;
+  minimum_threshold_usd_cents?: number | null;
+  minimum_threshold_inr_display?: string | null;
+  minimum_threshold_usd_display?: string | null;
+  policy_configured?: boolean;
+  hold_policy_notice: string;
+  threshold_notice: string;
+  status_explanations: Record<string, string>;
+}
+
+export interface PartnerPayoutListItem {
+  id: string;
+  payout_reference: string;
+  batch_id?: string | null;
+  batch_reference?: string | null;
+  currency: string;
+  status: PartnerPayoutStatus;
+  status_explanation: string;
+  payout_method_snapshot: string;
+  masked_destination_snapshot: string;
+  gross_commission_amount_minor: number;
+  gross_commission_display: string;
+  reversal_amount_minor: number;
+  reversal_display: string;
+  adjustment_amount_minor: number;
+  adjustment_display: string;
+  net_payout_amount_minor: number;
+  net_payout_display: string;
+  entry_count: number;
+  settlement_period_start: string;
+  settlement_period_end: string;
+  paid_at?: string | null;
+  external_payment_reference?: string | null;
+  created_at: string;
+}
+
+export interface PartnerPayoutListResponse {
+  items: PartnerPayoutListItem[];
+  total: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
+  currencies: PartnerPayoutCurrencySummary[];
+}
+
+export interface PartnerPayoutCommissionItem {
+  id: string;
+  commission_ledger_entry_id: string;
+  entry_reference: string;
+  entry_type: PartnerCommissionEntryType;
+  commission_amount_minor: number;
+  commission_amount_display: string;
+  currency: string;
+  is_released: boolean;
+  created_at: string;
+}
+
+export interface PartnerPayoutTimelineEvent {
+  event_key: string;
+  label: string;
+  timestamp?: string | null;
+  detail?: string | null;
+}
+
+export interface PartnerPayoutDetailResponse extends PartnerPayoutListItem {
+  minimum_threshold_minor?: number | null;
+  minimum_threshold_display?: string | null;
+  submitted_at?: string | null;
+  approved_at?: string | null;
+  processing_started_at?: string | null;
+  external_payment_method?: string | null;
+  confirmed_paid_amount_minor?: number | null;
+  confirmed_paid_amount_display?: string | null;
+  rejection_reason?: string | null;
+  failure_reason?: string | null;
+  hold_reason?: string | null;
+  items: PartnerPayoutCommissionItem[];
+  timeline: PartnerPayoutTimelineEvent[];
+}
+
+export interface AdminPartnerPayoutPreviewIncludedPartner {
+  partner_id: string;
+  partner_reference: string;
+  partner_business_name: string;
+  payout_profile_id: string;
+  payout_profile_reference: string;
+  masked_destination: string;
+  verification_status: PartnerPayoutProfileStatus;
+  entry_count: number;
+  gross_commission_amount_minor: number;
+  reversal_amount_minor: number;
+  adjustment_amount_minor: number;
+  net_payout_amount_minor: number;
+  net_payout_display: string;
+  commission_references: string[];
+}
+
+export interface AdminPartnerPayoutPreviewExcludedItem {
+  partner_id?: string | null;
+  partner_reference?: string | null;
+  partner_business_name?: string | null;
+  commission_entry_id?: string | null;
+  commission_reference?: string | null;
+  amount_minor: number;
+  amount_display: string;
+  currency: string;
+  reason_code: string;
+  reason_detail: string;
+}
+
+export interface AdminPartnerPayoutPreviewResponse {
+  currency: string;
+  settlement_period_start: string;
+  settlement_period_end: string;
+  eligible_partner_count: number;
+  eligible_entry_count: number;
+  total_payout_amount_minor: number;
+  total_payout_display: string;
+  minimum_threshold_minor?: number | null;
+  minimum_threshold_display?: string | null;
+  hold_days_configured?: number | null;
+  policy_ready?: boolean;
+  policy_warnings?: string[];
+  require_verified_profile: boolean;
+  included_partners: AdminPartnerPayoutPreviewIncludedPartner[];
+  excluded_items: AdminPartnerPayoutPreviewExcludedItem[];
+}
+
+export interface AdminPartnerPayoutBatchItem {
+  id: string;
+  batch_reference: string;
+  currency: string;
+  settlement_period_start: string;
+  settlement_period_end: string;
+  total_partners: number;
+  total_payout_amount_minor: number;
+  total_payout_display: string;
+  status: PartnerPayoutBatchStatus;
+  notes?: string | null;
+  created_at: string;
+  approved_at?: string | null;
+  completed_at?: string | null;
+}
+
+export interface AdminPartnerPayoutBatchListResponse {
+  items: AdminPartnerPayoutBatchItem[];
+  total: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
+}
+
+export interface AdminPartnerPayoutStats {
+  total_payouts: number;
+  draft_count: number;
+  pending_review_count: number;
+  approved_count: number;
+  processing_count: number;
+  paid_count: number;
+  rejected_count: number;
+  failed_count: number;
+  cancelled_count: number;
+  on_hold_count: number;
+  post_payout_discrepancy_count: number;
+  currencies: PartnerPayoutCurrencySummary[];
+}
+
+export interface AdminPartnerPayoutListItem extends PartnerPayoutListItem {
+  partner_id: string;
+  partner_reference: string;
+  partner_business_name: string;
+  partner_status: string;
+  payout_profile_id: string;
+  payout_profile_verification_status: PartnerPayoutProfileStatus;
+  post_payout_discrepancy: boolean;
+}
+
+export interface AdminPartnerPayoutListResponse {
+  items: AdminPartnerPayoutListItem[];
+  total: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
+  stats: AdminPartnerPayoutStats;
+}
+
+export interface AdminPartnerPayoutDetail extends AdminPartnerPayoutListItem {
+  minimum_threshold_minor?: number | null;
+  minimum_threshold_display?: string | null;
+  submitted_at?: string | null;
+  approved_at?: string | null;
+  approved_by?: AdminPartnerReviewerSummary | null;
+  processing_started_at?: string | null;
+  paid_by?: AdminPartnerReviewerSummary | null;
+  external_payment_method?: string | null;
+  confirmed_paid_amount_minor?: number | null;
+  confirmed_paid_amount_display?: string | null;
+  rejection_reason?: string | null;
+  failure_reason?: string | null;
+  hold_reason?: string | null;
+  admin_notes?: string | null;
+  items: PartnerPayoutCommissionItem[];
+  timeline: PartnerPayoutTimelineEvent[];
+  audit_history: AdminPartnerAuditEvent[];
+}
+
+export interface AdminPartnerPayoutBatchDetailResponse {
+  batch: AdminPartnerPayoutBatchItem;
+  payouts: AdminPartnerPayoutListItem[];
+}
+
+export interface AdminPartnerPayoutBatchCreateResponse {
+  batch: AdminPartnerPayoutBatchItem;
+  payouts: AdminPartnerPayoutListItem[];
+  excluded_items: AdminPartnerPayoutPreviewExcludedItem[];
+}
+
+export interface AdminPartnerPayoutTransitionResponse {
+  payout: AdminPartnerPayoutDetail;
+  previous_status: PartnerPayoutStatus;
+  new_status: PartnerPayoutStatus;
+  notification_email_status?: "queued" | "deferred" | "skipped" | null;
+}
+
+export interface AdminPartnerPayoutReconcileResponse {
+  dry_run: boolean;
+  scanned_payouts: number;
+  discrepancies_found: number;
+  repairs_applied: number;
+  items: Array<{
+    discrepancy_type: string;
+    severity: "info" | "warning" | "error";
+    payout_id?: string | null;
+    payout_reference?: string | null;
+    commission_entry_id?: string | null;
+    currency?: string | null;
+    summary: string;
+    repaired: boolean;
+    repair_outcome?: string | null;
+  }>;
+}
+
+// =========================================================================
+// Phase 1M: Agency Partner Admin Center, Directory, Settings & Preview Types
+// =========================================================================
+
+export interface AdminAgencyPartnerEmailCounts {
+  total: number;
+  queued_or_pending: number;
+  sent_or_delivered: number;
+  failed_or_bounced: number;
+}
+
+export interface AdminAgencyPartnerPendingActions {
+  pending_applications: number;
+  under_review_applications: number;
+  approved_awaiting_invitation: number;
+  pending_invitations: number;
+  expired_or_revoked_invitations: number;
+  referrals_awaiting_admin_review: number;
+  pending_payout_profiles: number;
+  pending_payouts: number;
+  draft_or_pending_batches: number;
+}
+
+export interface AdminAgencyPartnerOverviewResponse {
+  applications_total: number;
+  applications_by_status: Record<string, number>;
+  partners_total: number;
+  partners_by_status: Record<string, number>;
+  invitations_by_status: Record<string, number>;
+  referrals_total: number;
+  referrals_by_status: Record<string, number>;
+  active_attributions: number;
+  payout_profiles_by_status: Record<string, number>;
+  commission_totals_by_currency: Record<string, number>;
+  eligible_unsettled_by_currency: Record<string, number>;
+  payout_paid_by_currency: Record<string, number>;
+  payouts_by_status: Record<string, number>;
+  payout_batches_by_status: Record<string, number>;
+  email_deliveries: AdminAgencyPartnerEmailCounts;
+  pending_actions: AdminAgencyPartnerPendingActions;
+  recent_activity: AdminPartnerAuditEvent[];
+}
+
+export interface AdminPartnerDirectoryItem {
+  id: string;
+  partner_reference: string;
+  status: PartnerAccountStatus;
+  activated_at?: string | null;
+  created_at: string;
+  application_id: string;
+  application_reference: string;
+  business_name: string;
+  full_name: string;
+  business_email: string;
+  country: string;
+  linked_user_id?: string | null;
+  linked_user_email?: string | null;
+  referral_count: number;
+  active_attribution_count: number;
+  payout_profile_status?: string | null;
+  commission_earned_minor_by_currency: Record<string, number>;
+}
+
+export interface AdminPartnerDirectoryListResponse {
+  items: AdminPartnerDirectoryItem[];
+  total: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
+  status_counts: Record<string, number>;
+}
+
+export interface AdminPartnerProgramSettingsResponse {
+  first_payment_commission_percent: number;
+  recurring_payment_commission_percent: number;
+  commission_eligibility_note: string;
+  invitation_expiry_hours: number;
+  invitation_resend_cooldown_seconds: number;
+  referral_expiry_hours: number;
+  referral_resend_cooldown_seconds: number;
+  payout_require_verified_profile: boolean;
+  payout_encryption_configured: boolean;
+  commission_hold_days?: number | null;
+  payout_min_threshold_inr_paise?: number | null;
+  payout_min_threshold_usd_cents?: number | null;
+  email_provider: string;
+  email_from: string;
+  email_reply_to?: string | null;
+  email_app_url: string;
+  email_hash_secret_configured: boolean;
+  policy_notes: string[];
+}
+
+export interface AdminPartnerInvitationPreviewResponse {
+  application_id: string;
+  application_reference: string;
+  applicant_name: string;
+  applicant_email: string;
+  business_name: string;
+  application_status: PartnerApplicationStatus;
+  sender_from: string;
+  reply_to?: string | null;
+  email_provider: string;
+  subject: string;
+  html_body: string;
+  text_body: string;
+  preview_cta_url: string;
+  expires_at_preview: string;
+  warning_banner: string;
+}
+
+export interface AdminPartnerInvitationTestSendResponse {
+  success: boolean;
+  delivery_id?: string | null;
+  status: string;
+  provider?: string | null;
+  provider_message_id?: string | null;
+  recipient_email: string;
+  subject: string;
+  message: string;
+  is_test_preview: true;
+}
+
+// ==========================================
+// PAY-6 Admin Subscription & Billing Operations
+// ==========================================
+
+export interface AdminSubscriptionItem {
+  id: string;
+  organization_id: string;
+  organization_name: string;
+  plan: string;
+  status: string;
+  stripe_customer_id?: string | null;
+  stripe_subscription_id?: string | null;
+  current_period_start?: string | null;
+  current_period_end?: string | null;
+  cancel_at_period_end: boolean;
+  scans_used: number;
+  scans_limit: number;
+  created_at: string;
+  owner_email?: string | null;
+  provider: string;
+  currency: string;
+  billing_interval: string;
+  amount_cents?: number | null;
+  provider_customer_id_masked?: string | null;
+  provider_subscription_id_masked?: string | null;
+  razorpay_subscription_id_masked?: string | null;
+  last_webhook_event_at?: string | null;
+  last_payment_succeeded_at?: string | null;
+  updated_at?: string | null;
+  failed_webhook_count: number;
+}
+
+export interface AdminSubscriptionCurrencyVolume {
+  currency: string;
+  active_paid_count: number;
+  succeeded_volume_30d_minor: number;
+  refunded_volume_30d_minor: number;
+}
+
+export interface AdminSubscriptionOverviewResponse {
+  total_subscriptions: number;
+  active_paid_subscriptions: number;
+  cancel_at_period_end_count: number;
+  past_due_or_on_hold_count: number;
+  failed_webhooks_count: number;
+  failed_payments_30d_count: number;
+  disputed_open_count: number;
+  by_plan: Record<string, number>;
+  by_status: Record<string, number>;
+  by_provider: Record<string, number>;
+  currency_breakdown: AdminSubscriptionCurrencyVolume[];
+}
+
+export interface AdminSubscriptionDirectoryResponse {
+  items: AdminSubscriptionItem[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface AdminSubscriptionCapabilities {
+  can_override_plan: boolean;
+  can_reconcile: boolean;
+  reconcile_reason?: string | null;
+  can_cancel_period_end: boolean;
+  can_cancel_immediate: boolean;
+  cancel_reason?: string | null;
+  can_refund: boolean;
+  refund_reason: string;
+}
+
+export interface AdminPaymentTransactionSummary {
+  id: string;
+  provider: string;
+  provider_payment_id_masked: string;
+  provider_subscription_id_masked?: string | null;
+  amount: number;
+  currency: string;
+  status: string;
+  plan?: string | null;
+  billing_interval?: string | null;
+  payment_method?: string | null;
+  error_code?: string | null;
+  error_description?: string | null;
+  refund_id_masked?: string | null;
+  refund_amount?: number | null;
+  gross_amount_minor?: number | null;
+  tax_amount_minor?: number | null;
+  discount_amount_minor?: number | null;
+  net_amount_minor?: number | null;
+  dispute_status?: string | null;
+  disputed_amount_minor?: number | null;
+  payment_succeeded_at?: string | null;
+  created_at: string;
+}
+
+export interface AdminWebhookEventSummary {
+  id: string;
+  provider: string;
+  provider_event_id_masked: string;
+  event_type: string;
+  processing_status: string;
+  attempt_count: number;
+  last_error_code?: string | null;
+  received_at: string;
+  processed_at?: string | null;
+  safe_metadata: Record<string, unknown>;
+  can_retry_resync: boolean;
+  retry_disabled_reason?: string | null;
+}
+
+export interface AdminBillingEmailDeliverySummary {
+  id: string;
+  recipient_email_masked: string;
+  template_id?: string | null;
+  category: string;
+  status: string;
+  attempt_count: number;
+  is_retryable_failure: boolean;
+  last_error_code?: string | null;
+  sent_at?: string | null;
+  delivered_at?: string | null;
+  failed_at?: string | null;
+  created_at: string;
+}
+
+export interface AdminSubscriptionAuditLogItem {
+  id: string;
+  user_id?: string | null;
+  user_email?: string | null;
+  organization_id?: string | null;
+  action: string;
+  entity_type: string;
+  entity_id?: string | null;
+  metadata_json?: Record<string, unknown> | null;
+  ip_address?: string | null;
+  created_at: string;
+}
+
+export interface AdminSubscriptionDetailResponse {
+  subscription: AdminSubscriptionItem;
+  organization_type: string;
+  onboarding_status: string;
+  owner_id?: string | null;
+  owner_email?: string | null;
+  websites_count: number;
+  entitlements: {
+    plan: string;
+    max_websites: number;
+    max_scans_per_month: number;
+    used_websites: number;
+    used_scans: number;
+  };
+  capabilities: AdminSubscriptionCapabilities;
+  transactions: AdminPaymentTransactionSummary[];
+  webhook_events: AdminWebhookEventSummary[];
+  email_deliveries: AdminBillingEmailDeliverySummary[];
+  audit_logs: AdminSubscriptionAuditLogItem[];
+}
+
+export interface AdminSubscriptionActionResponse {
+  status: string;
+  message: string;
+  subscription_id: string;
+  organization_id: string;
+  provider: string;
+  plan: string;
+  subscription_status: string;
+  cancel_at_period_end: boolean;
+  changes: Record<string, unknown>;
+}
+
+export * from "./ai";
 
 

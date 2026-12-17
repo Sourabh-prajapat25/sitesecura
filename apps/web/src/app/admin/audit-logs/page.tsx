@@ -50,7 +50,7 @@ export default function AdminAuditLogsPage() {
   return (
     <AdminLayout>
       <div className="space-y-6">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold text-white tracking-tight">Security Audit Logs</h1>
             <p className="text-xs text-slate-400 mt-1">
@@ -69,14 +69,14 @@ export default function AdminAuditLogsPage() {
 
         {/* Filters Toolbar */}
         <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
             <select
               value={actionFilter}
               onChange={(e) => {
                 setActionFilter(e.target.value);
                 setPage(0);
               }}
-              className="px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-xs text-slate-300 focus:outline-none focus:border-sky-500"
+              className="w-full sm:w-auto px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-xs text-slate-300 focus:outline-none focus:border-sky-500"
             >
               <option value="all">All Actions</option>
               <option value="USER_SUSPENDED">USER_SUSPENDED</option>
@@ -95,7 +95,7 @@ export default function AdminAuditLogsPage() {
                 setEntityFilter(e.target.value);
                 setPage(0);
               }}
-              className="px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-xs text-slate-300 focus:outline-none focus:border-sky-500"
+              className="w-full sm:w-auto px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-xs text-slate-300 focus:outline-none focus:border-sky-500"
             >
               <option value="all">All Entity Types</option>
               <option value="USER">USER</option>
@@ -203,23 +203,29 @@ export default function AdminAuditLogsPage() {
 
       {/* Metadata JSON Inspector Modal */}
       {selectedLog && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-slate-950 border border-slate-800 p-6 rounded-2xl max-w-lg w-full space-y-4 shadow-2xl text-xs">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <div className="bg-slate-950 border border-slate-800 p-5 sm:p-6 rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto space-y-4 shadow-2xl text-xs">
+            <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-3">
               <div className="flex items-center gap-2 text-white">
                 <FileCode className="w-4 h-4 text-sky-400" />
                 <h3 className="font-bold text-base">Audit Event Metadata</h3>
               </div>
               <button
+                type="button"
                 onClick={() => setSelectedLog(null)}
-                className="text-slate-400 hover:text-white"
+                aria-label="Close modal"
+                className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             <div className="space-y-2">
-              <div className="flex justify-between text-slate-400">
+              <div className="flex flex-wrap justify-between gap-2 text-slate-400">
                 <span>Action: <strong className="text-white font-mono">{selectedLog.action}</strong></span>
                 <span>Entity: <strong className="text-white">{selectedLog.entity_type}</strong></span>
               </div>

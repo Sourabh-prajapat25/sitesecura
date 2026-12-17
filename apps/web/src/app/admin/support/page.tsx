@@ -12,12 +12,19 @@ import {
 } from "lucide-react";
 import { AdminLayout } from "@/components/AdminLayout";
 import { api } from "@/lib/api";
+import { AdminSupportTicketMessage } from "@/types";
 
 export default function AdminSupportPage() {
   const [activeTab, setActiveTab] = useState<"tickets" | "contacts">("tickets");
   const [tickets, setTickets] = useState<any[]>([]);
   const [contacts, setContacts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [selectedTicket, setSelectedTicket] = useState<any | null>(null);
+  const [ticketMessages, setTicketMessages] = useState<AdminSupportTicketMessage[]>([]);
+  const [messagesLoading, setMessagesLoading] = useState(false);
+  const [replyBody, setReplyBody] = useState("");
+  const [replyVisibility, setReplyVisibility] = useState<"public" | "internal">("public");
+  const [sendingReply, setSendingReply] = useState(false);
 
   const loadData = async () => {
     try {
@@ -55,6 +62,38 @@ export default function AdminSupportPage() {
       loadData();
     } catch (err: any) {
       alert(err.message || "Failed to update contact message.");
+    }
+  };
+
+  const openTicketConversation = async (ticket: any) => {
+    setSelectedTicket(ticket);
+    setMessagesLoading(true);
+    try {
+      const msgs = await api.getAdminSupportTicketMessages(ticket.id);
+      setTicketMessages(msgs || []);
+    } catch (err) {
+      console.error("Failed to load ticket messages:", err);
+      setTicketMessages([]);
+    } finally {
+      setMessagesLoading(false);
+    }
+  };
+
+  const handleSendAdminMessage = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedTicket || !replyBody.trim()) return;
+    setSendingReply(true);
+    try {
+      const created = await api.createAdminSupportTicketMessage(selectedTicket.id, {
+        body: replyBody.trim(),
+        visibility: replyVisibility,
+      });
+      setTicketMessages((prev) => [...prev, created]);
+      setReplyBody("");
+    } catch (err: any) {
+      alert(err.message || "Failed to post support message.");
+    } finally {
+      setSendingReply(false);
     }
   };
 
@@ -164,15 +203,25 @@ export default function AdminSupportPage() {
                           {new Date(t.created_at).toLocaleDateString()}
                         </td>
                         <td className="py-3.5 px-5 text-right">
-                          <select
-                            value={t.status}
-                            onChange={(e) => handleUpdateTicketStatus(t.id, e.target.value)}
-                            className="px-2.5 py-1 bg-slate-900 border border-slate-800 rounded-lg text-slate-300 text-[11px] font-semibold focus:outline-none focus:border-sky-500 capitalize"
-                          >
-                            <option value="open">Open</option>
-                            <option value="pending">Pending</option>
-                            <option value="closed">Closed / Resolved</option>
-                          </select>
+                          <div className="inline-flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => openTicketConversation(t)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 bg-sky-950/60 hover:bg-sky-900/70 text-sky-300 border border-sky-800/80 rounded-lg text-[11px] font-semibold cursor-pointer"
+                            >
+                              <MessageSquare className="w-3 h-3" />
+                              <span>Thread</span>
+                            </button>
+                            <select
+                              value={t.status}
+                              onChange={(e) => handleUpdateTicketStatus(t.id, e.target.value)}
+                              className="px-2.5 py-1 bg-slate-900 border border-slate-800 rounded-lg text-slate-300 text-[11px] font-semibold focus:outline-none focus:border-sky-500 capitalize"
+                            >
+                              <option value="open">Open</option>
+                              <option value="pending">Pending</option>
+                              <option value="closed">Closed / Resolved</option>
+                            </select>
+                          </div>
                         </td>
                       </tr>
                     ))
@@ -180,6 +229,132 @@ export default function AdminSupportPage() {
                 </tbody>
               </table>
             </div>
+          </div>
+        )}
+
+        {/* Selected Ticket Conversation Panel */}
+        {activeTab === "tickets" && selectedTicket && (
+          <div className="bg-slate-950 rounded-2xl border border-slate-800 p-6 space-y-5 shadow-xl">
+            <div className="flex items-start justify-between gap-4 border-b border-slate-800 pb-4">
+              <div>
+                <div className="flex items-center gap-2">
+                  <h2 className="text-sm font-bold text-white">{selectedTicket.subject}</h2>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-slate-800 text-slate-300">
+                    {selectedTicket.status}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-400 mt-1">
+                  Requester: {selectedTicket.user_email || "Authenticated User"}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedTicket(null)}
+                className="text-xs text-slate-400 hover:text-white px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800"
+              >
+                Close Thread
+              </button>
+            </div>
+
+            <div className="space-y-3 max-h-96 overflow-y-auto pr-1">
+              <div className="p-3.5 rounded-xl bg-slate-900/90 border border-slate-800 text-xs">
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <span className="font-bold text-slate-200">Initial Customer Ticket</span>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-sky-950 text-sky-300 border border-sky-800">
+                    public
+                  </span>
+                </div>
+                <p className="text-slate-300 whitespace-pre-wrap">{selectedTicket.message}</p>
+              </div>
+
+              {messagesLoading ? (
+                <p className="text-xs text-slate-400">Loading thread messages...</p>
+              ) : (
+                ticketMessages.map((m) => (
+                  <div
+                    key={m.id}
+                    className={`p-3.5 rounded-xl border text-xs ${
+                      m.visibility === "internal"
+                        ? "bg-amber-950/30 border-amber-800/70"
+                        : "bg-slate-900/70 border-slate-800"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2 mb-1.5">
+                      <span className="font-bold text-slate-200">
+                        {m.author_name || m.author_email || m.author_type} ({m.author_type})
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                            m.visibility === "internal"
+                              ? "bg-amber-900/80 text-amber-200 border border-amber-700"
+                              : "bg-emerald-950 text-emerald-300 border border-emerald-800"
+                          }`}
+                        >
+                          {m.visibility === "internal" ? "Internal Note (Private)" : "Public Reply"}
+                        </span>
+                        <span className="text-[11px] text-slate-400">
+                          {new Date(m.created_at).toLocaleString()}
+                        </span>
+                      </div>
+                    </div>
+                    <p className="text-slate-200 whitespace-pre-wrap">{m.body}</p>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <form onSubmit={handleSendAdminMessage} className="space-y-3 border-t border-slate-800 pt-4 text-xs">
+              <div className="flex flex-wrap items-center gap-3">
+                <label className="inline-flex items-center gap-2 cursor-pointer text-slate-200">
+                  <input
+                    type="radio"
+                    name="admin-reply-visibility"
+                    checked={replyVisibility === "public"}
+                    onChange={() => setReplyVisibility("public")}
+                  />
+                  <span>Public Reply (Visible to customer &amp; sends email)</span>
+                </label>
+                <label className="inline-flex items-center gap-2 cursor-pointer text-amber-300">
+                  <input
+                    type="radio"
+                    name="admin-reply-visibility"
+                    checked={replyVisibility === "internal"}
+                    onChange={() => setReplyVisibility("internal")}
+                  />
+                  <span>Internal Note (Staff-only, never emails customer)</span>
+                </label>
+              </div>
+              <textarea
+                rows={3}
+                required
+                value={replyBody}
+                onChange={(e) => setReplyBody(e.target.value)}
+                placeholder={
+                  replyVisibility === "internal"
+                    ? "Add an internal staff note (hidden from customer)..."
+                    : "Write a public reply to the customer..."
+                }
+                className="w-full px-3.5 py-2.5 bg-slate-900 border border-slate-800 rounded-xl text-slate-100 text-xs focus:outline-none focus:border-sky-500"
+              />
+              <div className="flex justify-end">
+                <button
+                  type="submit"
+                  disabled={sendingReply || !replyBody.trim()}
+                  className={`px-4 py-2 rounded-xl font-semibold text-xs text-white disabled:opacity-50 cursor-pointer ${
+                    replyVisibility === "internal"
+                      ? "bg-amber-600 hover:bg-amber-700"
+                      : "bg-sky-600 hover:bg-sky-700"
+                  }`}
+                >
+                  {sendingReply
+                    ? "Posting..."
+                    : replyVisibility === "internal"
+                    ? "Save Internal Note"
+                    : "Send Public Reply"}
+                </button>
+              </div>
+            </form>
           </div>
         )}
 

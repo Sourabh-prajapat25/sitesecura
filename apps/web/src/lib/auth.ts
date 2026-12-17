@@ -17,6 +17,7 @@ import {
   UserCredential,
 } from "firebase/auth";
 import { auth } from "./firebase";
+import { normalizeCurrencyParam } from "./currency";
 
 /**
  * Reusable Firebase Authentication Service
@@ -52,14 +53,23 @@ export async function signInWithGoogle(): Promise<UserCredential> {
   return await signInWithPopup(auth, provider);
 }
 
-export async function resetUserPassword(email: string): Promise<void> {
+export async function resetUserPassword(
+  email: string,
+  continueParams?: { plan?: string | null; interval?: string | null; currency?: string | null }
+): Promise<void> {
   const appUrl =
     typeof window !== "undefined"
       ? window.location.origin
       : process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
 
+  const params = new URLSearchParams({ mode: "resetPassword" });
+  if (continueParams?.plan) params.set("plan", continueParams.plan);
+  if (continueParams?.interval) params.set("interval", continueParams.interval);
+  const cleanCurrency = normalizeCurrencyParam(continueParams?.currency);
+  if (cleanCurrency) params.set("currency", cleanCurrency);
+
   const actionCodeSettings: ActionCodeSettings = {
-    url: `${appUrl}/auth/action?mode=resetPassword`,
+    url: `${appUrl}/auth/action?${params.toString()}`,
     handleCodeInApp: true,
   };
   return await sendPasswordResetEmail(auth, email.trim(), actionCodeSettings);
@@ -67,11 +77,11 @@ export async function resetUserPassword(email: string): Promise<void> {
 
 /**
  * Sends a Firebase Email Verification link to the specified or currently active user.
- * Preserves plan selection intent if provided, and safely skips sending if already verified.
+ * Preserves plan and currency selection intent if provided, and safely skips sending if already verified.
  */
 export async function sendUserEmailVerification(
   user?: User | null,
-  continueParams?: { plan?: string | null; interval?: string | null }
+  continueParams?: { plan?: string | null; interval?: string | null; currency?: string | null }
 ): Promise<void> {
   const targetUser = user || auth.currentUser;
   if (!targetUser) {
@@ -88,16 +98,14 @@ export async function sendUserEmailVerification(
       ? window.location.origin
       : process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
 
-  let continueUrl = `${appUrl}/auth/action?mode=verifyEmail`;
-  if (continueParams?.plan) {
-    continueUrl += `&plan=${encodeURIComponent(continueParams.plan)}`;
-    if (continueParams?.interval) {
-      continueUrl += `&interval=${encodeURIComponent(continueParams.interval)}`;
-    }
-  }
+  const params = new URLSearchParams({ mode: "verifyEmail" });
+  if (continueParams?.plan) params.set("plan", continueParams.plan);
+  if (continueParams?.interval) params.set("interval", continueParams.interval);
+  const cleanCurrency = normalizeCurrencyParam(continueParams?.currency);
+  if (cleanCurrency) params.set("currency", cleanCurrency);
 
   const actionCodeSettings: ActionCodeSettings = {
-    url: continueUrl,
+    url: `${appUrl}/auth/action?${params.toString()}`,
     handleCodeInApp: true,
   };
 

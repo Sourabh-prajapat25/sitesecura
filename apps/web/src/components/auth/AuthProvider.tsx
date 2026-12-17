@@ -11,6 +11,8 @@ import {
 import { api } from "@/lib/api";
 import { UserProfile, Organization, SubscriptionPlan, OnboardingStatus } from "@/types";
 import { normalizePlan } from "@/lib/entitlements";
+import { captureUtmAttribution } from "@/lib/analytics";
+import { DashboardLoadError, extractDashboardLoadError } from "@/components/dashboard/DashboardLoadErrorBanner";
 
 interface AuthContextType {
   user: User | null;
@@ -18,6 +20,7 @@ interface AuthContextType {
   organization: Organization | null;
   plan: SubscriptionPlan;
   onboardingStatus: OnboardingStatus | null;
+  authError: DashboardLoadError | null;
   loading: boolean;
   isAuthenticated: boolean;
   isEmailVerified: boolean;
@@ -33,6 +36,7 @@ const AuthContext = createContext<AuthContextType>({
   organization: null,
   plan: "free",
   onboardingStatus: null,
+  authError: null,
   loading: true,
   isAuthenticated: false,
   isEmailVerified: false,
@@ -48,16 +52,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [organization, setOrganization] = useState<Organization | null>(null);
   const [plan, setPlan] = useState<SubscriptionPlan>("free");
   const [onboardingStatus, setOnboardingStatus] = useState<OnboardingStatus | null>(null);
+  const [authError, setAuthError] = useState<DashboardLoadError | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
 
-  const fetchProfile = useCallback(async (firebaseUser: User) => {
+  const fetchProfile = useCallback(async (_firebaseUser: User) => {
+    setAuthError(null);
     try {
       const syncRes = await api.syncUser();
       setProfile(syncRes.user);
       setOrganization(syncRes.organization);
       setPlan(normalizePlan(syncRes.plan));
       setOnboardingStatus(syncRes.onboarding_status || "completed");
-    } catch (syncErr) {
+    } catch {
       try {
         const res = await api.getCurrentUser();
         setProfile(res.user);
@@ -65,19 +71,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setPlan(normalizePlan(res.plan));
         setOnboardingStatus((res as any).onboarding_status || "completed");
       } catch (e) {
-        // Fallback for offline or local preview
-        setProfile({
-          id: firebaseUser.uid,
-          firebase_uid: firebaseUser.uid,
-          organization_id: "default-org",
-          email: firebaseUser.email || "user@sitesecura.io",
-          name: firebaseUser.displayName || firebaseUser.email?.split("@")[0] || "User",
-          role: "free",
-          is_active: true,
-          created_at: new Date().toISOString(),
-        });
-        setPlan("free");
-        setOnboardingStatus("completed");
+        // Never mask API/Firebase token failures with a synthetic 'free' profile
+        setProfile(null);
+        setOrganization(null);
+        setOnboardingStatus(null);
+        setAuthError(
+          extractDashboardLoadError(
+            e,
+            "Unable to verify your workspace account with the SiteSecura backend."
+          )
+        );
       }
     }
   }, []);
@@ -89,6 +92,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [user, fetchProfile]);
 
   useEffect(() => {
+    captureUtmAttribution();
+  }, []);
+
+  useEffect(() => {
     const unsubscribe = subscribeToAuthState(async (firebaseUser) => {
       setUser(firebaseUser);
       if (firebaseUser) {
@@ -98,6 +105,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setOrganization(null);
         setPlan("free");
         setOnboardingStatus(null);
+        setAuthError(null);
       }
       setLoading(false);
     });
@@ -121,6 +129,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setOrganization(null);
     setPlan("free");
     setOnboardingStatus(null);
+    setAuthError(null);
   };
 
   const getIdToken = async (forceRefresh = false) => {
@@ -135,6 +144,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         organization,
         plan,
         onboardingStatus,
+        authError,
         loading,
         isAuthenticated: !!user,
         isEmailVerified: Boolean(user?.emailVerified),

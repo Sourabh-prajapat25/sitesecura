@@ -104,6 +104,11 @@ export async function GET() {
       changefreq: "monthly",
       priority: 0.5,
     },
+    {
+      loc: `${CANONICAL_ORIGIN}/partners`,
+      changefreq: "monthly",
+      priority: 0.8,
+    },
   ];
 
   const xml = buildUrlSetXml(staticPages);

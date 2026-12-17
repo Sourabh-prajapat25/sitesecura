@@ -1,29 +1,42 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Loader2, Shield, AlertCircle, CheckCircle2 } from "lucide-react";
+import { ArrowRight, Loader2, Shield, AlertCircle, CheckCircle2, X } from "lucide-react";
 import { api } from "@/lib/api";
+import { trackContentEvent } from "@/lib/analytics";
 
 interface ToolScannerLauncherProps {
   toolName: string;
+  toolSlug?: string;
   buttonLabel?: string;
   placeholder?: string;
   helperText?: string;
   autoFocus?: boolean;
+  quickExamples?: string[];
 }
 
 export function ToolScannerLauncher({
   toolName,
+  toolSlug = "website-security-checker",
   buttonLabel = "Run Free Security Scan",
   placeholder = "example.com",
   helperText = "Instant, non-intrusive assessment. No software installation required.",
   autoFocus = false,
+  quickExamples,
 }: ToolScannerLauncherProps) {
   const router = useRouter();
   const [domain, setDomain] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const paramDomain = new URLSearchParams(window.location.search).get("domain");
+    if (paramDomain && paramDomain.trim()) {
+      setDomain((prev) => (prev ? prev : paramDomain.trim()));
+    }
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -49,6 +62,12 @@ export function ToolScannerLauncher({
 
     try {
       const scan = await api.startScan(cleanDomain);
+      trackContentEvent({
+        event_name: "start_free_scan",
+        content_type: "tool",
+        content_id: toolSlug,
+        source: "tool_page",
+      });
       router.push(`/scan/${scan.id}`);
     } catch (err: any) {
       setErrorMessage(
@@ -82,8 +101,21 @@ export function ToolScannerLauncher({
               autoCapitalize="none"
               autoCorrect="off"
               spellCheck="false"
-              className="w-full py-2.5 pr-3 text-base text-slate-900 placeholder:text-slate-400 bg-transparent focus:outline-none disabled:opacity-50"
+              className="w-full py-2.5 pr-9 text-base text-slate-900 placeholder:text-slate-400 bg-transparent focus:outline-none disabled:opacity-50"
             />
+            {domain && !isSubmitting && (
+              <button
+                type="button"
+                onClick={() => {
+                  setDomain("");
+                  setErrorMessage(null);
+                }}
+                aria-label="Clear domain input"
+                className="absolute right-2 p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
           </div>
 
           <button
@@ -105,10 +137,21 @@ export function ToolScannerLauncher({
           </button>
         </div>
 
+        {isSubmitting && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="flex items-center justify-center gap-2 p-3 rounded-xl bg-sky-50 border border-sky-200 text-sky-800 text-xs sm:text-sm"
+          >
+            <Loader2 className="w-4 h-4 animate-spin text-sky-600 shrink-0" />
+            <span>Validating domain and queuing your passive security check. You will be redirected to the live report...</span>
+          </div>
+        )}
+
         {errorMessage ? (
           <div
             role="alert"
-            className="flex items-start gap-2 p-3 rounded-xl bg-red-50 border border-red-200 text-red-800 text-xs sm:text-sm animate-in fade-in"
+            className="flex items-start gap-2 p-3 rounded-xl bg-red-50 border border-red-200 text-red-800 text-xs sm:text-sm text-left animate-in fade-in"
           >
             <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
             <div className="flex-1">
@@ -119,12 +162,32 @@ export function ToolScannerLauncher({
         ) : (
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between text-xs text-slate-500 gap-1 px-1">
             <span className="flex items-center gap-1.5 text-slate-500">
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
               <span>{helperText}</span>
             </span>
-            <span className="text-slate-400">
-              Free plan: up to 3 scans / 24h
+            <span className="text-slate-500">
+              Free anonymous limit: up to 3 scans / 24h
             </span>
+          </div>
+        )}
+
+        {quickExamples && quickExamples.length > 0 && (
+          <div className="flex items-center justify-center flex-wrap gap-1.5 text-xs text-slate-500 pt-1">
+            <span className="font-semibold text-slate-600">Try an example:</span>
+            {quickExamples.map((ex) => (
+              <button
+                key={ex}
+                type="button"
+                disabled={isSubmitting}
+                onClick={() => {
+                  setDomain(ex);
+                  setErrorMessage(null);
+                }}
+                className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200/80 rounded-lg text-slate-700 font-mono text-[11px] transition-colors disabled:opacity-50"
+              >
+                {ex}
+              </button>
+            ))}
           </div>
         )}
       </form>

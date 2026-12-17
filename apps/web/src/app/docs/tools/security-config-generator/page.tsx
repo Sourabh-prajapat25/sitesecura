@@ -17,38 +17,25 @@ import {
 } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
-import { getSiteUrl } from "@/lib/seo";
+import { getSiteUrl, buildSocialMetadata } from "@/lib/seo";
 import { JsonLd } from "@/components/JsonLd";
 import { SecurityConfigGenerator } from "@/components/docs/SecurityConfigGenerator";
 
-export const metadata: Metadata = {
-  title: {
-    absolute:
-      "Security Configuration Snippet Generator | Nginx, Apache, Caddy & Cloudflare | SiteSecura Docs",
-  },
+export const metadata: Metadata = buildSocialMetadata({
+  title: "Security Configuration Snippet Generator | Nginx, Apache, Caddy & Cloudflare | SiteSecura Docs",
   description:
     "Interactive security header configuration generator for Nginx, Apache, Caddy, and Cloudflare. Generate copy-ready HSTS, CSP, X-Frame-Options, X-Content-Type-Options, Referrer-Policy, and Permissions-Policy snippets with safe defaults and cautionary alerts.",
-  alternates: {
-    canonical: `${getSiteUrl()}/docs/tools/security-config-generator`,
-  },
-  openGraph: {
-    title:
-      "Security Configuration Snippet Generator | Nginx, Apache, Caddy & Cloudflare | SiteSecura Docs",
-    description:
-      "Generate production-ready defensive security header directives for Nginx, Apache, Caddy, and Cloudflare with safe defaults, CSP templates, and HSTS preload warnings.",
-    url: `${getSiteUrl()}/docs/tools/security-config-generator`,
-    siteName: "SiteSecura",
-    locale: "en_US",
-    type: "article",
-  },
-  twitter: {
-    card: "summary_large_image",
-    title:
-      "Security Configuration Snippet Generator | Nginx, Apache, Caddy & Cloudflare",
-    description:
-      "Generate production-hardened web server security header configurations with interactive controls and instant copy.",
-  },
-};
+  path: "/docs/tools/security-config-generator",
+  preset: "docs",
+  type: "article",
+  absoluteTitle: true,
+  ogDescription:
+    "Generate production-ready defensive security header directives for Nginx, Apache, Caddy, and Cloudflare with safe defaults, CSP templates, and HSTS preload warnings.",
+  twitterTitle:
+    "Security Configuration Snippet Generator | Nginx, Apache, Caddy & Cloudflare",
+  twitterDescription:
+    "Generate production-hardened web server security header configurations with interactive controls and instant copy.",
+});
 
 export default function SecurityConfigGeneratorPage() {
   const siteUrl = getSiteUrl();
@@ -72,7 +59,7 @@ export default function SecurityConfigGeneratorPage() {
       {
         "@type": "ListItem",
         position: 3,
-        name: "Security Configuration Snippet Generator",
+        name: "Security Config Generator",
         item: `${siteUrl}/docs/tools/security-config-generator`,
       },
     ],

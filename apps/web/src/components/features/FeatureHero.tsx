@@ -2,7 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
-import { ArrowRight, ShieldCheck, Check, Sparkles, Activity } from "lucide-react";
+import { ArrowRight, ShieldCheck, Check, Sparkles, Activity, ChevronRight } from "lucide-react";
 import { FeatureItem } from "@/data/featuresData";
 import { FeatureDashboardPreview } from "./FeatureDashboardPreview";
 
@@ -42,19 +42,19 @@ export function FeatureHero({ feature }: FeatureHeroProps) {
         {/* Breadcrumb Navigation */}
         <nav aria-label="Breadcrumb" className="mb-8">
           <ol className="flex items-center space-x-2 text-xs text-slate-400">
-            <li>
+            <li className="flex items-center space-x-2">
               <Link href="/" className="hover:text-slate-200 transition-colors">
                 Home
               </Link>
+              <ChevronRight className="w-3.5 h-3.5 text-slate-500 shrink-0" aria-hidden="true" />
             </li>
-            <li>/</li>
-            <li>
+            <li className="flex items-center space-x-2">
               <Link href="/features" className="hover:text-slate-200 transition-colors">
                 Features
               </Link>
+              <ChevronRight className="w-3.5 h-3.5 text-slate-500 shrink-0" aria-hidden="true" />
             </li>
-            <li>/</li>
-            <li className="text-sky-400 font-medium truncate max-w-[200px] sm:max-w-none">
+            <li className="text-sky-400 font-medium truncate max-w-[200px] sm:max-w-none" aria-current="page">
               {feature.name}
             </li>
           </ol>

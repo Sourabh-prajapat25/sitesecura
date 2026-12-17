@@ -236,6 +236,34 @@ export default function SecurityPage() {
           >
             Responsible Disclosure Policy
           </Link>
+          , validate standard RFC 9116 disclosure policies with our{" "}
+          <Link
+            href="/tools/security-txt-validator"
+            className="text-sky-600 hover:text-sky-700 underline font-semibold"
+          >
+            security.txt Validator
+          </Link>
+          , and review permissible scan rules in our{" "}
+          <Link
+            href="/authorized-scanning"
+            className="text-sky-600 hover:text-sky-700 underline font-semibold"
+          >
+            Authorized Scanning Policy
+          </Link>
+          . For live operational health, check{" "}
+          <Link
+            href="/status"
+            className="text-sky-600 hover:text-sky-700 underline font-semibold"
+          >
+            System Status
+          </Link>{" "}
+          or read{" "}
+          <Link
+            href="/docs/getting-started/first-security-scan"
+            className="text-sky-600 hover:text-sky-700 underline font-semibold"
+          >
+            Running Your First Security Scan
+          </Link>
           .
         </p>
         <div className="pt-2">

@@ -9,19 +9,24 @@ import csv
 import io
 from datetime import datetime, timezone, timedelta
 from typing import Optional, Dict, Any, List
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, status, Response
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Query, status, Response
 from fastapi.responses import FileResponse
 from sqlalchemy import select, desc
 from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.session import get_db, get_sync_db
 from app.core.security import get_current_user_token
-from app.core.permissions import require_feature, get_plan_config
+from app.core.permissions import require_feature, get_plan_config, can_use_priority_scanning
 from app.core.config import settings
 from app.core.rate_limit import check_rate_limit
-from app.models.website import Website, Monitoring
+from app.models.website import Website, Monitoring, MonitoringIncident
 from app.models.scan import Scan, ScanCheck, Report
-from app.services.pdf_service import generate_pdf_report, sanitize_report_filename
+from app.services.pdf_service import (
+    generate_pdf_report,
+    is_pdf_artifact_current,
+    sanitize_report_filename,
+)
+from app.services.monitoring_incident_service import list_website_incidents, get_active_website_incident
 from app.schemas.website import (
     WebsiteCreateRequest,
     WebsiteUpdateRequest,
@@ -29,12 +34,17 @@ from app.schemas.website import (
     MonitoringEnableRequest,
     MonitoringUpdateRequest,
     MonitoringResponse,
+    MonitoringIncidentResponse,
     BulkImportResponse,
     BulkImportRowResult,
 )
 from app.schemas.scan import ScanResponse, ScanCheckResponse
 from app.services.auth_service import get_or_create_user
 from app.services.scan_service import execute_scan_job, execute_deep_scan_job
+from app.services.monitoring_service import (
+    resolve_monitoring_frequency,
+    sync_website_monitoring_state,
+)
 from app.tasks.worker import scan_website_task, deep_scan_website_task
 from scanner.domain import normalize_domain, SSRFValidationError
 
@@ -51,8 +61,17 @@ from app.services.entitlement_service import (
     check_and_reserve_scan_quota,
     refund_scan_quota,
     filter_findings_for_viewer,
+    dispatch_scan_task,
+    resolve_scan_task_priority,
+    resolve_pdf_white_label_branding,
 )
 from app.services.audit_service import record_audit_event
+from app.services.website_posture_service import (
+    as_utc,
+    load_latest_completed_scans,
+    load_verified_website_ids,
+    summarize_scan_findings_for_plan,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -75,17 +94,40 @@ async def list_websites(
     websites = result.scalars().all()
 
     resp: List[WebsiteResponse] = []
+    website_ids = [w.id for w in websites]
+    open_incidents_by_site: Dict[uuid.UUID, MonitoringIncident] = {}
+    if website_ids:
+        inc_stmt = select(MonitoringIncident).where(
+            MonitoringIncident.organization_id == auth.organization.id,
+            MonitoringIncident.website_id.in_(website_ids),
+            MonitoringIncident.status == "open",
+        )
+        for inc in (await db.execute(inc_stmt)).scalars().all():
+            open_incidents_by_site[inc.website_id] = inc
+
+    latest_scans = await load_latest_completed_scans(db, auth.organization.id, websites)
+    verified_site_ids = await load_verified_website_ids(db, website_ids)
+
     for w in websites:
         item = WebsiteResponse.model_validate(w)
         if w.monitoring:
             item.monitoring = MonitoringResponse.model_validate(w.monitoring)
-        if w.last_scan_id:
-            s_stmt = select(Scan.score, Scan.risk_level).where(Scan.id == w.last_scan_id)
-            s_res = await db.execute(s_stmt)
-            s_row = s_res.first()
-            if s_row:
-                item.last_scan_score = s_row.score
-                item.last_scan_risk = s_row.risk_level
+        if w.id in open_incidents_by_site:
+            item.active_incident = MonitoringIncidentResponse.model_validate(open_incidents_by_site[w.id])
+
+        latest_scan = latest_scans.get(w.id)
+        item.is_verified = w.id in verified_site_ids
+        if latest_scan:
+            item.last_scan_id = latest_scan.id
+            item.last_scan_score = latest_scan.score
+            item.last_scan_risk = latest_scan.risk_level
+            item.last_scan_at = as_utc(latest_scan.completed_at) or as_utc(latest_scan.created_at)
+            _, warnings_cnt, critical_cnt, _, _ = summarize_scan_findings_for_plan(
+                latest_scan, auth.plan
+            )
+            item.critical_issues_count = critical_cnt
+            item.warning_issues_count = warnings_cnt
+
         resp.append(item)
 
     return resp
@@ -131,27 +173,41 @@ async def create_website(
 
     # 5. Create website and optional monitoring
     plan_cfg = get_plan_config(auth.plan)
+    monitoring_allowed = bool(plan_cfg.get("monitoring_allowed", False))
+    monitoring_enabled = bool(site_in.monitoring_enabled and monitoring_allowed)
+    monitoring_frequency = (
+        resolve_monitoring_frequency(auth.plan, site_in.monitoring_frequency)
+        if monitoring_allowed
+        else "weekly"
+    )
     new_site = Website(
         id=uuid.uuid4(),
         organization_id=auth.organization.id,
         name=site_in.name or norm_domain,
         domain=site_in.domain,
         normalized_domain=norm_domain,
-        monitoring_enabled=site_in.monitoring_enabled if plan_cfg["monitoring_allowed"] else False,
-        monitoring_frequency=site_in.monitoring_frequency if plan_cfg["monitoring_allowed"] else "weekly",
+        monitoring_enabled=monitoring_enabled,
+        monitoring_frequency=monitoring_frequency,
     )
     db.add(new_site)
 
-    if site_in.monitoring_enabled and plan_cfg["monitoring_allowed"]:
-        mon = Monitoring(
-            website_id=new_site.id,
+    mon = None
+    if monitoring_enabled:
+        mon = await sync_website_monitoring_state(
+            db,
+            new_site,
+            auth.organization.id,
+            auth.plan,
             enabled=True,
-            frequency=site_in.monitoring_frequency,
+            frequency=monitoring_frequency,
+            create_if_missing=True,
+            is_new_site=True,
         )
-        db.add(mon)
 
     await db.commit()
     await db.refresh(new_site)
+    if mon:
+        await db.refresh(mon)
 
     # Record audit event
     await record_audit_event(
@@ -161,10 +217,18 @@ async def create_website(
         organization_id=auth.organization.id,
         user_id=auth.user.id,
         entity_id=str(new_site.id),
-        metadata={"domain": norm_domain, "name": new_site.name},
+        metadata={
+            "domain": norm_domain,
+            "name": new_site.name,
+            "monitoring_enabled": new_site.monitoring_enabled,
+            "monitoring_frequency": new_site.monitoring_frequency,
+        },
     )
 
-    return WebsiteResponse.model_validate(new_site)
+    resp = WebsiteResponse.model_validate(new_site)
+    if mon:
+        resp.monitoring = MonitoringResponse.model_validate(mon)
+    return resp
 
 
 @router.get("/{website_id}", response_model=WebsiteResponse)
@@ -183,14 +247,47 @@ async def get_website(
     if mon:
         item.monitoring = MonitoringResponse.model_validate(mon)
 
-    if site.last_scan_id:
-        s_stmt = select(Scan.score, Scan.risk_level).where(Scan.id == site.last_scan_id)
-        s_res = await db.execute(s_stmt)
-        s_row = s_res.first()
-        if s_row:
-            item.last_scan_score = s_row.score
-            item.last_scan_risk = s_row.risk_level
+    active_inc = await get_active_website_incident(
+        db, website_id=site.id, organization_id=auth.organization.id
+    )
+    if active_inc:
+        item.active_incident = MonitoringIncidentResponse.model_validate(active_inc)
+
+    latest_scans = await load_latest_completed_scans(db, auth.organization.id, [site])
+    verified_site_ids = await load_verified_website_ids(db, [site.id])
+    item.is_verified = site.id in verified_site_ids
+    latest_scan = latest_scans.get(site.id)
+    if latest_scan:
+        item.last_scan_id = latest_scan.id
+        item.last_scan_score = latest_scan.score
+        item.last_scan_risk = latest_scan.risk_level
+        item.last_scan_at = as_utc(latest_scan.completed_at) or as_utc(latest_scan.created_at)
+        _, warnings_cnt, critical_cnt, _, _ = summarize_scan_findings_for_plan(
+            latest_scan, auth.plan
+        )
+        item.critical_issues_count = critical_cnt
+        item.warning_issues_count = warnings_cnt
     return item
+
+
+@router.get("/{website_id}/incidents", response_model=List[MonitoringIncidentResponse])
+async def get_website_monitoring_incidents(
+    website_id: uuid.UUID,
+    limit: int = Query(20, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    auth: AuthContext = Depends(get_current_auth_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """Lists continuous monitoring availability incidents scoped strictly to the tenant website."""
+    site = await get_tenant_website(website_id, auth, db)
+    incidents = await list_website_incidents(
+        db,
+        website_id=site.id,
+        organization_id=auth.organization.id,
+        limit=limit,
+        offset=offset,
+    )
+    return [MonitoringIncidentResponse.model_validate(inc) for inc in incidents]
 
 
 @router.patch("/{website_id}", response_model=WebsiteResponse)
@@ -211,15 +308,25 @@ async def update_website(
 
     if site_update.name is not None:
         site.name = site_update.name
-    if site_update.monitoring_enabled is not None:
-        if site_update.monitoring_enabled:
-            require_feature(auth.plan, "monitoring_allowed")
-        site.monitoring_enabled = site_update.monitoring_enabled
-    if site_update.monitoring_frequency is not None:
-        site.monitoring_frequency = site_update.monitoring_frequency
+    if site_update.monitoring_enabled:
+        require_feature(auth.plan, "monitoring_allowed")
+
+    mon = None
+    if site_update.monitoring_enabled is not None or site_update.monitoring_frequency is not None:
+        mon = await sync_website_monitoring_state(
+            db,
+            site,
+            auth.organization.id,
+            auth.plan,
+            enabled=site_update.monitoring_enabled,
+            frequency=site_update.monitoring_frequency,
+            create_if_missing=True,
+        )
 
     await db.commit()
     await db.refresh(site)
+    if mon:
+        await db.refresh(mon)
 
     await record_audit_event(
         db=db,
@@ -228,10 +335,17 @@ async def update_website(
         organization_id=auth.organization.id,
         user_id=auth.user.id,
         entity_id=str(site.id),
-        metadata={"name": site.name, "monitoring_enabled": site.monitoring_enabled},
+        metadata={
+            "name": site.name,
+            "monitoring_enabled": site.monitoring_enabled,
+            "monitoring_frequency": site.monitoring_frequency,
+        },
     )
 
-    return WebsiteResponse.model_validate(site)
+    resp = WebsiteResponse.model_validate(site)
+    if mon:
+        resp.monitoring = MonitoringResponse.model_validate(mon)
+    return resp
 
 
 @router.delete("/{website_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -282,6 +396,9 @@ async def trigger_website_scan(
     # Atomically reserve monthly scan quota
     await check_and_reserve_scan_quota(db, auth.organization.id, auth.plan)
 
+    queue_priority = resolve_scan_task_priority(auth.plan)
+    has_priority_scanning = can_use_priority_scanning(auth.plan)
+
     scan_id = uuid.uuid4()
     new_scan = Scan(
         id=scan_id,
@@ -292,6 +409,11 @@ async def trigger_website_scan(
         normalized_domain=site.normalized_domain,
         status="queued",
         scan_type="manual",
+        scan_metadata={
+            "plan": auth.plan,
+            "queue_priority": queue_priority,
+            "priority_scanning": has_priority_scanning,
+        },
     )
     db.add(new_scan)
     await db.commit()
@@ -304,14 +426,19 @@ async def trigger_website_scan(
         organization_id=auth.organization.id,
         user_id=auth.user.id,
         entity_id=str(scan_id),
-        metadata={"domain": site.domain, "website_id": str(site.id)},
+        metadata={
+            "domain": site.domain,
+            "website_id": str(site.id),
+            "queue_priority": queue_priority,
+            "priority_scanning": has_priority_scanning,
+        },
     )
 
     # Enqueue task or execute directly
     is_production = settings.ENVIRONMENT.lower() in ("production", "prod")
     enqueued = False
     try:
-        scan_website_task.delay(str(scan_id))
+        dispatch_scan_task(scan_website_task, args=[str(scan_id)], plan=auth.plan)
         enqueued = True
     except Exception as celery_err:
         if is_production:
@@ -428,6 +555,9 @@ async def trigger_website_deep_scan(
     # 5. Atomically reserve 1 monthly scan slot (shares identical quota as normal scans)
     await check_and_reserve_scan_quota(db, auth.organization.id, auth.plan)
 
+    deep_queue_priority = resolve_scan_task_priority(auth.plan)
+    deep_has_priority = can_use_priority_scanning(auth.plan)
+
     scan_id = uuid.uuid4()
     new_scan = Scan(
         id=scan_id,
@@ -438,6 +568,11 @@ async def trigger_website_deep_scan(
         normalized_domain=site.normalized_domain,
         status="queued",
         scan_type="deep",
+        scan_metadata={
+            "plan": auth.plan,
+            "queue_priority": deep_queue_priority,
+            "priority_scanning": deep_has_priority,
+        },
     )
     db.add(new_scan)
     await db.commit()
@@ -450,14 +585,20 @@ async def trigger_website_deep_scan(
         organization_id=auth.organization.id,
         user_id=auth.user.id,
         entity_id=str(scan_id),
-        metadata={"domain": site.domain, "website_id": str(site.id), "scan_type": "deep"},
+        metadata={
+            "domain": site.domain,
+            "website_id": str(site.id),
+            "scan_type": "deep",
+            "queue_priority": deep_queue_priority,
+            "priority_scanning": deep_has_priority,
+        },
     )
 
     # 6. Enqueue task in Celery worker or run in sync fallback
     is_production = settings.ENVIRONMENT.lower() in ("production", "prod")
     enqueued = False
     try:
-        deep_scan_website_task.delay(str(scan_id))
+        dispatch_scan_task(deep_scan_website_task, args=[str(scan_id)], plan=auth.plan)
         enqueued = True
     except Exception as celery_err:
         if is_production:
@@ -677,14 +818,10 @@ async def download_latest_website_pdf(
     storage_dir = os.path.abspath(settings.STORAGE_PATH)
     os.makedirs(storage_dir, exist_ok=True)
 
-    current_plan_slug = (auth.plan or "free").strip().lower()
-
-    # Re-generate if physical file missing or if user upgraded/changed plan tier
+    # Re-generate if physical file missing, stale plan tier, or stale Agency white-label branding
     needs_generation = (
         not report
-        or not report.pdf_path
-        or not os.path.exists(report.pdf_path)
-        or not report.pdf_path.endswith(f"-{current_plan_slug}.pdf")
+        or not is_pdf_artifact_current(report.pdf_path, org=auth.organization, plan=auth.plan)
     )
 
     if needs_generation:
@@ -701,12 +838,15 @@ async def download_latest_website_pdf(
                 id=uuid.uuid4(),
                 organization_id=latest_completed.organization_id or auth.organization.id,
                 scan_id=latest_completed.id,
+                website_id=site.id,
                 report_number=report_number,
                 pdf_path=new_pdf_path,
                 file_size_bytes=os.path.getsize(new_pdf_path) if os.path.exists(new_pdf_path) else None,
             )
             db.add(report)
         else:
+            if not report.website_id:
+                report.website_id = site.id
             report.pdf_path = new_pdf_path
             report.file_size_bytes = os.path.getsize(new_pdf_path) if os.path.exists(new_pdf_path) else None
         await db.commit()
@@ -733,7 +873,8 @@ async def download_latest_website_pdf(
         },
     )
 
-    brand_name = auth.organization.brand_name if (auth.organization and auth.organization.brand_name) else "SiteSecura"
+    branding = resolve_pdf_white_label_branding(auth.organization, auth.plan)
+    brand_name = branding["brand_name"]
     date_str = latest_completed.created_at.strftime("%Y-%m-%d") if latest_completed.created_at else None
     download_filename = sanitize_report_filename(
         domain=latest_completed.normalized_domain or latest_completed.domain,
@@ -885,40 +1026,16 @@ async def enable_website_monitoring(
     site = await get_tenant_website(website_id, auth, db)
     require_feature(auth.plan, "monitoring_allowed")
 
-    # Validate frequency against plan
-    frequency = req.frequency
-    if auth.plan == "basic" and frequency == "daily":
-        frequency = "weekly"  # Basic plan is limited to weekly
+    mon = await sync_website_monitoring_state(
+        db,
+        site,
+        auth.organization.id,
+        auth.plan,
+        enabled=True,
+        frequency=req.frequency,
+        create_if_missing=True,
+    )
 
-    stmt = select(Monitoring).where(Monitoring.website_id == site.id)
-    mon = (await db.execute(stmt)).scalar_one_or_none()
-    now = datetime.now(timezone.utc)
-    interval_days = 1 if frequency == "daily" else 7
-
-    if not mon:
-        mon = Monitoring(
-            id=uuid.uuid4(),
-            website_id=site.id,
-            organization_id=auth.organization.id,
-            enabled=True,
-            frequency=frequency,
-            status="active",
-            execution_state="idle",
-            next_run_at=now + timedelta(days=interval_days),
-        )
-        db.add(mon)
-    else:
-        mon.enabled = True
-        mon.organization_id = auth.organization.id
-        mon.frequency = frequency
-        mon.status = "active"
-        mon.execution_state = "idle"
-        mon.current_execution_id = None
-        if not mon.next_run_at or mon.next_run_at <= now:
-            mon.next_run_at = now + timedelta(days=interval_days)
-
-    site.monitoring_enabled = True
-    site.monitoring_frequency = frequency
     await db.commit()
     await db.refresh(mon)
 
@@ -929,7 +1046,7 @@ async def enable_website_monitoring(
         organization_id=auth.organization.id,
         user_id=auth.user.id,
         entity_id=str(mon.id),
-        metadata={"website_id": str(site.id), "domain": site.domain, "frequency": frequency},
+        metadata={"website_id": str(site.id), "domain": site.domain, "frequency": mon.frequency},
     )
 
     return MonitoringResponse.model_validate(mon)
@@ -975,28 +1092,20 @@ async def update_website_monitoring(
     if new_enabled:
         require_feature(auth.plan, "monitoring_allowed")
 
-    stmt = select(Monitoring).where(Monitoring.website_id == site.id)
-    mon = (await db.execute(stmt)).scalar_one_or_none()
+    mon = await sync_website_monitoring_state(
+        db,
+        site,
+        auth.organization.id,
+        auth.plan,
+        enabled=new_enabled,
+        frequency=update_in.frequency,
+        create_if_missing=bool(new_enabled is True or site.monitoring_enabled),
+    )
     if not mon:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"error": {"code": "MONITORING_NOT_CONFIGURED", "message": "Monitoring is not configured for this website."}},
         )
-
-    if new_enabled is not None:
-        mon.enabled = new_enabled
-        site.monitoring_enabled = new_enabled
-        mon.status = "active" if new_enabled else "paused"
-        if not new_enabled:
-            mon.execution_state = "idle"
-            mon.current_execution_id = None
-
-    if update_in.frequency is not None:
-        freq = update_in.frequency
-        if auth.plan == "basic" and freq == "daily":
-            freq = "weekly"
-        mon.frequency = freq
-        site.monitoring_frequency = freq
 
     await db.commit()
     await db.refresh(mon)
@@ -1034,16 +1143,19 @@ async def disable_website_monitoring(
 
     site = await get_tenant_website(website_id, auth, db)
 
-    stmt = select(Monitoring).where(Monitoring.website_id == site.id)
-    mon = (await db.execute(stmt)).scalar_one_or_none()
-    if mon:
-        mon.enabled = False
-        mon.status = "paused"
-        mon.execution_state = "idle"
-        mon.current_execution_id = None
+    mon = await sync_website_monitoring_state(
+        db,
+        site,
+        auth.organization.id,
+        auth.plan,
+        enabled=False,
+        create_if_missing=False,
+    )
+    if mon or site.monitoring_enabled:
         site.monitoring_enabled = False
         await db.commit()
 
+    if mon:
         await record_audit_event(
             db=db,
             action="MONITORING_DISABLED",

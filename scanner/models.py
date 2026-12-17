@@ -60,6 +60,10 @@ class CheckCategoryResult:
     findings: List[Finding] = field(default_factory=list)
 
 
+SCANNER_VERSION = "1.2.0"
+SCORING_VERSION = "1.1.0"
+
+
 @dataclass
 class ScanResult:
     domain: str
@@ -76,3 +80,7 @@ class ScanResult:
     completed_at: datetime
     error_message: Optional[str] = None
     is_partial: bool = False
+    availability_probe: Optional[Dict[str, Any]] = None
+    scanner_version: str = SCANNER_VERSION
+    scoring_version: str = SCORING_VERSION
+    scan_metadata: Dict[str, Any] = field(default_factory=dict)

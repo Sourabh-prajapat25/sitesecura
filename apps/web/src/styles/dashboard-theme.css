@@ -1,0 +1,304 @@
+/* ==========================================================================
+   SiteSecura Authenticated Dashboard Theme System (Phase 2A)
+   Scoped strictly to dashboard containers/routes (.dashboard-theme-*).
+   Never modifies :root or public marketing pages.
+   ========================================================================== */
+
+.dashboard-theme {
+  /* Typography Scale */
+  --dashboard-text-page-title: 1.875rem; /* 30px desktop */
+  --dashboard-text-section-title: 1.125rem; /* 18px */
+  --dashboard-text-card-title: 0.9375rem; /* 15px */
+  --dashboard-text-body: 0.875rem; /* 14px */
+  --dashboard-text-support: 0.75rem; /* 12px */
+  --dashboard-text-kpi: 1.875rem; /* 30px */
+
+  /* Shared Brand Blues */
+  --dashboard-primary: #0969F5;
+  --dashboard-primary-hover: #0758D1;
+
+  color: var(--dashboard-text-primary);
+  background-color: var(--dashboard-background);
+}
+
+/* --------------------------------------------------------------------------
+   DARK THEME (Default for Authenticated Dashboard)
+   -------------------------------------------------------------------------- */
+.dashboard-theme-dark,
+.dashboard-theme.dashboard-theme-dark {
+  color-scheme: dark;
+
+  /* Surfaces */
+  --dashboard-background: #070D18;
+  --dashboard-sidebar: #08111F;
+  --dashboard-topbar: #0A1220;
+  --dashboard-card: #101B2B;
+  --dashboard-card-elevated: #142238;
+  --dashboard-card-hover: #192B43;
+  --dashboard-input: #0D1929;
+  --dashboard-modal: #111E30;
+
+  /* Borders */
+  --dashboard-border: #26364B;
+  --dashboard-border-subtle: #1C2B3F;
+  --dashboard-border-strong: #344963;
+
+  /* Text (WCAG AA compliant contrast on #070D18–#142238) */
+  --dashboard-text-primary: #F4F7FC;
+  --dashboard-text-secondary: #A8B5C7;
+  --dashboard-text-muted: #8A9BB0;
+  --dashboard-text-disabled: #526278;
+  --dashboard-text-inverted: #08111F;
+
+  /* Brand Accents */
+  --dashboard-cyan: #19B9E8;
+  --dashboard-cyan-light: #5DD8F5;
+  --dashboard-purple: #8B5CF6;
+
+  /* Semantic Status */
+  --dashboard-success: #10B981;
+  --dashboard-warning: #F59E0B;
+  --dashboard-critical: #EF4444;
+  --dashboard-info: #3B82F6;
+
+  /* Interactive States */
+  --dashboard-focus-ring: rgba(9, 105, 245, 0.55);
+  --dashboard-selection: rgba(9, 105, 245, 0.24);
+  --dashboard-overlay: rgba(4, 9, 19, 0.72);
+  --dashboard-shadow: 0 12px 32px -12px rgba(2, 6, 17, 0.65);
+  --dashboard-shadow-sm: 0 4px 14px -6px rgba(2, 6, 17, 0.5);
+  --dashboard-ring-track: #1C2B3F;
+
+  /* Semantic Status Surface Tint Tokens */
+  --dashboard-success-bg: rgba(16, 185, 129, 0.12);
+  --dashboard-success-border: rgba(16, 185, 129, 0.3);
+  --dashboard-warning-bg: rgba(245, 158, 11, 0.12);
+  --dashboard-warning-border: rgba(245, 158, 11, 0.3);
+  --dashboard-critical-bg: rgba(239, 68, 68, 0.12);
+  --dashboard-critical-border: rgba(239, 68, 68, 0.3);
+  --dashboard-info-bg: rgba(59, 130, 246, 0.14);
+  --dashboard-info-border: rgba(59, 130, 246, 0.3);
+
+  /* Scoped shadcn / Tailwind Variable Compatibility Bridge */
+  --background: 218 55% 6%;
+  --foreground: 218 57% 97%;
+  --card: 216 46% 12%;
+  --card-foreground: 218 57% 97%;
+  --primary: 215 93% 50%;
+  --primary-foreground: 218 57% 97%;
+  --secondary: 217 47% 15%;
+  --secondary-foreground: 218 57% 97%;
+  --muted: 217 47% 15%;
+  --muted-foreground: 215 24% 72%;
+  --accent: 214 46% 18%;
+  --accent-foreground: 218 57% 97%;
+  --destructive: 0 84% 60%;
+  --destructive-foreground: 218 57% 97%;
+  --border: 214 32% 22%;
+  --input: 214 32% 22%;
+  --ring: 215 93% 50%;
+}
+
+/* --------------------------------------------------------------------------
+   LIGHT THEME (Enterprise SaaS Light Option)
+   -------------------------------------------------------------------------- */
+.dashboard-theme-light,
+.dashboard-theme.dashboard-theme-light {
+  color-scheme: light;
+
+  /* Surfaces */
+  --dashboard-background: #F3F7FF;
+  --dashboard-sidebar: #FFFFFF;
+  --dashboard-topbar: #FFFFFF;
+  --dashboard-card: #FFFFFF;
+  --dashboard-card-elevated: #F8FAFF;
+  --dashboard-card-hover: #EEF4FF;
+  --dashboard-input: #F8FAFC;
+  --dashboard-modal: #FFFFFF;
+
+  /* Borders */
+  --dashboard-border: #DCE5F2;
+  --dashboard-border-subtle: #E8EEF7;
+  --dashboard-border-strong: #C6D4E6;
+
+  /* Text */
+  --dashboard-text-primary: #101828;
+  --dashboard-text-secondary: #475569;
+  --dashboard-text-muted: #64748B;
+  --dashboard-text-disabled: #94A3B8;
+  --dashboard-text-inverted: #FFFFFF;
+
+  /* Brand Accents */
+  --dashboard-cyan: #0891B2;
+  --dashboard-cyan-light: #22B8D6;
+  --dashboard-purple: #7C3AED;
+
+  /* Semantic Status */
+  --dashboard-success: #059669;
+  --dashboard-warning: #D97706;
+  --dashboard-critical: #DC2626;
+  --dashboard-info: #2563EB;
+
+  /* Interactive States */
+  --dashboard-focus-ring: rgba(9, 105, 245, 0.35);
+  --dashboard-selection: rgba(9, 105, 245, 0.14);
+  --dashboard-overlay: rgba(15, 23, 42, 0.45);
+  --dashboard-shadow: 0 10px 28px -12px rgba(15, 23, 42, 0.12);
+  --dashboard-shadow-sm: 0 2px 8px -3px rgba(15, 23, 42, 0.08);
+  --dashboard-ring-track: #E2E8F0;
+
+  /* Semantic Status Surface Tint Tokens */
+  --dashboard-success-bg: rgba(5, 150, 105, 0.08);
+  --dashboard-success-border: rgba(5, 150, 105, 0.22);
+  --dashboard-warning-bg: rgba(217, 119, 6, 0.08);
+  --dashboard-warning-border: rgba(217, 119, 6, 0.22);
+  --dashboard-critical-bg: rgba(220, 38, 38, 0.08);
+  --dashboard-critical-border: rgba(220, 38, 38, 0.22);
+  --dashboard-info-bg: rgba(37, 99, 235, 0.08);
+  --dashboard-info-border: rgba(37, 99, 235, 0.22);
+
+  /* Scoped shadcn / Tailwind Variable Compatibility Bridge */
+  --background: 219 100% 98%;
+  --foreground: 221 43% 11%;
+  --card: 0 0% 100%;
+  --card-foreground: 221 43% 11%;
+  --primary: 215 93% 50%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 223 100% 99%;
+  --secondary-foreground: 221 43% 11%;
+  --muted: 218 100% 97%;
+  --muted-foreground: 215 19% 35%;
+  --accent: 218 100% 97%;
+  --accent-foreground: 221 43% 11%;
+  --destructive: 0 72% 51%;
+  --destructive-foreground: 0 0% 100%;
+  --border: 215 47% 91%;
+  --input: 215 47% 91%;
+  --ring: 215 93% 50%;
+}
+
+/* Selection styling inside scoped dashboard */
+.dashboard-theme ::selection {
+  background: var(--dashboard-selection);
+  color: var(--dashboard-text-primary);
+}
+
+/* --------------------------------------------------------------------------
+   Lightweight Reusable Foundation Classes (Consumed by Subsequent Phases)
+   -------------------------------------------------------------------------- */
+.dashboard-page-surface {
+  background-color: var(--dashboard-background);
+  color: var(--dashboard-text-primary);
+}
+
+.dashboard-sidebar-surface {
+  background-color: var(--dashboard-sidebar);
+  border-color: var(--dashboard-border-subtle);
+  color: var(--dashboard-text-primary);
+}
+
+.dashboard-topbar-surface {
+  background-color: var(--dashboard-topbar);
+  border-color: var(--dashboard-border-subtle);
+  color: var(--dashboard-text-primary);
+}
+
+.dashboard-card {
+  background-color: var(--dashboard-card);
+  border: 1px solid var(--dashboard-border);
+  box-shadow: var(--dashboard-shadow-sm);
+  color: var(--dashboard-text-primary);
+}
+
+.dashboard-card-elevated {
+  background-color: var(--dashboard-card-elevated);
+  border: 1px solid var(--dashboard-border);
+  box-shadow: var(--dashboard-shadow);
+  color: var(--dashboard-text-primary);
+}
+
+.dashboard-card-hover {
+  transition: background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+}
+.dashboard-card-hover:hover {
+  background-color: var(--dashboard-card-hover);
+  border-color: var(--dashboard-border-strong);
+}
+
+.dashboard-input-surface {
+  background-color: var(--dashboard-input);
+  border: 1px solid var(--dashboard-border);
+  color: var(--dashboard-text-primary);
+}
+.dashboard-input-surface::placeholder {
+  color: var(--dashboard-text-muted);
+}
+
+.dashboard-focus-ring:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--dashboard-focus-ring);
+}
+
+.dashboard-status-success {
+  background-color: var(--dashboard-success-bg);
+  border-color: var(--dashboard-success-border);
+  color: var(--dashboard-success);
+}
+
+.dashboard-status-warning {
+  background-color: var(--dashboard-warning-bg);
+  border-color: var(--dashboard-warning-border);
+  color: var(--dashboard-warning);
+}
+
+.dashboard-status-critical {
+  background-color: var(--dashboard-critical-bg);
+  border-color: var(--dashboard-critical-border);
+  color: var(--dashboard-critical);
+}
+
+.dashboard-status-info {
+  background-color: var(--dashboard-info-bg);
+  border-color: var(--dashboard-info-border);
+  color: var(--dashboard-info);
+}
+
+.dashboard-title {
+  font-size: var(--dashboard-text-page-title);
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--dashboard-text-primary);
+}
+
+.dashboard-section-title {
+  font-size: var(--dashboard-text-section-title);
+  line-height: 1.3;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--dashboard-text-primary);
+}
+
+.dashboard-card-title {
+  font-size: var(--dashboard-text-card-title);
+  line-height: 1.35;
+  font-weight: 600;
+  color: var(--dashboard-text-primary);
+}
+
+.dashboard-kpi-value {
+  font-size: var(--dashboard-text-kpi);
+  line-height: 1.1;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  color: var(--dashboard-text-primary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dashboard-theme,
+  .dashboard-card-hover,
+  .dashboard-sidebar-surface,
+  .dashboard-topbar-surface {
+    transition: none !important;
+  }
+}

@@ -16,7 +16,9 @@ logger = logging.getLogger(__name__)
 SENSITIVE_KEYS = {
     "password", "token", "firebase_token", "secret", "authorization",
     "cookie", "set-cookie", "api_key", "credentials", "access_token",
-    "stripe_secret", "stripe_key", "client_secret", "evidence"
+    "stripe_secret", "stripe_key", "client_secret", "evidence",
+    "account_number", "routing_number", "iban", "upi_id", "ifsc",
+    "tax_id", "pan", "gstin", "tin", "ssn", "ein",
 }
 
 

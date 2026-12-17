@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState, useMemo } from "react";
+import React, { createContext, useContext, useEffect, useState, useMemo, useCallback } from "react";
 import { usePathname } from "next/navigation";
 
 export type Theme = "light" | "dark";
@@ -9,11 +9,31 @@ export interface ThemeContextType {
   theme: Theme;
   setTheme: (theme: Theme) => void;
   toggleTheme: () => void;
+  mounted: boolean;
 }
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
-export const THEME_STORAGE_KEY = "sitesecura-theme";
+export const DASHBOARD_THEME_STORAGE_KEY = "sitesecura-dashboard-theme";
+export const THEME_STORAGE_KEY = DASHBOARD_THEME_STORAGE_KEY;
+
+function isDashboardRoute(pathname: string | null): boolean {
+  if (!pathname) return false;
+  return pathname === "/dashboard" || pathname.startsWith("/dashboard/");
+}
+
+function applyDocumentDashboardTheme(isDashboard: boolean, activeTheme: Theme) {
+  const root = document.documentElement;
+  if (!isDashboard) {
+    root.classList.remove("dark", "dashboard-theme", "dashboard-theme-dark", "dashboard-theme-light");
+    return;
+  }
+
+  root.classList.add("dashboard-theme");
+  root.classList.toggle("dark", activeTheme === "dark");
+  root.classList.toggle("dashboard-theme-dark", activeTheme === "dark");
+  root.classList.toggle("dashboard-theme-light", activeTheme === "light");
+}
 
 interface ThemeProviderProps {
   children: React.ReactNode;
@@ -22,67 +42,64 @@ interface ThemeProviderProps {
 
 export function ThemeProvider({
   children,
-  defaultTheme = "light",
+  defaultTheme = "dark",
 }: ThemeProviderProps) {
   const pathname = usePathname();
-  // Always default to 'light' to respect the requirement that default theme is Light.
   const [theme, setThemeState] = useState<Theme>(defaultTheme);
   const [mounted, setMounted] = useState(false);
 
-  // Read saved preference from localStorage safely after mount
+  // Read saved dashboard preference safely after mount without touching public site keys
   useEffect(() => {
+    let resolvedTheme: Theme = defaultTheme;
     try {
-      const stored = localStorage.getItem(THEME_STORAGE_KEY);
+      const stored = localStorage.getItem(DASHBOARD_THEME_STORAGE_KEY);
       if (stored === "dark" || stored === "light") {
-        setThemeState(stored);
+        resolvedTheme = stored;
       }
     } catch {
-      // Storage unavailable / private mode fallback
+      // Storage unavailable / private mode fallback keeps default dark theme
     }
+    setThemeState(resolvedTheme);
+    applyDocumentDashboardTheme(isDashboardRoute(pathname), resolvedTheme);
     setMounted(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Dynamically synchronize the documentElement class:
-  // - Dashboard routes (/dashboard*): inherit active user theme preference (light or dark)
-  // - Public marketing & legal routes: strictly preserve light appearance
+  // Synchronize document classes strictly on /dashboard* routes after initial mount;
+  // avoids overwriting pre-paint light preference with initial defaultTheme before mount.
   useEffect(() => {
-    const isDashboard = pathname?.startsWith("/dashboard");
-    if (isDashboard && theme === "dark") {
-      document.documentElement.classList.add("dark");
-    } else {
-      document.documentElement.classList.remove("dark");
-    }
-  }, [pathname, theme]);
+    if (!mounted) return;
+    applyDocumentDashboardTheme(isDashboardRoute(pathname), theme);
+  }, [mounted, pathname, theme]);
 
-  const setTheme = (newTheme: Theme) => {
-    if (newTheme !== "light" && newTheme !== "dark") return;
-    setThemeState(newTheme);
+  const setTheme = useCallback(
+    (newTheme: Theme) => {
+      if (newTheme !== "light" && newTheme !== "dark") return;
+      setThemeState(newTheme);
 
-    try {
-      localStorage.setItem(THEME_STORAGE_KEY, newTheme);
-    } catch {
-      // Ignore storage errors in restricted contexts
-    }
+      try {
+        localStorage.setItem(DASHBOARD_THEME_STORAGE_KEY, newTheme);
+      } catch {
+        // Ignore storage errors in restricted contexts
+      }
 
-    const isDashboard = pathname?.startsWith("/dashboard");
-    if (isDashboard && newTheme === "dark") {
-      document.documentElement.classList.add("dark");
-    } else {
-      document.documentElement.classList.remove("dark");
-    }
-  };
+      applyDocumentDashboardTheme(isDashboardRoute(pathname), newTheme);
+    },
+    [pathname]
+  );
 
-  const toggleTheme = () => {
+  const toggleTheme = useCallback(() => {
     setTheme(theme === "dark" ? "light" : "dark");
-  };
+  }, [theme, setTheme]);
 
   const contextValue = useMemo<ThemeContextType>(
     () => ({
       theme,
       setTheme,
       toggleTheme,
+      mounted,
     }),
-    [theme]
+    [theme, setTheme, toggleTheme, mounted]
   );
 
   return (

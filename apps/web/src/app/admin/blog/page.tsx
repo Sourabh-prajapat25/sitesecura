@@ -2420,8 +2420,8 @@ export default function AdminBlogCMSPage() {
             )}
 
             {/* Posts Table */}
-            <div className="bg-slate-950 rounded-2xl border border-slate-800 overflow-hidden shadow-xl">
-              <table className="w-full text-left text-xs">
+            <div className="bg-slate-950 rounded-2xl border border-slate-800 overflow-x-auto shadow-xl">
+              <table className="w-full min-w-[720px] text-left text-xs">
                 <thead className="bg-slate-900 border-b border-slate-800 text-slate-400 uppercase tracking-wider">
                   <tr>
                     <th className="py-3 px-5">Article Title</th>
@@ -2618,13 +2618,22 @@ export default function AdminBlogCMSPage() {
 
             {/* Edit Category Modal */}
             {editingCat && (
-              <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-                <div className="bg-slate-950 p-6 rounded-2xl border border-slate-800 space-y-4 max-w-xl w-full text-xs shadow-2xl">
-                  <div className="flex items-center justify-between">
+              <div
+                role="dialog"
+                aria-modal="true"
+                className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4"
+              >
+                <div className="bg-slate-950 p-5 sm:p-6 rounded-2xl border border-slate-800 space-y-4 max-w-xl w-full max-h-[90vh] overflow-y-auto text-xs shadow-2xl">
+                  <div className="flex items-center justify-between gap-2">
                     <h3 className="text-sm font-bold text-white flex items-center gap-2">
                       <Tag className="w-4 h-4 text-sky-400" /> Edit Category
                     </h3>
-                    <button onClick={() => setEditingCat(null)} className="p-1 text-slate-400 hover:text-white">
+                    <button
+                      type="button"
+                      onClick={() => setEditingCat(null)}
+                      aria-label="Close modal"
+                      className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"
+                    >
                       <X className="w-4 h-4" />
                     </button>
                   </div>
@@ -2684,8 +2693,8 @@ export default function AdminBlogCMSPage() {
             )}
 
             {/* Categories Table */}
-            <div className="bg-slate-950 rounded-2xl border border-slate-800 overflow-hidden shadow-xl">
-              <table className="w-full text-left text-xs">
+            <div className="bg-slate-950 rounded-2xl border border-slate-800 overflow-x-auto shadow-xl">
+              <table className="w-full min-w-[600px] text-left text-xs">
                 <thead className="bg-slate-900 border-b border-slate-800 text-slate-400 uppercase tracking-wider">
                   <tr>
                     <th className="py-3 px-5">Name</th>
@@ -2809,13 +2818,22 @@ export default function AdminBlogCMSPage() {
 
             {/* Edit Tag Modal */}
             {editingTag && (
-              <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-                <div className="bg-slate-950 p-6 rounded-2xl border border-slate-800 space-y-4 max-w-xl w-full text-xs shadow-2xl">
-                  <div className="flex items-center justify-between">
+              <div
+                role="dialog"
+                aria-modal="true"
+                className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4"
+              >
+                <div className="bg-slate-950 p-5 sm:p-6 rounded-2xl border border-slate-800 space-y-4 max-w-xl w-full max-h-[90vh] overflow-y-auto text-xs shadow-2xl">
+                  <div className="flex items-center justify-between gap-2">
                     <h3 className="text-sm font-bold text-white flex items-center gap-2">
                       <Tag className="w-4 h-4 text-sky-400" /> Edit Tag
                     </h3>
-                    <button onClick={() => setEditingTag(null)} className="p-1 text-slate-400 hover:text-white">
+                    <button
+                      type="button"
+                      onClick={() => setEditingTag(null)}
+                      aria-label="Close modal"
+                      className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"
+                    >
                       <X className="w-4 h-4" />
                     </button>
                   </div>
@@ -2875,8 +2893,8 @@ export default function AdminBlogCMSPage() {
             )}
 
             {/* Tags Table */}
-            <div className="bg-slate-950 rounded-2xl border border-slate-800 overflow-hidden shadow-xl">
-              <table className="w-full text-left text-xs">
+            <div className="bg-slate-950 rounded-2xl border border-slate-800 overflow-x-auto shadow-xl">
+              <table className="w-full min-w-[640px] text-left text-xs">
                 <thead className="bg-slate-900 border-b border-slate-800 text-slate-400 uppercase tracking-wider">
                   <tr>
                     <th className="py-3 px-5">Name</th>
@@ -3200,8 +3218,8 @@ export default function AdminBlogCMSPage() {
               </button>
             </div>
 
-            <div className="bg-slate-950 rounded-2xl border border-slate-800 overflow-hidden shadow-xl">
-              <table className="w-full text-left text-xs">
+            <div className="bg-slate-950 rounded-2xl border border-slate-800 overflow-x-auto shadow-xl">
+              <table className="w-full min-w-[680px] text-left text-xs">
                 <thead className="bg-slate-900 border-b border-slate-800 text-slate-400 uppercase tracking-wider">
                   <tr>
                     <th className="py-3 px-5">Source URL Path</th>

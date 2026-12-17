@@ -4,7 +4,7 @@ Scanly API - Blog CMS, Support & Contact Models
 import uuid
 from typing import List, Optional
 from datetime import datetime
-from sqlalchemy import String, ForeignKey, DateTime, Text, Index, Integer, Boolean
+from sqlalchemy import String, ForeignKey, DateTime, Text, Index, Integer, Boolean, CheckConstraint
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.base import Base, TimestampMixin
@@ -173,6 +173,33 @@ class SupportTicket(Base, TimestampMixin):
     message: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[str] = mapped_column(String(50), default="open", nullable=False)  # open, pending, closed
     priority: Mapped[str] = mapped_column(String(50), default="normal", nullable=False)  # low, normal, high, urgent
+
+    messages: Mapped[List["SupportTicketMessage"]] = relationship(
+        "SupportTicketMessage",
+        back_populates="ticket",
+        cascade="all, delete-orphan",
+        order_by="SupportTicketMessage.created_at",
+    )
+
+
+class SupportTicketMessage(Base, TimestampMixin):
+    __tablename__ = "support_ticket_messages"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    ticket_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("support_tickets.id", ondelete="CASCADE"), nullable=False, index=True)
+    author_user_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    author_type: Mapped[str] = mapped_column(String(32), default="customer", nullable=False)  # customer, staff, system
+    visibility: Mapped[str] = mapped_column(String(32), default="public", nullable=False)  # public, internal
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+
+    ticket: Mapped["SupportTicket"] = relationship("SupportTicket", back_populates="messages")
+
+    __table_args__ = (
+        CheckConstraint("author_type IN ('customer', 'staff', 'system')", name="ck_support_ticket_messages_author_type"),
+        CheckConstraint("visibility IN ('public', 'internal')", name="ck_support_ticket_messages_visibility"),
+        Index("ix_support_ticket_messages_ticket_created", "ticket_id", "created_at"),
+        Index("ix_support_ticket_messages_ticket_vis_created", "ticket_id", "visibility", "created_at"),
+    )
 
 
 class ContactMessage(Base, TimestampMixin):

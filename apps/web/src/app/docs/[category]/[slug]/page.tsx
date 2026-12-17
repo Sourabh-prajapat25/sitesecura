@@ -10,7 +10,7 @@ import {
   getArticle,
   getPrevNextArticles,
 } from "@/components/docs/docsArticles";
-import { getSiteUrl } from "@/lib/seo";
+import { getSiteUrl, buildSocialMetadata } from "@/lib/seo";
 
 interface PageProps {
   params: {
@@ -28,42 +28,24 @@ export function generateStaticParams() {
 }
 
 export function generateMetadata({ params }: PageProps): Metadata {
-  const siteUrl = getSiteUrl();
   const article = getArticle(params.category, params.slug);
 
   if (!article) {
     return {
       title: "Article Not Found | SiteSecura Documentation",
       description: "The requested documentation guide could not be located.",
+      robots: { index: false, follow: false },
     };
   }
 
-  const title = `${article.title} | SiteSecura Documentation`;
-  const description = article.description;
-  const canonical = `${siteUrl}/docs/${article.category}/${article.slug}`;
-
-  return {
-    title: {
-      absolute: title,
-    },
-    description,
-    alternates: {
-      canonical,
-    },
-    openGraph: {
-      title,
-      description,
-      url: canonical,
-      siteName: "SiteSecura",
-      locale: "en_US",
-      type: "article",
-    },
-    twitter: {
-      card: "summary_large_image",
-      title,
-      description,
-    },
-  };
+  return buildSocialMetadata({
+    title: `${article.title} | SiteSecura Documentation`,
+    description: article.description,
+    path: `/docs/${article.category}/${article.slug}`,
+    preset: "docs",
+    type: "article",
+    absoluteTitle: true,
+  });
 }
 
 export default function DocArticlePage({ params }: PageProps) {

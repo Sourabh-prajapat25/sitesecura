@@ -224,3 +224,83 @@ def process_and_validate_image(
         "extension": target_ext,
         "sanitized_filename": sanitized_name,
     }
+
+
+BLOG_HERO_MAX_WIDTH = 1200
+BLOG_CARD_MAX_WIDTH = 640
+
+
+def derive_blog_variant_keys(storage_key: str) -> Dict[str, str]:
+    """
+    Derives deterministic companion WebP storage keys without overwriting original assets.
+    For PNG/JPEG (`foo.png`), produces `foo.webp` (hero <=1200px) and `foo_card.webp` (card <=640px).
+    For WebP originals (`foo.webp`), produces `foo_opt.webp` and `foo_card.webp`.
+    """
+    clean_key = (storage_key or "").replace("\\", "/").strip("/")
+    dot_idx = clean_key.rfind(".")
+    base = clean_key[:dot_idx] if dot_idx != -1 else clean_key
+    ext = clean_key[dot_idx:].lower() if dot_idx != -1 else ""
+    optimized_key = f"{base}_opt.webp" if ext == ".webp" else f"{base}.webp"
+    thumbnail_key = f"{base}_card.webp"
+    return {
+        "optimized": optimized_key,
+        "thumbnail": thumbnail_key,
+    }
+
+
+def _encode_resized_webp(img: Image.Image, max_width: int, quality: int) -> Tuple[bytes, int, int]:
+    """Resizes image down cleanly (never upscaling) and encodes stripped WebP."""
+    orig_w, orig_h = img.size
+    if orig_w > max_width:
+        target_w = max_width
+        target_h = max(1, round((orig_h * target_w) / orig_w))
+        resized = img.resize((target_w, target_h), Image.Resampling.LANCZOS)
+    else:
+        resized = img.copy()
+
+    has_alpha = (
+        resized.mode in ("RGBA", "LA")
+        or (resized.mode == "P" and "transparency" in resized.info)
+    )
+    target_mode = "RGBA" if has_alpha else "RGB"
+    if resized.mode != target_mode:
+        resized = resized.convert(target_mode)
+
+    buf = io.BytesIO()
+    resized.save(buf, format="WEBP", quality=quality, method=4)
+    w, h = resized.size
+    return buf.getvalue(), w, h
+
+
+def generate_blog_webp_variants(raw_bytes: bytes, storage_key: str) -> Dict[str, Dict[str, Any]]:
+    """
+    Generates responsive WebP hero (max 1200px wide) and card thumbnail (max 640px wide)
+    derivatives from validated image bytes without modifying original files.
+    """
+    variant_keys = derive_blog_variant_keys(storage_key)
+
+    with Image.open(io.BytesIO(raw_bytes)) as src_img:
+        try:
+            transposed = ImageOps.exif_transpose(src_img)
+        except Exception:
+            transposed = src_img
+
+        opt_bytes, opt_w, opt_h = _encode_resized_webp(transposed, BLOG_HERO_MAX_WIDTH, quality=82)
+        thumb_bytes, thumb_w, thumb_h = _encode_resized_webp(transposed, BLOG_CARD_MAX_WIDTH, quality=80)
+
+    return {
+        "optimized": {
+            "storage_key": variant_keys["optimized"],
+            "bytes": opt_bytes,
+            "width": opt_w,
+            "height": opt_h,
+            "file_size": len(opt_bytes),
+        },
+        "thumbnail": {
+            "storage_key": variant_keys["thumbnail"],
+            "bytes": thumb_bytes,
+            "width": thumb_w,
+            "height": thumb_h,
+            "file_size": len(thumb_bytes),
+        },
+    }

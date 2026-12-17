@@ -4,9 +4,17 @@ Executes all defensive security checks with modular exception isolation and boun
 """
 from datetime import datetime, timezone
 import time
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 
-from .models import ScanResult, Finding, CheckStatus, Severity, RiskLevel
+from .models import (
+    ScanResult,
+    Finding,
+    CheckStatus,
+    Severity,
+    RiskLevel,
+    SCANNER_VERSION,
+    SCORING_VERSION,
+)
 from .domain import resolve_and_validate_target, SSRFValidationError
 from .http_check import check_http_https
 from .ssl_check import check_ssl_certificate
@@ -90,6 +98,14 @@ def run_security_scan(
             completed_at=completed_at,
             error_message=str(e),
             is_partial=False,
+            availability_probe={
+                "ssrf_rejected": True,
+                "http_available": False,
+                "https_available": False,
+                "http_status": None,
+                "https_status": None,
+                "error_code": "ssrf_validation_rejected",
+            },
         )
 
     # 2. HTTP / HTTPS Check (SSRF redirect validation & bounded response size)
@@ -97,6 +113,14 @@ def run_security_scan(
     raw_cookies = {}
     set_cookie_headers = []
     html_sample = ""
+    availability_probe: Dict[str, Any] = {
+        "ssrf_rejected": False,
+        "http_available": False,
+        "https_available": False,
+        "http_status": None,
+        "https_status": None,
+        "error_code": None,
+    }
     try:
         http_res = check_http_https(
             normalized_domain,
@@ -110,9 +134,22 @@ def run_security_scan(
         raw_cookies = http_data.get("cookies", {})
         set_cookie_headers = http_data.get("set_cookie_headers", [])
         html_sample = http_data.get("html_sample", "")
+        availability_probe = {
+            "ssrf_rejected": False,
+            "http_available": bool(http_data.get("http_available", False)),
+            "https_available": bool(http_data.get("https_available", False)),
+            "http_status": http_data.get("http_status"),
+            "https_status": http_data.get("https_status"),
+            "error_code": (
+                (http_data.get("https_error") or http_data.get("http_error") or "")[:100]
+                if not (http_data.get("http_available") or http_data.get("https_available"))
+                else None
+            ),
+        }
     except Exception as e:
         is_partial = True
         error_message = f"HTTP check warning: {str(e)}"
+        availability_probe["error_code"] = type(e).__name__[:100]
 
     # 3. SSL / TLS Certificate Check (DNS rebinding pinned connection)
     try:
@@ -127,8 +164,17 @@ def run_security_scan(
         error_message = f"SSL check warning: {str(e)}"
 
     # 4. DNS & Email Security Check
+    dns_meta: Dict[str, Any] = {}
     try:
-        dns_res = check_dns_email_security(normalized_domain, timeout_seconds=min(timeout_seconds, 2.0))
+        dns_res = check_dns_email_security(
+            normalized_domain,
+            timeout_seconds=min(timeout_seconds, net_config.dns_query_timeout),
+            nameservers=net_config.dns_nameservers,
+            allow_public_fallback=net_config.allow_public_dns_fallback,
+            fallback_nameservers=net_config.dns_fallback_nameservers,
+            per_server_timeout=net_config.dns_per_server_timeout,
+            dns_metadata=dns_meta,
+        )
         all_findings.extend(dns_res["findings"])
     except Exception as e:
         is_partial = True
@@ -180,4 +226,12 @@ def run_security_scan(
         completed_at=completed_at,
         error_message=error_message,
         is_partial=is_partial,
+        availability_probe=availability_probe,
+        scanner_version=SCANNER_VERSION,
+        scoring_version=SCORING_VERSION,
+        scan_metadata={
+            "scanner_version": SCANNER_VERSION,
+            "scoring_version": SCORING_VERSION,
+            "dns_resolution": dns_meta,
+        },
     )

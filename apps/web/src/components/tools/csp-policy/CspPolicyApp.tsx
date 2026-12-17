@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { api } from "@/lib/api";
+import { trackContentEvent } from "@/lib/analytics";
 import { CspPolicyAnalyzeResponse } from "@/types";
 import { CspPolicyForm } from "./CspPolicyForm";
 import { CspPolicyResults } from "./CspPolicyResults";
@@ -34,6 +35,24 @@ export function CspPolicyApp() {
           policy_type: policyType,
         });
         setResults(data);
+        trackContentEvent({
+          event_name: "start_free_scan",
+          content_type: "tool",
+          content_id: "csp-policy-checker",
+          source: "tool_page",
+        });
+        trackContentEvent({
+          event_name: "complete_free_scan",
+          content_type: "tool",
+          content_id: "csp-policy-checker",
+          source: "tool_page",
+        });
+        trackContentEvent({
+          event_name: "view_scan_results",
+          content_type: "scan_result",
+          content_id: "csp-policy-checker",
+          source: "tool_page",
+        });
       } else {
         const trimmedUrl = url.trim();
         if (!trimmedUrl) {
@@ -42,11 +61,29 @@ export function CspPolicyApp() {
           return;
         }
 
+        trackContentEvent({
+          event_name: "start_free_scan",
+          content_type: "tool",
+          content_id: "csp-policy-checker",
+          source: "tool_page",
+        });
         const data = await api.analyzeCspPolicy({
           mode: "remote",
           url: trimmedUrl,
         });
         setResults(data);
+        trackContentEvent({
+          event_name: "complete_free_scan",
+          content_type: "tool",
+          content_id: "csp-policy-checker",
+          source: "tool_page",
+        });
+        trackContentEvent({
+          event_name: "view_scan_results",
+          content_type: "scan_result",
+          content_id: "csp-policy-checker",
+          source: "tool_page",
+        });
       }
     } catch (err: any) {
       console.error("CSP Policy analysis error:", err);

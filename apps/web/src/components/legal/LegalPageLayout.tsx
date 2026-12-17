@@ -55,7 +55,7 @@ export function LegalCallout({
       <div className="flex items-start gap-3">
         {styles.icon}
         <div className="space-y-1 text-xs sm:text-sm leading-relaxed">
-          {title && <h4 className={`font-bold ${styles.titleColor}`}>{title}</h4>}
+          {title && <p className={`font-bold ${styles.titleColor}`}>{title}</p>}
           <div>{children}</div>
         </div>
       </div>

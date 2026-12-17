@@ -5,19 +5,26 @@ Phase E1: Secure Public Publishing, Draft Protection, Slug Collision Handling, C
 import uuid
 import os
 import math
+import logging
 from typing import Dict, Any, List, Optional, Union
 from datetime import datetime, timezone
-from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File, Form, Query, Request
+from email.utils import format_datetime
+import httpx
+from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File, Form, Query, Request, Response
 from fastapi.responses import FileResponse
-from sqlalchemy import select, desc, or_, func, case
-from sqlalchemy.orm import selectinload
+from sqlalchemy import select, desc, or_, func, case, literal
+from sqlalchemy.orm import selectinload, defer
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
-from app.db.session import get_db
+from app.db.session import get_db, get_sync_db
 from app.core.security import get_current_user_token
 from app.core.authorization import AuthContext, require_admin
 from app.core.rate_limit import check_rate_limit
+from app.services.email_dispatch_service import (
+    EmailDispatchService,
+    resolve_internal_support_inbox,
+)
 from app.services.email_service import send_email
 from app.models.cms import (
     BlogPost,
@@ -26,6 +33,7 @@ from app.models.cms import (
     BlogTag,
     BlogPostTag,
     SupportTicket,
+    SupportTicketMessage,
     ContactMessage,
     MediaAsset,
     BlogPostFAQ,
@@ -59,6 +67,9 @@ from app.schemas.shared import (
     MediaAssetListResponse,
     SupportTicketCreate,
     SupportTicketResponse,
+    SupportTicketMessageResponse,
+    SupportTicketDetailResponse,
+    SupportTicketCustomerReplyCreate,
     ContactMessageCreate,
     ResourceResponse,
     ResourceCreateRequest,
@@ -72,15 +83,133 @@ from app.schemas.shared import (
     ContentAnalyticsEventCreate,
     ContentAnalyticsSummaryResponse,
     TopContentMetric,
+    SourceCampaignMetric,
     DocFeedbackCreateRequest,
     DocFeedbackResponse,
 )
 from app.services.auth_service import get_or_create_user
 from app.services.audit_service import record_audit_event
+from app.services.support_conversation_service import (
+    list_customer_tickets,
+    get_customer_ticket_with_public_messages,
+    create_customer_ticket_reply,
+    dispatch_customer_reply_internal_email_after_commit,
+)
 from app.services.media_storage import media_storage
-from app.services.image_processing import process_and_validate_image
+from app.services.image_processing import (
+    process_and_validate_image,
+    derive_blog_variant_keys,
+    generate_blog_webp_variants,
+)
 
 router = APIRouter(tags=["CMS & Support"])
+
+_PUBLIC_BLOG_LIST_CACHE_CONTROL = "public, max-age=60, s-maxage=300, stale-while-revalidate=600"
+_PUBLIC_BLOG_TAXONOMY_CACHE_CONTROL = "public, max-age=120, s-maxage=600, stale-while-revalidate=1200"
+_ADMIN_NO_STORE_CACHE_CONTROL = "no-store, no-cache, must-revalidate, private"
+
+
+def _set_public_cache_headers(response: Response, cache_control: str = _PUBLIC_BLOG_LIST_CACHE_CONTROL) -> None:
+    response.headers["Cache-Control"] = cache_control
+    response.headers["Vary"] = "Accept-Encoding"
+
+
+def _set_admin_no_store_headers(response: Response) -> None:
+    response.headers["Cache-Control"] = _ADMIN_NO_STORE_CACHE_CONTROL
+    response.headers["Pragma"] = "no-cache"
+
+
+def _calculate_reading_time_minutes(
+    content: Optional[str] = None,
+    word_count: Optional[int] = None,
+) -> int:
+    if word_count is not None:
+        return max(1, math.ceil(max(0, int(word_count)) / 220))
+    if not content:
+        return 1
+    words = len(content.strip().split())
+    return max(1, math.ceil(words / 220))
+
+
+def _escape_like_term(term: str) -> str:
+    return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def _word_count_sql_expr(db: AsyncSession):
+    """
+    Computes exact whitespace word count inside PostgreSQL so BlogPost.content
+    never needs to cross the DB wire during listing or related-article queries.
+    Falls back to returning deferred BlogPost.content column on SQLite tests.
+    """
+    dialect_name = db.bind.dialect.name if db.bind is not None else "sqlite"
+    if dialect_name == "postgresql":
+        trimmed = func.nullif(func.regexp_replace(BlogPost.content, r"^\s+|\s+$", "", "g"), "")
+        return func.coalesce(func.array_length(func.regexp_split_to_array(trimmed, r"\s+"), 1), 0), True
+    return BlogPost.content, False
+
+
+def _populate_media_variants(media_dto: Optional[MediaAssetResponse]) -> Optional[MediaAssetResponse]:
+    if not media_dto or not media_dto.storage_key:
+        return media_dto
+    variant_keys = derive_blog_variant_keys(media_dto.storage_key)
+    prefix = settings.MEDIA_PUBLIC_URL_PREFIX.rstrip("/")
+    if media_storage.exists(variant_keys["optimized"]):
+        media_dto.optimized_url = f"{prefix}/{variant_keys['optimized']}"
+    if media_storage.exists(variant_keys["thumbnail"]):
+        media_dto.thumbnail_url = f"{prefix}/{variant_keys['thumbnail']}"
+    return media_dto
+
+
+def _to_blog_post_summary(
+    post: BlogPost,
+    word_count: Optional[int] = None,
+    raw_content: Optional[str] = None,
+) -> BlogPostSummaryResponse:
+    dto = BlogPostSummaryResponse.model_validate(post)
+    dto.reading_time_minutes = _calculate_reading_time_minutes(
+        content=raw_content,
+        word_count=word_count,
+    )
+    if dto.featured_media is not None:
+        _populate_media_variants(dto.featured_media)
+    return dto
+
+
+def _to_blog_post_response(post: BlogPost) -> BlogPostResponse:
+    dto = BlogPostResponse.model_validate(post)
+    dto.reading_time_minutes = _calculate_reading_time_minutes(content=post.content)
+    if dto.featured_media is not None:
+        _populate_media_variants(dto.featured_media)
+    return dto
+
+
+async def _trigger_blog_revalidation(
+    action: str = "revalidate_post",
+    slug: Optional[str] = None,
+    old_slug: Optional[str] = None,
+) -> None:
+    """
+    Non-blocking webhook notifier to Next.js /api/revalidate/blog.
+    Never logs secrets and never fails CMS mutations if Next.js is unavailable.
+    """
+    url = (settings.NEXT_REVALIDATE_URL or "").strip()
+    secret = (settings.BLOG_REVALIDATE_SECRET or "").strip()
+    if not url or not secret:
+        return
+    payload: Dict[str, Any] = {"action": action}
+    if slug:
+        payload["slug"] = slug
+    if old_slug:
+        payload["old_slug"] = old_slug
+    try:
+        async with httpx.AsyncClient(timeout=2.0) as client:
+            await client.post(
+                url,
+                json=payload,
+                headers={"x-revalidate-secret": secret},
+            )
+    except Exception as exc:
+        _cms_logger.warning("blog_revalidation_notify_failed action=%s error_type=%s", action, type(exc).__name__)
 
 
 # ==========================================
@@ -92,19 +221,40 @@ async def _get_related_posts(
     limit: int = 3,
 ) -> List[BlogPostSummaryResponse]:
     """
-    Deterministic related article selection:
+    Bounded, scalable SQL related-article selection:
     1. Only published articles with published_at <= now
     2. Exclude current_post.id
-    3. Score: +3 for same category, +2 for each shared tag, +1 for same author
-    4. Order by relevance DESC, published_at DESC, id DESC
-    5. Return up to limit summaries
+    3. Score in SQL: +3 same category, +2 per shared tag, +1 same author
+    4. Order by relevance DESC, published_at DESC, created_at DESC, id DESC with LIMIT
+    5. Defer BlogPost.content & omit FAQs to prevent full-body memory/network bloat
     """
     now_utc = datetime.now(timezone.utc)
+    bounded_limit = min(max(1, limit), 6)
     current_tag_ids = [t.id for t in current_post.tags] if current_post.tags else []
 
+    cat_score = case((BlogPost.category_id == current_post.category_id, 3), else_=0) if current_post.category_id else literal(0)
+    author_score = case((BlogPost.author_id == current_post.author_id, 1), else_=0) if current_post.author_id else literal(0)
+    if current_tag_ids:
+        shared_tag_subq = (
+            select(func.count(BlogPostTag.tag_id))
+            .where(
+                BlogPostTag.blog_post_id == BlogPost.id,
+                BlogPostTag.tag_id.in_(current_tag_ids),
+            )
+            .correlate(BlogPost)
+            .scalar_subquery()
+        )
+        tag_score = shared_tag_subq * 2
+    else:
+        tag_score = literal(0)
+
+    relevance_score = cat_score + tag_score + author_score
+    wc_expr, is_pg_wc = _word_count_sql_expr(db)
+
     stmt = (
-        select(BlogPost)
+        select(BlogPost, wc_expr)
         .options(
+            defer(BlogPost.content),
             selectinload(BlogPost.category),
             selectinload(BlogPost.featured_media),
             selectinload(BlogPost.author),
@@ -116,32 +266,30 @@ async def _get_related_posts(
             BlogPost.published_at.is_not(None),
             BlogPost.published_at <= now_utc,
         )
+        .order_by(
+            desc(relevance_score),
+            desc(BlogPost.published_at),
+            desc(BlogPost.created_at),
+            desc(BlogPost.id),
+        )
+        .limit(bounded_limit)
     )
-    result = await db.execute(stmt)
-    candidates = result.scalars().all()
-
-    scored = []
-    for c in candidates:
-        score = 0
-        if current_post.category_id and c.category_id == current_post.category_id:
-            score += 3
-        if current_tag_ids and c.tags:
-            shared_tags_count = sum(1 for t in c.tags if t.id in current_tag_ids)
-            score += shared_tags_count * 2
-        if current_post.author_id and c.author_id == current_post.author_id:
-            score += 1
-        pub_dt = c.published_at
-        if pub_dt and pub_dt.tzinfo is None:
-            pub_dt = pub_dt.replace(tzinfo=timezone.utc)
-        scored.append((score, pub_dt or datetime.min.replace(tzinfo=timezone.utc), c.id, c))
-
-    scored.sort(key=lambda x: (x[0], x[1], str(x[2])), reverse=True)
-    top_posts = [item[3] for item in scored[:limit]]
-    return [BlogPostSummaryResponse.model_validate(p) for p in top_posts]
+    rows = (await db.execute(stmt)).all()
+    summaries: List[BlogPostSummaryResponse] = []
+    for post_obj, wc_val in rows:
+        summaries.append(
+            _to_blog_post_summary(
+                post_obj,
+                word_count=int(wc_val) if is_pg_wc and wc_val is not None else None,
+                raw_content=wc_val if not is_pg_wc else None,
+            )
+        )
+    return summaries
 
 
-@router.get("/blog/posts", response_model=Union[BlogPostListResponse, List[BlogPostResponse]])
+@router.get("/blog/posts", response_model=Union[BlogPostListResponse, List[BlogPostSummaryResponse]])
 async def list_blog_posts(
+    response: Response,
     q: Optional[str] = Query(None, description="Search term for title, excerpt, and content"),
     category: Optional[str] = Query(None, description="Filter by category slug"),
     tag: Optional[str] = Query(None, description="Filter by tag slug"),
@@ -152,10 +300,10 @@ async def list_blog_posts(
     db: AsyncSession = Depends(get_db),
 ):
     """
-    Lists publicly available blog posts with support for search, taxonomy filters, and pagination.
+    Lists publicly available blog posts using lightweight summary records (excluding Markdown bodies and FAQs).
     Strictly excludes drafts, scheduled future posts, and archived posts.
     Returns BlogPostListResponse when page or page_size is specified,
-    or List[BlogPostResponse] for unpaginated queries to preserve full backward compatibility.
+    or List[BlogPostSummaryResponse] for unpaginated queries.
     """
     now_utc = datetime.now(timezone.utc)
     base_conditions = [
@@ -165,14 +313,15 @@ async def list_blog_posts(
     ]
 
     # Clean and sanitize search query
-    clean_q = q.strip()[:200] if q else None
+    clean_q = q.strip()[:200] if q and q.strip() else None
     if clean_q:
-        search_pattern = f"%{clean_q}%"
+        escaped_q = _escape_like_term(clean_q)
+        search_pattern = f"%{escaped_q}%"
         base_conditions.append(
             or_(
-                BlogPost.title.ilike(search_pattern),
-                BlogPost.excerpt.ilike(search_pattern),
-                BlogPost.content.ilike(search_pattern),
+                BlogPost.title.ilike(search_pattern, escape="\\"),
+                BlogPost.excerpt.ilike(search_pattern, escape="\\"),
+                BlogPost.content.ilike(search_pattern, escape="\\"),
             )
         )
 
@@ -197,13 +346,15 @@ async def list_blog_posts(
     elif featured is False:
         base_conditions.append(BlogPost.is_featured == False)
 
-    # Base query
+    wc_expr, is_pg_wc = _word_count_sql_expr(db)
+
+    # Base lightweight query: defer BlogPost.content and do NOT load FAQs
     stmt = (
-        select(BlogPost)
+        select(BlogPost, wc_expr)
         .options(
+            defer(BlogPost.content),
             selectinload(BlogPost.category),
             selectinload(BlogPost.featured_media),
-            selectinload(BlogPost.faqs),
             selectinload(BlogPost.author),
             selectinload(BlogPost.tags),
         )
@@ -212,14 +363,17 @@ async def list_blog_posts(
 
     # Deterministic ordering
     if clean_q:
+        escaped_q = _escape_like_term(clean_q)
         relevance = case(
-            (BlogPost.title.ilike(f"%{clean_q}%"), 3),
-            (BlogPost.excerpt.ilike(f"%{clean_q}%"), 2),
+            (BlogPost.title.ilike(f"%{escaped_q}%", escape="\\"), 3),
+            (BlogPost.excerpt.ilike(f"%{escaped_q}%", escape="\\"), 2),
             else_=1,
         )
         stmt = stmt.order_by(desc(relevance), desc(BlogPost.published_at), desc(BlogPost.created_at), desc(BlogPost.id))
     else:
         stmt = stmt.order_by(desc(BlogPost.published_at), desc(BlogPost.created_at), desc(BlogPost.id))
+
+    _set_public_cache_headers(response, _PUBLIC_BLOG_LIST_CACHE_CONTROL)
 
     # If paginated
     if page is not None or page_size is not None:
@@ -231,11 +385,18 @@ async def list_blog_posts(
         total_pages = math.ceil(total / effective_page_size) if total > 0 else 1
 
         paginated_stmt = stmt.offset((effective_page - 1) * effective_page_size).limit(effective_page_size)
-        result = await db.execute(paginated_stmt)
-        posts = result.scalars().all()
+        rows = (await db.execute(paginated_stmt)).all()
+        items = [
+            _to_blog_post_summary(
+                post_obj,
+                word_count=int(wc_val) if is_pg_wc and wc_val is not None else None,
+                raw_content=wc_val if not is_pg_wc else None,
+            )
+            for post_obj, wc_val in rows
+        ]
 
         return BlogPostListResponse(
-            items=[BlogPostResponse.model_validate(p) for p in posts],
+            items=items,
             total=total,
             page=effective_page,
             page_size=effective_page_size,
@@ -244,18 +405,29 @@ async def list_blog_posts(
             has_previous=effective_page > 1,
         )
 
-    # Unpaginated list (full backward compatibility)
-    result = await db.execute(stmt)
-    posts = result.scalars().all()
-    return [BlogPostResponse.model_validate(p) for p in posts]
+    # Unpaginated list (summary projection, preserving direct list return type)
+    rows = (await db.execute(stmt)).all()
+    return [
+        _to_blog_post_summary(
+            post_obj,
+            word_count=int(wc_val) if is_pg_wc and wc_val is not None else None,
+            raw_content=wc_val if not is_pg_wc else None,
+        )
+        for post_obj, wc_val in rows
+    ]
 
 
 @router.get("/blog/posts/{slug}", response_model=BlogPostResponse)
-async def get_blog_post(slug: str, db: AsyncSession = Depends(get_db)):
+async def get_blog_post(
+    slug: str,
+    request: Request,
+    response: Response,
+    db: AsyncSession = Depends(get_db),
+):
     """
     Retrieves a single published blog post by slug.
     Strictly enforces published status and published_at <= now.
-    Includes category, author, tags, and deterministic related articles.
+    Includes category, author, tags, and bounded SQL-scored related articles.
     Drafts, future-dated posts, and non-existent posts all return a uniform 404.
     """
     clean_slug = normalize_slug(slug)
@@ -282,14 +454,38 @@ async def get_blog_post(slug: str, db: AsyncSession = Depends(get_db)):
     if not post:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Blog post not found.")
 
-    response_data = BlogPostResponse.model_validate(post)
+    last_mod_dt = post.updated_at or post.published_at or post.created_at
+    if last_mod_dt and last_mod_dt.tzinfo is None:
+        last_mod_dt = last_mod_dt.replace(tzinfo=timezone.utc)
+    etag_ts = int(last_mod_dt.timestamp()) if last_mod_dt else 0
+    etag_val = f'W/"blog-{post.slug}-{etag_ts}"'
+    if request.headers.get("if-none-match") == etag_val:
+        headers = {
+            "ETag": etag_val,
+            "Cache-Control": _PUBLIC_BLOG_LIST_CACHE_CONTROL,
+            "Vary": "Accept-Encoding",
+        }
+        if last_mod_dt:
+            headers["Last-Modified"] = format_datetime(last_mod_dt, usegmt=True)
+        return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=headers)
+
+    response_data = _to_blog_post_response(post)
     related = await _get_related_posts(db, post, limit=3)
     response_data.related_posts = related
+
+    _set_public_cache_headers(response, _PUBLIC_BLOG_LIST_CACHE_CONTROL)
+    response.headers["ETag"] = etag_val
+    if last_mod_dt:
+        response.headers["Last-Modified"] = format_datetime(last_mod_dt, usegmt=True)
     return response_data
 
 
 @router.get("/blog/posts/{slug}/related", response_model=List[BlogPostSummaryResponse])
-async def get_related_blog_posts(slug: str, db: AsyncSession = Depends(get_db)):
+async def get_related_blog_posts(
+    slug: str,
+    response: Response,
+    db: AsyncSession = Depends(get_db),
+):
     """
     Dedicated endpoint to fetch related published articles for a given article slug.
     Excludes the current article, drafts, and scheduled articles.
@@ -299,6 +495,7 @@ async def get_related_blog_posts(slug: str, db: AsyncSession = Depends(get_db)):
     stmt = (
         select(BlogPost)
         .options(
+            defer(BlogPost.content),
             selectinload(BlogPost.category),
             selectinload(BlogPost.author),
             selectinload(BlogPost.tags),
@@ -315,11 +512,12 @@ async def get_related_blog_posts(slug: str, db: AsyncSession = Depends(get_db)):
     if not post:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Blog post not found.")
 
+    _set_public_cache_headers(response, _PUBLIC_BLOG_LIST_CACHE_CONTROL)
     return await _get_related_posts(db, post, limit=4)
 
 
 @router.get("/blog/tags", response_model=List[BlogTagResponse])
-async def list_public_tags(db: AsyncSession = Depends(get_db)):
+async def list_public_tags(response: Response, db: AsyncSession = Depends(get_db)):
     """Public endpoint to list all blog tags with accurate published post counts."""
     now_utc = datetime.now(timezone.utc)
     count_stmt = (
@@ -343,20 +541,22 @@ async def list_public_tags(db: AsyncSession = Depends(get_db)):
         dto = BlogTagResponse.model_validate(t)
         dto.post_count = count_map.get(t.id, 0)
         out.append(dto)
+    _set_public_cache_headers(response, _PUBLIC_BLOG_TAXONOMY_CACHE_CONTROL)
     return out
 
 
 @router.get("/blog/authors", response_model=List[BlogAuthorResponse])
-async def list_public_authors(db: AsyncSession = Depends(get_db)):
+async def list_public_authors(response: Response, db: AsyncSession = Depends(get_db)):
     """Public endpoint to list all blog authors (strictly public profile fields only)."""
     stmt = select(BlogAuthor).order_by(BlogAuthor.name.asc())
     result = await db.execute(stmt)
     authors = result.scalars().all()
+    _set_public_cache_headers(response, _PUBLIC_BLOG_TAXONOMY_CACHE_CONTROL)
     return [BlogAuthorResponse.model_validate(a) for a in authors]
 
 
 @router.get("/blog/authors/{slug}", response_model=BlogAuthorResponse)
-async def get_public_author(slug: str, db: AsyncSession = Depends(get_db)):
+async def get_public_author(slug: str, response: Response, db: AsyncSession = Depends(get_db)):
     """Public endpoint to get a single author profile by slug."""
     clean_slug = normalize_slug(slug)
     stmt = select(BlogAuthor).where(BlogAuthor.slug == clean_slug)
@@ -364,6 +564,7 @@ async def get_public_author(slug: str, db: AsyncSession = Depends(get_db)):
     author = result.scalar_one_or_none()
     if not author:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Author not found.")
+    _set_public_cache_headers(response, _PUBLIC_BLOG_TAXONOMY_CACHE_CONTROL)
     return BlogAuthorResponse.model_validate(author)
 
 
@@ -378,7 +579,7 @@ def _is_published_utc(dt: Optional[datetime]) -> bool:
 
 
 @router.get("/blog/redirects/{slug}", response_model=BlogRedirectResponse)
-async def get_blog_redirect(slug: str, db: AsyncSession = Depends(get_db)):
+async def get_blog_redirect(slug: str, response: Response, db: AsyncSession = Depends(get_db)):
     """
     Public endpoint to resolve historical slug redirects.
     Only returns a redirect if the target blog post is currently published.
@@ -407,11 +608,12 @@ async def get_blog_redirect(slug: str, db: AsyncSession = Depends(get_db)):
             detail="Redirect target is not published.",
         )
 
+    _set_public_cache_headers(response, _PUBLIC_BLOG_LIST_CACHE_CONTROL)
     return BlogRedirectResponse.model_validate(redirect_record)
 
 
 @router.get("/blog/sitemap-posts", response_model=List[BlogPostSitemapItem])
-async def list_sitemap_posts(db: AsyncSession = Depends(get_db)):
+async def list_sitemap_posts(response: Response, db: AsyncSession = Depends(get_db)):
     """
     Lightweight public endpoint for dynamic sitemap generation.
     Returns minimal metadata (slug, timestamps, representative image)
@@ -420,7 +622,7 @@ async def list_sitemap_posts(db: AsyncSession = Depends(get_db)):
     now_utc = datetime.now(timezone.utc)
     stmt = (
         select(BlogPost)
-        .options(selectinload(BlogPost.featured_media))
+        .options(defer(BlogPost.content), selectinload(BlogPost.featured_media))
         .where(
             BlogPost.status == "published",
             BlogPost.published_at.is_not(None),
@@ -432,7 +634,10 @@ async def list_sitemap_posts(db: AsyncSession = Depends(get_db)):
     posts = result.scalars().all()
     items = []
     for p in posts:
-        media_url = p.featured_media.public_url if p.featured_media else None
+        media_url = None
+        if p.featured_media:
+            media_dto = _populate_media_variants(MediaAssetResponse.model_validate(p.featured_media))
+            media_url = media_dto.optimized_url or media_dto.public_url
         items.append(
             BlogPostSitemapItem(
                 id=p.id,
@@ -443,16 +648,37 @@ async def list_sitemap_posts(db: AsyncSession = Depends(get_db)):
                 featured_media_url=media_url,
             )
         )
+    _set_public_cache_headers(response, _PUBLIC_BLOG_LIST_CACHE_CONTROL)
     return items
 
 
 @router.get("/blog/categories", response_model=List[BlogCategoryResponse])
-async def list_public_categories(db: AsyncSession = Depends(get_db)):
-    """Public endpoint to list all blog categories."""
+async def list_public_categories(response: Response, db: AsyncSession = Depends(get_db)):
+    """Public endpoint to list all blog categories with published post counts."""
+    now_utc = datetime.now(timezone.utc)
+    count_stmt = (
+        select(BlogPost.category_id, func.count(BlogPost.id).label("count"))
+        .where(
+            BlogPost.category_id.is_not(None),
+            BlogPost.status == "published",
+            BlogPost.published_at.is_not(None),
+            BlogPost.published_at <= now_utc,
+        )
+        .group_by(BlogPost.category_id)
+    )
+    count_res = await db.execute(count_stmt)
+    count_map = {row[0]: row[1] for row in count_res.all()}
+
     stmt = select(BlogCategory).order_by(BlogCategory.name.asc())
     result = await db.execute(stmt)
     categories = result.scalars().all()
-    return [BlogCategoryResponse.model_validate(c) for c in categories]
+    out = []
+    for c in categories:
+        dto = BlogCategoryResponse.model_validate(c)
+        dto.post_count = count_map.get(c.id, 0)
+        out.append(dto)
+    _set_public_cache_headers(response, _PUBLIC_BLOG_TAXONOMY_CACHE_CONTROL)
+    return out
 
 
 # ==========================================
@@ -460,6 +686,7 @@ async def list_public_categories(db: AsyncSession = Depends(get_db)):
 # ==========================================
 @router.get("/admin/blog/posts", response_model=List[BlogPostResponse])
 async def list_admin_blog_posts(
+    response: Response,
     auth: AuthContext = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ):
@@ -477,12 +704,14 @@ async def list_admin_blog_posts(
     )
     result = await db.execute(stmt)
     posts = result.scalars().all()
-    return [BlogPostResponse.model_validate(p) for p in posts]
+    _set_admin_no_store_headers(response)
+    return [_to_blog_post_response(p) for p in posts]
 
 
 @router.get("/admin/blog/posts/{post_id}", response_model=BlogPostResponse)
 async def get_admin_blog_post(
     post_id: uuid.UUID,
+    response: Response,
     auth: AuthContext = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ):
@@ -502,11 +731,13 @@ async def get_admin_blog_post(
     post = result.scalar_one_or_none()
     if not post:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Blog post not found.")
-    return BlogPostResponse.model_validate(post)
+    _set_admin_no_store_headers(response)
+    return _to_blog_post_response(post)
 
 
 @router.get("/admin/blog/redirects", response_model=List[BlogRedirectResponse])
 async def list_admin_blog_redirects(
+    response: Response,
     auth: AuthContext = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ):
@@ -514,6 +745,7 @@ async def list_admin_blog_redirects(
     stmt = select(BlogRedirect).order_by(desc(BlogRedirect.created_at))
     result = await db.execute(stmt)
     redirects = result.scalars().all()
+    _set_admin_no_store_headers(response)
     return [BlogRedirectResponse.model_validate(r) for r in redirects]
 
 
@@ -522,6 +754,7 @@ async def list_admin_blog_redirects(
 # ==========================================
 @router.get("/admin/blog/tags", response_model=List[BlogTagResponse])
 async def list_admin_blog_tags(
+    response: Response,
     auth: AuthContext = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ):
@@ -541,6 +774,7 @@ async def list_admin_blog_tags(
         dto = BlogTagResponse.model_validate(t)
         dto.post_count = count_map.get(t.id, 0)
         out.append(dto)
+    _set_admin_no_store_headers(response)
     return out
 
 
@@ -686,6 +920,7 @@ async def delete_blog_tag(
 # ==========================================
 @router.get("/admin/blog/authors", response_model=List[BlogAuthorResponse])
 async def list_admin_blog_authors(
+    response: Response,
     auth: AuthContext = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ):
@@ -693,6 +928,7 @@ async def list_admin_blog_authors(
     stmt = select(BlogAuthor).order_by(BlogAuthor.name.asc())
     result = await db.execute(stmt)
     authors = result.scalars().all()
+    _set_admin_no_store_headers(response)
     return [BlogAuthorResponse.model_validate(a) for a in authors]
 
 
@@ -977,7 +1213,9 @@ async def create_blog_post(
             entity_id=str(refreshed.id),
             metadata={"title": refreshed.title, "slug": refreshed.slug},
         )
-    return BlogPostResponse.model_validate(refreshed)
+    if refreshed.status == "published":
+        await _trigger_blog_revalidation(action="revalidate_post", slug=refreshed.slug)
+    return _to_blog_post_response(refreshed)
 
 
 @router.patch("/admin/blog/posts/{post_id}", response_model=BlogPostResponse)
@@ -1236,7 +1474,13 @@ async def update_blog_post(
             entity_id=str(refreshed.id),
             metadata={"title": refreshed.title, "slug": refreshed.slug},
         )
-    return BlogPostResponse.model_validate(refreshed)
+    if was_published or refreshed.status == "published":
+        await _trigger_blog_revalidation(
+            action="revalidate_post",
+            slug=refreshed.slug,
+            old_slug=old_slug if slug_changed else None,
+        )
+    return _to_blog_post_response(refreshed)
 
 
 @router.delete("/admin/blog/posts/{post_id}")
@@ -1252,6 +1496,7 @@ async def delete_blog_post(
 
     post_title = post.title
     post_slug = post.slug
+    was_published = post.status == "published"
 
     await db.delete(post)
     await db.commit()
@@ -1264,6 +1509,8 @@ async def delete_blog_post(
         entity_id=str(post_id),
         metadata={"title": post_title, "slug": post_slug},
     )
+    if was_published:
+        await _trigger_blog_revalidation(action="revalidate_post", slug=post_slug)
     return {"status": "deleted", "post_id": str(post_id)}
 
 
@@ -1272,6 +1519,7 @@ async def delete_blog_post(
 # ==========================================
 @router.get("/admin/blog/categories", response_model=List[BlogCategoryResponse])
 async def list_admin_categories(
+    response: Response,
     auth: AuthContext = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ):
@@ -1279,6 +1527,7 @@ async def list_admin_categories(
     stmt = select(BlogCategory).order_by(BlogCategory.name.asc())
     result = await db.execute(stmt)
     categories = result.scalars().all()
+    _set_admin_no_store_headers(response)
     return [BlogCategoryResponse.model_validate(c) for c in categories]
 
 
@@ -1484,13 +1733,25 @@ async def upload_blog_media(
     stored_filename = f"{media_id.hex}{result['extension']}"
     storage_key = f"blog/{now_utc.year}/{now_utc.month:02d}/{stored_filename}"
 
-    # Save to disk
+    # Save to disk (original preserved verbatim)
     try:
         media_storage.save(result["processed_bytes"], storage_key)
     except Exception as err:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to store media asset on server disk.",
+        )
+
+    # Generate non-destructive responsive WebP variants (hero + card thumbnail)
+    try:
+        variants = generate_blog_webp_variants(result["processed_bytes"], storage_key)
+        for v_info in variants.values():
+            media_storage.save(v_info["bytes"], v_info["storage_key"])
+    except Exception as variant_err:
+        _cms_logger.warning(
+            "blog_media_variant_generation_failed storage_key=%s error_type=%s",
+            storage_key,
+            type(variant_err).__name__,
         )
 
     public_url = f"{settings.MEDIA_PUBLIC_URL_PREFIX}/{storage_key}"
@@ -1543,11 +1804,12 @@ async def upload_blog_media(
         },
     )
 
-    return MediaAssetResponse.model_validate(media)
+    return _populate_media_variants(MediaAssetResponse.model_validate(media))
 
 
 @router.get("/admin/blog/media", response_model=MediaAssetListResponse)
 async def list_admin_media_assets(
+    response: Response,
     page: int = Query(1, ge=1),
     page_size: int = Query(24, ge=1, le=100),
     search: Optional[str] = Query(None),
@@ -1581,8 +1843,9 @@ async def list_admin_media_assets(
 
     pages = (total + page_size - 1) // page_size if total > 0 else 1
 
+    _set_admin_no_store_headers(response)
     return MediaAssetListResponse(
-        items=[MediaAssetResponse.model_validate(item) for item in items],
+        items=[_populate_media_variants(MediaAssetResponse.model_validate(item)) for item in items],
         total=total,
         page=page,
         page_size=page_size,
@@ -1593,6 +1856,7 @@ async def list_admin_media_assets(
 @router.get("/admin/blog/media/{media_id}", response_model=MediaAssetResponse)
 async def get_admin_media_asset(
     media_id: uuid.UUID,
+    response: Response,
     auth: AuthContext = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ):
@@ -1600,7 +1864,8 @@ async def get_admin_media_asset(
     media = await db.get(MediaAsset, media_id)
     if not media:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Media asset not found.")
-    return MediaAssetResponse.model_validate(media)
+    _set_admin_no_store_headers(response)
+    return _populate_media_variants(MediaAssetResponse.model_validate(media))
 
 
 @router.patch("/admin/blog/media/{media_id}", response_model=MediaAssetResponse)
@@ -1636,7 +1901,7 @@ async def update_admin_media_asset(
         metadata={"alt_text": media.alt_text, "caption": media.caption},
     )
 
-    return MediaAssetResponse.model_validate(media)
+    return _populate_media_variants(MediaAssetResponse.model_validate(media))
 
 
 @router.delete("/admin/blog/media/{media_id}")
@@ -1685,8 +1950,10 @@ async def delete_admin_media_asset(
     await db.delete(media)
     await db.commit()
 
-    # Delete from disk
+    # Delete from disk (original + companion WebP derivatives if present)
     media_storage.delete(storage_key)
+    for variant_key in derive_blog_variant_keys(storage_key).values():
+        media_storage.delete(variant_key)
 
     await record_audit_event(
         db=db,
@@ -1736,6 +2003,124 @@ async def serve_public_media(path: str):
     )
 
 
+_cms_logger = logging.getLogger(__name__)
+
+
+def _clean_subject_fragment(raw: Optional[str], fallback: str, max_len: int = 120) -> str:
+    cleaned = str(raw or "").replace("\r", " ").replace("\n", " ").replace("\x00", " ").strip()
+    return (cleaned or fallback)[:max_len]
+
+
+def _dispatch_contact_notification_safe(msg: ContactMessage) -> None:
+    """
+    Dispatches an internal notification after a contact message commits cleanly.
+    Never allows user-supplied email to override the configured internal support recipient.
+    """
+    support_inbox = resolve_internal_support_inbox()
+    if not support_inbox:
+        return
+
+    sync_db = None
+    try:
+        sync_db = get_sync_db()
+        safe_subj = _clean_subject_fragment(msg.subject, "Contact Inquiry", max_len=120)
+        EmailDispatchService.dispatch_email(
+            sync_db,
+            recipient_email=support_inbox,
+            subject=f"[SiteSecura Contact] {safe_subj}",
+            text_content=f"Contact inquiry #{str(msg.id)[:8]} from {_clean_subject_fragment(msg.name, 'Visitor', 80)}: {(msg.message or '')[:500]}",
+            category="support",
+            scope="contact_internal_alert",
+            event_key=f"contact:{msg.id}",
+            template_id="contact_internal_alert",
+            template_context={
+                "sender_name": msg.name,
+                "sender_email": msg.email,
+                "inquiry_subject": msg.subject,
+                "message_text": msg.message,
+                "contact_id": str(msg.id),
+            },
+            commit=True,
+        )
+    except Exception as exc:
+        _cms_logger.warning(
+            "email_metric=contact_alert_dispatch_failed contact_id=%s error_type=%s",
+            msg.id,
+            type(exc).__name__,
+        )
+    finally:
+        if sync_db is not None:
+            sync_db.close()
+
+
+def _dispatch_support_ticket_notifications_safe(
+    ticket: SupportTicket,
+    user: Any,
+    org: Any,
+) -> None:
+    """
+    Dispatches customer acknowledgement and internal staff notification strictly after
+    a SupportTicket commits cleanly. Staff reply notifications remain blocked until a
+    separate public-vs-internal note data model exists.
+    """
+    sync_db = None
+    try:
+        sync_db = get_sync_db()
+        ticket_ref = str(ticket.id)[:8].upper()
+        safe_ticket_subj = _clean_subject_fragment(ticket.subject, "Support Request", max_len=100)
+        safe_prio = _clean_subject_fragment(ticket.priority, "normal", max_len=20).upper()
+        EmailDispatchService.dispatch_email(
+            sync_db,
+            recipient_email=user.email,
+            subject=f"We received your SiteSecura support request (#{ticket_ref})",
+            text_content=f"Support ticket #{ticket_ref} received and queued for review.",
+            category="support",
+            scope="support_ticket_ack",
+            event_key=f"ticket:{ticket.id}:ack",
+            template_id="support_ticket_ack",
+            template_context={
+                "user_name": getattr(user, "name", None),
+                "ticket_ref": ticket_ref,
+                "ticket_subject": ticket.subject,
+                "priority": ticket.priority,
+            },
+            organization_id=org.id,
+            user_id=user.id,
+            commit=True,
+        )
+
+        support_inbox = resolve_internal_support_inbox()
+        if support_inbox:
+            EmailDispatchService.dispatch_email(
+                sync_db,
+                recipient_email=support_inbox,
+                subject=f"[SiteSecura Support - {safe_prio}] #{ticket_ref}: {safe_ticket_subj}",
+                text_content=f"Ticket #{ticket_ref} created in {_clean_subject_fragment(org.name, 'Workspace', 80)}: {(ticket.message or '')[:500]}",
+                category="support",
+                scope="support_ticket_internal",
+                event_key=f"ticket:{ticket.id}:internal",
+                template_id="support_ticket_internal",
+                template_context={
+                    "organization_name": org.name,
+                    "ticket_ref": ticket_ref,
+                    "ticket_subject": ticket.subject,
+                    "message_text": ticket.message,
+                    "priority": ticket.priority,
+                },
+                organization_id=org.id,
+                commit=True,
+            )
+    except Exception as exc:
+        _cms_logger.warning(
+            "email_metric=support_ticket_dispatch_failed ticket_id=%s error_type=%s",
+            ticket.id,
+            type(exc).__name__,
+        )
+    finally:
+        if sync_db is not None:
+            sync_db.close()
+
+
 # ==========================================
 # Support & Contact Endpoints
 # ==========================================
@@ -1754,6 +2139,7 @@ async def submit_contact_message(
     )
     db.add(msg)
     await db.commit()
+    _dispatch_contact_notification_safe(msg)
     return {"status": "received", "message": "Thank you for reaching out. We will get back to you shortly."}
 
 
@@ -1765,6 +2151,7 @@ async def create_support_ticket(
 ):
     """Creates a customer support ticket."""
     user, org = await get_or_create_user(db, token_data)
+    await check_rate_limit(f"ratelimit:support:{user.id}", max_requests=10, window_seconds=3600)
 
     ticket = SupportTicket(
         id=uuid.uuid4(),
@@ -1777,7 +2164,82 @@ async def create_support_ticket(
     db.add(ticket)
     await db.commit()
     await db.refresh(ticket)
+    _dispatch_support_ticket_notifications_safe(ticket, user, org)
     return SupportTicketResponse.model_validate(ticket)
+
+
+@router.get("/support/tickets", response_model=List[SupportTicketResponse])
+async def get_customer_support_tickets(
+    limit: int = Query(50, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    token_data: Dict[str, Any] = Depends(get_current_user_token),
+    db: AsyncSession = Depends(get_db),
+):
+    """Lists support tickets belonging strictly to the authenticated user's workspace."""
+    user, org = await get_or_create_user(db, token_data)
+    tickets = await list_customer_tickets(db, user=user, org=org, limit=limit, offset=offset)
+    return [SupportTicketResponse.model_validate(t) for t in tickets]
+
+
+@router.get("/support/tickets/{ticket_id}", response_model=SupportTicketDetailResponse)
+async def get_customer_support_ticket_detail(
+    ticket_id: uuid.UUID,
+    token_data: Dict[str, Any] = Depends(get_current_user_token),
+    db: AsyncSession = Depends(get_db),
+):
+    """Returns a customer support ticket and its public conversation messages (never internal notes)."""
+    user, org = await get_or_create_user(db, token_data)
+    ticket, public_messages = await get_customer_ticket_with_public_messages(
+        db, ticket_id=ticket_id, user=user, org=org
+    )
+    resp = SupportTicketDetailResponse(
+        id=ticket.id,
+        subject=ticket.subject,
+        message=ticket.message,
+        status=ticket.status,
+        priority=ticket.priority,
+        created_at=ticket.created_at,
+        updated_at=ticket.updated_at,
+        messages=public_messages,
+    )
+    return resp
+
+
+@router.post("/support/tickets/{ticket_id}/replies", response_model=SupportTicketMessageResponse, status_code=status.HTTP_201_CREATED)
+async def reply_to_customer_support_ticket(
+    ticket_id: uuid.UUID,
+    reply_in: SupportTicketCustomerReplyCreate,
+    token_data: Dict[str, Any] = Depends(get_current_user_token),
+    db: AsyncSession = Depends(get_db),
+):
+    """Posts a public customer reply to an owned support ticket and alerts staff inbox after commit."""
+    user, org = await get_or_create_user(db, token_data)
+    ticket, msg = await create_customer_ticket_reply(
+        db,
+        ticket_id=ticket_id,
+        user=user,
+        org=org,
+        body_text=reply_in.message,
+    )
+    await db.commit()
+    await db.refresh(msg)
+
+    dispatch_customer_reply_internal_email_after_commit(
+        ticket=ticket,
+        message=msg,
+        customer_user=user,
+        organization=org,
+    )
+
+    return SupportTicketMessageResponse(
+        id=msg.id,
+        ticket_id=msg.ticket_id,
+        author_type=msg.author_type,
+        author_name=user.name or "Customer",
+        visibility="public",
+        body=msg.body,
+        created_at=msg.created_at,
+    )
 
 
 # ==========================================
@@ -2263,6 +2725,16 @@ ALLOWED_ANALYTICS_EVENTS = {
     "blog_search",
     "doc_feedback_helpful",
     "doc_feedback_unhelpful",
+    # Phase 8 Conversion Funnel Events (privacy-safe, zero PII)
+    "view_pricing",
+    "select_plan",
+    "start_registration",
+    "complete_registration",
+    "start_free_scan",
+    "complete_free_scan",
+    "view_scan_results",
+    "begin_checkout",
+    "purchase",
 }
 
 
@@ -2419,6 +2891,61 @@ async def get_admin_content_analytics(
         for row in top_resources_res.all()
     ]
 
+    # 4. Top tools by free scan starts
+    top_tools_stmt = (
+        select(ContentAnalyticsEvent.content_id, func.count(ContentAnalyticsEvent.id).label("views"))
+        .where(
+            ContentAnalyticsEvent.created_at >= cutoff,
+            ContentAnalyticsEvent.event_name == "start_free_scan",
+            ContentAnalyticsEvent.content_id.is_not(None),
+        )
+        .group_by(ContentAnalyticsEvent.content_id)
+        .order_by(desc("views"))
+        .limit(10)
+    )
+    top_tools_res = await db.execute(top_tools_stmt)
+    top_tools = [
+        TopContentMetric(content_id=row[0], content_type="tool", views=row[1])
+        for row in top_tools_res.all()
+    ]
+
+    # 5. Top UTM / attribution sources and campaigns
+    top_sources_stmt = (
+        select(
+            ContentAnalyticsEvent.source,
+            ContentAnalyticsEvent.campaign,
+            func.count(ContentAnalyticsEvent.id).label("events"),
+        )
+        .where(
+            ContentAnalyticsEvent.created_at >= cutoff,
+            or_(
+                ContentAnalyticsEvent.source.is_not(None),
+                ContentAnalyticsEvent.campaign.is_not(None),
+            ),
+        )
+        .group_by(ContentAnalyticsEvent.source, ContentAnalyticsEvent.campaign)
+        .order_by(desc("events"))
+        .limit(10)
+    )
+    top_sources_res = await db.execute(top_sources_stmt)
+    top_sources = [
+        SourceCampaignMetric(source=row[0], campaign=row[1], events=row[2])
+        for row in top_sources_res.all()
+    ]
+
+    funnel_keys = (
+        "view_pricing",
+        "select_plan",
+        "start_registration",
+        "complete_registration",
+        "start_free_scan",
+        "complete_free_scan",
+        "view_scan_results",
+        "begin_checkout",
+        "purchase",
+    )
+    funnel_summary = {key: event_counts.get(key, 0) for key in funnel_keys}
+
     return ContentAnalyticsSummaryResponse(
         time_window_days=days,
         total_article_views=event_counts.get("blog_article_view", 0),
@@ -2427,4 +2954,8 @@ async def get_admin_content_analytics(
         total_newsletter_signups=event_counts.get("newsletter_signup", 0),
         top_articles=top_articles,
         top_resources=top_resources,
+        event_counts=event_counts,
+        funnel_summary=funnel_summary,
+        top_tools=top_tools,
+        top_sources=top_sources,
     )

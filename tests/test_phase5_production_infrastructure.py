@@ -305,13 +305,15 @@ def test_healthcheck_script_integrity():
 
 
 def test_rollback_script_integrity():
-    """Verify scripts/rollback.sh exists and requires user confirmation."""
+    """Verify scripts/rollback.sh uses fast image-based rollback (--no-build) and requires confirmation."""
     script_path = ROOT_DIR / "scripts" / "rollback.sh"
     assert script_path.is_file()
     content = script_path.read_text(encoding="utf-8")
 
-    assert "git checkout" in content
+    assert "--no-build" in content
+    assert "last_known_good" in content
     assert "CONFIRM" in content
+    assert "git checkout" not in content
 
 
 # ==============================================================================

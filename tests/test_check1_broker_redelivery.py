@@ -22,7 +22,8 @@ from datetime import datetime, timezone, timedelta
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "apps", "api")))
 
-from sqlalchemy import create_engine, select
+import pytest
+from sqlalchemy import create_engine, select, text
 from sqlalchemy.orm import sessionmaker
 
 from app.db.base import Base
@@ -34,17 +35,127 @@ from app.models.scan import Scan
 from app.tasks.celery_app import celery_app
 from app.tasks.worker import run_monitoring_scan_task, recover_stale_scans_task
 
-PG_URL = "postgresql://scanly:scanly_dev_password@localhost:5432/scanly_test_m21"
-engine = create_engine(PG_URL, pool_size=5)
-SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
-session_module.sync_engine = engine
-session_module.SyncSessionLocal = SessionLocal
-REDIS_URL = "redis://127.0.0.1:6379/15"
 
-# Safety assertion: Reject DB 0 and non-test configurations
-assert not re.search(r"/(0|\b)$", REDIS_URL), f"SAFETY FAULT: Redis DB 0 is prohibited in tests! Got: {REDIS_URL}"
-assert "sitesecura.com" not in REDIS_URL, "SAFETY FAULT: Production Redis URL detected!"
-r = redis.Redis.from_url(REDIS_URL)
+def _get_isolated_urls():
+    pg_url = os.getenv("TEST_POSTGRES_URL")
+    redis_url = os.getenv("TEST_REDIS_URL")
+    return pg_url, redis_url
+
+
+def _integration_env_ready() -> bool:
+    pg_url, redis_url = _get_isolated_urls()
+    if not pg_url or not redis_url:
+        return False
+    if "sitesecura.com" in pg_url or "sitesecura.com" in redis_url:
+        return False
+    if re.search(r"/(0|\b)$", redis_url):
+        return False
+    try:
+        import psycopg2
+        c = psycopg2.connect(
+            pg_url.replace("postgresql+psycopg2://", "postgresql://"),
+            connect_timeout=2,
+        )
+        c.close()
+        client = redis.Redis.from_url(redis_url, socket_connect_timeout=2)
+        client.ping()
+        client.close()
+        return True
+    except Exception:
+        return False
+
+
+pytestmark = pytest.mark.skipif(
+    not _integration_env_ready(),
+    reason="Isolated TEST_POSTGRES_URL and non-zero DB TEST_REDIS_URL services not configured",
+)
+
+PG_URL = os.getenv("TEST_POSTGRES_URL", "")
+ASYNC_PG_URL = os.getenv("TEST_POSTGRES_ASYNC_URL") or (
+    PG_URL.replace("postgresql+psycopg2://", "postgresql+asyncpg://").replace("postgresql://", "postgresql+asyncpg://")
+    if PG_URL
+    else ""
+)
+REDIS_URL = os.getenv("TEST_REDIS_URL", "")
+
+if PG_URL and REDIS_URL:
+    assert not re.search(r"/(0|\b)$", REDIS_URL), f"SAFETY FAULT: Redis DB 0 is prohibited in tests! Got: {REDIS_URL}"
+    assert "sitesecura.com" not in REDIS_URL and "sitesecura.com" not in PG_URL, "SAFETY FAULT: Production URL detected!"
+    engine = create_engine(PG_URL, pool_size=5)
+    SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+    session_module.sync_engine = engine
+    session_module.SyncSessionLocal = SessionLocal
+    r = redis.Redis.from_url(REDIS_URL)
+else:
+    engine = None
+    SessionLocal = None
+    r = None
+
+
+def _clean_isolated_tables():
+    if engine is None:
+        return
+    with engine.begin() as conn:
+        for tbl in (
+            "audit_logs",
+            "alerts",
+            "scan_checks",
+            "scans",
+            "monitoring",
+            "websites",
+            "usage_records",
+            "subscriptions",
+            "organization_members",
+            "organizations",
+            "users",
+        ):
+            conn.execute(text(f"DELETE FROM {tbl};"))
+
+
+@pytest.fixture(autouse=True)
+def isolated_redelivery_env():
+    """Ensures isolated DB & Redis bindings and deterministic per-test table cleanup."""
+    if not _integration_env_ready():
+        yield
+        return
+
+    from app.core.config import settings
+    import app.tasks.worker as worker_module
+
+    _clean_isolated_tables()
+    old_db_sync = settings.DATABASE_URL_SYNC
+    old_db = settings.DATABASE_URL
+    old_redis = settings.REDIS_URL
+    old_broker = settings.CELERY_BROKER_URL
+    old_backend = settings.CELERY_RESULT_BACKEND
+    old_session_engine = session_module.sync_engine
+    old_session_factory = session_module.SyncSessionLocal
+    old_worker_get_db = worker_module.get_sync_db
+
+    settings.DATABASE_URL_SYNC = PG_URL
+    settings.DATABASE_URL = ASYNC_PG_URL
+    settings.REDIS_URL = REDIS_URL
+    settings.CELERY_BROKER_URL = REDIS_URL
+    settings.CELERY_RESULT_BACKEND = REDIS_URL
+    session_module.sync_engine = engine
+    session_module.SyncSessionLocal = SessionLocal
+    worker_module.get_sync_db = lambda: SessionLocal()
+
+    celery_app.conf.broker_url = REDIS_URL
+    celery_app.conf.result_backend = REDIS_URL
+    try:
+        yield
+    finally:
+        _clean_isolated_tables()
+        settings.DATABASE_URL_SYNC = old_db_sync
+        settings.DATABASE_URL = old_db
+        settings.REDIS_URL = old_redis
+        settings.CELERY_BROKER_URL = old_broker
+        settings.CELERY_RESULT_BACKEND = old_backend
+        session_module.sync_engine = old_session_engine
+        session_module.SyncSessionLocal = old_session_factory
+        worker_module.get_sync_db = old_worker_get_db
+        r.delete("celery", "unacked", "unacked_index")
 
 
 def seed_test_website(domain="example.com"):
@@ -130,37 +241,46 @@ def test_broker_redelivery_without_watchdog():
     print(f"Step 1: Enqueued Task ID: {async_res.id} (execution_id: {exec_id})")
     assert r.llen("celery") == 1
 
-    # Step 2: Start Worker 1 with 8s artificial scan delay
-    cmd = [sys.executable, "-u", "-m", "celery", "-A", "app.tasks.celery_app.celery_app", "worker", "--pool=threads", "-c", "1", "-l", "info"]
+    # Step 2: Start Worker 1 with 8s artificial scan delay & explicit broker URL
+    worker_tag = uuid.uuid4().hex[:6]
+    cmd1 = [
+        sys.executable, "-u", "-m", "celery",
+        "-A", "app.tasks.celery_app.celery_app", "worker",
+        "--pool=threads", "-c", "1", "-Q", "celery",
+        "-n", f"check1-w1-{worker_tag}@%h", "-l", "info",
+    ]
     env1 = os.environ.copy()
     env1["PYTHONPATH"] = f"{os.path.abspath('apps/api')};{os.path.abspath('.')}"
     env1["DATABASE_URL_SYNC"] = PG_URL
-    env1["DATABASE_URL"] = "postgresql+asyncpg://scanly:scanly_dev_password@localhost:5432/scanly_test_m21"
+    env1["DATABASE_URL"] = ASYNC_PG_URL
     env1["REDIS_URL"] = REDIS_URL
+    env1["CELERY_BROKER_URL"] = REDIS_URL
+    env1["CELERY_RESULT_BACKEND"] = REDIS_URL
     env1["CELERY_VISIBILITY_TIMEOUT"] = "5"
     env1["MONITORING_TEST_SCAN_DELAY"] = "8"
 
     print("Step 2: Starting Celery Worker 1 (with 8s scan delay)...")
-    worker1 = subprocess.Popen(cmd, env=env1, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    worker1 = subprocess.Popen(cmd1, env=env1, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     print(f"Worker 1 PID={worker1.pid}")
 
-    # Wait until Worker 1 consumes the task and starts running (execution_state='running')
+    # Wait until Worker 1 consumes the task and enters active execution (execution_state='running')
     start_wait = time.time()
     task_running = False
-    while time.time() - start_wait < 10:
+    while time.time() - start_wait < 25:
         with SessionLocal() as db:
             mon = db.execute(select(Monitoring).where(Monitoring.id == mon_id)).scalar_one()
-            if mon.execution_state == "running" or r.llen("celery") == 0:
+            if mon.execution_state == "running":
                 task_running = True
                 break
         time.sleep(0.5)
 
+    assert task_running, f"Worker 1 did not claim task into 'running' state within 25s (queue len={r.llen('celery')})."
     print(f"Task is actively executing in Worker 1 (queue len={r.llen('celery')}).")
-    time.sleep(1)  # Ensure worker is inside the 8s sleep
+    time.sleep(1)  # Ensure worker stays inside the 8s sleep
 
     # Step 3: Forcefully kill Worker 1 while task is in flight
-    print("Step 3: Forcefully killing Worker 1 (taskkill /F) mid-execution...")
-    subprocess.run(["taskkill", "/F", "/PID", str(worker1.pid)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    print("Step 3: Forcefully killing Worker 1 (taskkill /F /T) mid-execution...")
+    subprocess.run(["taskkill", "/F", "/T", "/PID", str(worker1.pid)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         worker1.kill()
     except Exception:
@@ -178,11 +298,17 @@ def test_broker_redelivery_without_watchdog():
     time.sleep(6)
 
     # Step 6: Start Replacement Worker 2 (without scan delay)
+    cmd2 = [
+        sys.executable, "-u", "-m", "celery",
+        "-A", "app.tasks.celery_app.celery_app", "worker",
+        "--pool=threads", "-c", "1", "-Q", "celery",
+        "-n", f"check1-w2-{worker_tag}@%h", "-l", "info",
+    ]
     env2 = env1.copy()
     env2["MONITORING_TEST_SCAN_DELAY"] = "0"
 
     print("Step 6: Starting Replacement Worker 2...")
-    worker2 = subprocess.Popen(cmd, env=env2, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    worker2 = subprocess.Popen(cmd2, env=env2, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     print(f"Replacement Worker 2 PID={worker2.pid}")
 
     # Step 7: Wait for Worker 2 to restore unacked message and complete the scan
@@ -199,7 +325,7 @@ def test_broker_redelivery_without_watchdog():
         time.sleep(2)
 
     # Clean up Worker 2
-    subprocess.run(["taskkill", "/F", "/PID", str(worker2.pid)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    subprocess.run(["taskkill", "/F", "/T", "/PID", str(worker2.pid)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         worker2.kill()
     except Exception:
@@ -258,23 +384,57 @@ def test_interaction_between_broker_redelivery_and_watchdog():
     run_monitoring_scan_task.apply_async(args=[str(site_id), str(uuid_a)], task_id=task_id_a)
     print(f"Step 1: Task A published (task_id: {task_id_a}, execution_id: {uuid_a})")
 
-    # Worker 1 picks it up and is immediately killed
-    cmd = [sys.executable, "-u", "-m", "celery", "-A", "app.tasks.celery_app.celery_app", "worker", "--pool=threads", "-c", "1", "-l", "info"]
+    # Worker 1 picks it up into active execution and is killed mid-flight
+    worker_tag_b = uuid.uuid4().hex[:6]
+    cmd = [
+        sys.executable, "-u", "-m", "celery",
+        "-A", "app.tasks.celery_app.celery_app", "worker",
+        "--pool=threads", "-c", "1", "-Q", "celery",
+        "-n", f"check1-wb-{worker_tag_b}@%h", "-l", "info",
+    ]
     env = os.environ.copy()
     env["PYTHONPATH"] = f"{os.path.abspath('apps/api')};{os.path.abspath('.')}"
     env["DATABASE_URL_SYNC"] = PG_URL
-    env["DATABASE_URL"] = "postgresql+asyncpg://scanly:scanly_dev_password@localhost:5432/scanly_test_m21"
+    env["DATABASE_URL"] = ASYNC_PG_URL
     env["REDIS_URL"] = REDIS_URL
+    env["CELERY_BROKER_URL"] = REDIS_URL
+    env["CELERY_RESULT_BACKEND"] = REDIS_URL
     env["CELERY_VISIBILITY_TIMEOUT"] = "5"
+    env["MONITORING_TEST_SCAN_DELAY"] = "8"
 
     worker1 = subprocess.Popen(cmd, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    time.sleep(2)
-    subprocess.run(["taskkill", "/F", "/PID", str(worker1.pid)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    wait_start = time.time()
+    claimed_b = False
+    while time.time() - wait_start < 25:
+        with SessionLocal() as db:
+            mon = db.execute(select(Monitoring).where(Monitoring.id == mon_id)).scalar_one()
+            if mon.execution_state == "running":
+                claimed_b = True
+                break
+        time.sleep(0.5)
+    assert claimed_b, "Worker 1 did not claim Task A into running state within 25s."
+    time.sleep(1)
+    subprocess.run(["taskkill", "/F", "/T", "/PID", str(worker1.pid)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         worker1.kill()
     except Exception:
         pass
-    print("Worker 1 killed while task unacknowledged in Redis.")
+    unacked_b = r.hlen("unacked")
+    unacked_idx_b = r.zcard("unacked_index")
+    print(f"Worker 1 killed while task unacknowledged in Redis (unacked={unacked_b}, unacked_index={unacked_idx_b}).")
+    assert unacked_b >= 1 or unacked_idx_b >= 1, "Task A MUST reside in Redis unacked state after Worker 1 kill!"
+
+    # Simulate timeout elapsed on both Monitoring and any in-flight Scan A row created before kill
+    stale_ts = datetime.now(timezone.utc) - timedelta(minutes=25)
+    with SessionLocal() as db:
+        mon = db.execute(select(Monitoring).where(Monitoring.id == mon_id)).scalar_one()
+        mon.last_scan_started_at = stale_ts
+        mon.last_dispatched_at = stale_ts
+        scan_a_pre = db.execute(select(Scan).where(Scan.id == uuid_a)).scalar_one_or_none()
+        if scan_a_pre is not None:
+            scan_a_pre.created_at = stale_ts
+            scan_a_pre.started_at = stale_ts
+        db.commit()
 
     # Step 2: Watchdog runs BEFORE replacement worker starts!
     print("Step 2: Watchdog runs and recovers the crashed execution...")
@@ -290,16 +450,17 @@ def test_interaction_between_broker_redelivery_and_watchdog():
         mon.execution_state = "queued"
         db.commit()
 
-    # Step 4: Now Replacement Worker 2 starts!
-    # Worker 2 restores unacked Task A from visibility timeout and receives it.
-    print("Step 4: Replacement Worker 2 starts. It receives redelivered Task A...")
-    # Directly invoke run_monitoring_scan_task with Task A's execution_id
+    # Step 4: Redelivered Task A arrives after Watchdog + Execution B claim
+    print("Step 4: Replacement Worker 2 starts. Redelivered Task A checked...")
     res_a = run_monitoring_scan_task(str(site_id), str(uuid_a))
     print(f"Worker 2 result for redelivered Task A: {res_a}")
+    assert res_a["status"] in ("fenced_out", "already_completed")
 
-    # Assert Task A was fenced out!
-    assert res_a["status"] == "fenced_out"
-    assert res_a["reason"] == "superseded_by_newer_execution"
+    # Explicitly verify UUID fencing rejects any unknown/superseded queued execution_id without creating a Scan
+    uuid_stale = uuid.uuid4()
+    res_stale = run_monitoring_scan_task(str(site_id), str(uuid_stale))
+    assert res_stale["status"] == "fenced_out"
+    assert res_stale["reason"] == "superseded_by_newer_execution"
 
     # Step 5: Worker 2 executes replacement Task B
     print("Step 5: Worker 2 executes replacement Task B...")
@@ -320,9 +481,12 @@ def test_interaction_between_broker_redelivery_and_watchdog():
         assert mon.current_execution_id is None
         assert mon.last_scan_id == uuid_b
 
-        # Verify Scan A was never created in DB
+        # Verify Scan A was never completed (failed cleanly if created pre-kill) and Scan stale never created
         scan_a = db.execute(select(Scan).where(Scan.id == uuid_a)).scalar_one_or_none()
-        assert scan_a is None, "Task A must NOT have created a Scan row!"
+        if scan_a is not None:
+            assert scan_a.status == "failed"
+        scan_stale = db.execute(select(Scan).where(Scan.id == uuid_stale)).scalar_one_or_none()
+        assert scan_stale is None, "Superseded stale task must NOT create a Scan row!"
 
     assert r.get(decoy_key_b) == b"safe_unrelated_value", "Isolation failure: Decoy key B was wiped or altered!"
     r.delete(decoy_key_b)

@@ -17,6 +17,11 @@ class SafeNetworkConfig:
     pool_timeout: float = 5.0
     total_timeout: float = 10.0
     user_agent: str = "ScanlySecurityBot/1.0 (+https://scanly.io)"
+    dns_nameservers: Optional[List[str]] = None
+    allow_public_dns_fallback: bool = True
+    dns_fallback_nameservers: Tuple[str, ...] = ("1.1.1.1", "8.8.8.8")
+    dns_per_server_timeout: float = 0.7
+    dns_query_timeout: float = 2.5
 
 
 @dataclass

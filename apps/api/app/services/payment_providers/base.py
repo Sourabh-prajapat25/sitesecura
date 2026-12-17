@@ -1,19 +1,31 @@
 """
 Scanly API - Payment Provider Abstraction Layer
 Defines provider-independent contracts, strongly typed event models,
-and factory resolution for multi-gateway billing (Razorpay & Stripe).
+and factory resolution for multi-gateway billing (Razorpay, Dodo Payments, and legacy Stripe).
 """
 import uuid
 import logging
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Dict, Any, Optional
+from typing import Dict, Any, Mapping, Optional
 from sqlalchemy.orm import Session
 from app.models.user import Organization, User
 from app.models.billing import Subscription
 
 logger = logging.getLogger(__name__)
+
+
+class UnsupportedProviderOperationError(NotImplementedError):
+    """Raised when a payment provider does not support a requested operation."""
+    pass
+
+
+def normalize_webhook_headers(headers: Optional[Mapping[str, str]]) -> Dict[str, str]:
+    """Normalize HTTP header mapping keys to lowercase strings."""
+    if not headers:
+        return {}
+    return {str(k).strip().lower(): str(v) for k, v in headers.items() if v is not None}
 
 
 @dataclass
@@ -48,6 +60,24 @@ class NormalizedSubscriptionEvent:
     current_period_end: Optional[datetime] = None
     cancel_at_period_end: bool = False
     metadata: Dict[str, Any] = field(default_factory=dict)
+    raw_event_type: Optional[str] = None
+    product_id: Optional[str] = None
+    checkout_session_id: Optional[str] = None
+    event_timestamp: Optional[datetime] = None
+    refund_id: Optional[str] = None
+    refund_amount: Optional[int] = None
+    is_partial_refund: Optional[bool] = None
+    error_code: Optional[str] = None
+    error_description: Optional[str] = None
+    payment_method: Optional[str] = None
+    invoice_url: Optional[str] = None
+    tax_amount: Optional[int] = None
+    gross_amount: Optional[int] = None
+    discount_amount: Optional[int] = None
+    net_amount: Optional[int] = None
+    dispute_id: Optional[str] = None
+    dispute_status: Optional[str] = None  # 'open', 'won', 'lost', 'closed'
+    disputed_amount: Optional[int] = None
 
 
 class PaymentProvider(ABC):
@@ -55,8 +85,22 @@ class PaymentProvider(ABC):
 
     @abstractmethod
     def get_provider_name(self) -> str:
-        """Returns lowercase provider identifier: 'razorpay' or 'stripe'."""
+        """Returns lowercase provider identifier: 'razorpay', 'dodo', or 'stripe'."""
         pass
+
+    def supports_customer_portal(self) -> bool:
+        """Whether this provider offers a hosted customer billing portal."""
+        return False
+
+    def supports_checkout_callback_verification(self) -> bool:
+        """Whether this provider verifies checkouts via client HMAC callback signatures."""
+        return False
+
+    def retrieve_subscription(self, subscription_id: str) -> Dict[str, Any]:
+        """Retrieves authoritative subscription state from the provider API."""
+        raise UnsupportedProviderOperationError(
+            f"Provider '{self.get_provider_name()}' does not support direct subscription retrieval via this adapter."
+        )
 
     @abstractmethod
     def create_checkout_session(
@@ -92,8 +136,18 @@ class PaymentProvider(ABC):
         pass
 
     @abstractmethod
-    def verify_webhook_signature(self, payload: bytes, signature_header: str) -> Dict[str, Any]:
-        """Cryptographically verifies incoming webhook signature and returns parsed event payload."""
+    def verify_webhook_signature(
+        self,
+        payload: bytes,
+        signature_header: Optional[str] = None,
+        *,
+        headers: Optional[Mapping[str, str]] = None,
+        context: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        """
+        Cryptographically verifies incoming webhook signature against raw request bytes
+        and returns parsed event payload.
+        """
         pass
 
     @abstractmethod
@@ -101,7 +155,8 @@ class PaymentProvider(ABC):
         """Normalizes gateway-specific event payload into standard domain representation."""
         pass
 
-    @abstractmethod
     def verify_checkout_signature(self, payment_id: str, subscription_id: str, signature: str) -> bool:
-        """Cryptographically verifies checkout completion callback signature (Razorpay)."""
-        pass
+        """Cryptographically verifies checkout completion callback signature where supported."""
+        raise UnsupportedProviderOperationError(
+            f"Provider '{self.get_provider_name()}' does not support client checkout callback signature verification."
+        )

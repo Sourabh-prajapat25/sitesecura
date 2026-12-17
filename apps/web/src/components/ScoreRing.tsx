@@ -39,15 +39,20 @@ export function ScoreRing({
     ? `font-extrabold tracking-tight text-slate-900 ${dimensions.fontSize}`
     : `font-extrabold tracking-tight text-slate-900 dark:text-white ${dimensions.fontSize}`;
   const outOfTextClass = isStrictLight
-    ? "text-[10px] font-semibold uppercase tracking-wider text-slate-400"
-    : "text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500";
+    ? "text-[10px] font-semibold uppercase tracking-wider text-slate-600"
+    : "text-[10px] font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400";
 
   return (
-    <div className="flex flex-col items-center justify-center">
+    <div
+      role="img"
+      aria-label={`Security score ${clampedScore} out of 100${riskLevel ? `, ${riskLevel}` : ""}`}
+      className="flex flex-col items-center justify-center"
+    >
       <div className="relative flex items-center justify-center">
         <svg
           width={dimensions.width}
           height={dimensions.height}
+          aria-hidden="true"
           className="transform -rotate-90"
         >
           {/* Background circle */}
@@ -75,7 +80,7 @@ export function ScoreRing({
           />
         </svg>
 
-        <div className="absolute flex flex-col items-center justify-center text-center">
+        <div className="absolute flex flex-col items-center justify-center text-center" aria-hidden="true">
           <span className={scoreTextClass}>
             {clampedScore}
           </span>

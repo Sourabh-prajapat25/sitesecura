@@ -23,37 +23,17 @@ import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { DocsClient } from "@/components/docs/DocsClient";
 import { JsonLd } from "@/components/JsonLd";
-import { getSiteUrl } from "@/lib/seo";
+import { getSiteUrl, buildSocialMetadata } from "@/lib/seo";
 
 export function generateMetadata(): Metadata {
-  const siteUrl = getSiteUrl();
-  const title = "SiteSecura Documentation | Website Security Guides & Architecture";
-  const description =
-    "Technical documentation for SiteSecura website security platform. Learn how passive perimeter scanning, scoring algorithms, and automated monitoring operate.";
-  const canonical = `${siteUrl}/docs`;
-
-  return {
-    title: {
-      absolute: title,
-    },
-    description,
-    alternates: {
-      canonical,
-    },
-    openGraph: {
-      title,
-      description,
-      url: canonical,
-      siteName: "SiteSecura",
-      locale: "en_US",
-      type: "website",
-    },
-    twitter: {
-      card: "summary_large_image",
-      title,
-      description,
-    },
-  };
+  return buildSocialMetadata({
+    title: "SiteSecura Documentation | Website Security Guides & Architecture",
+    description:
+      "Technical documentation for SiteSecura website security platform. Learn how passive perimeter scanning, scoring algorithms, and automated monitoring operate.",
+    path: "/docs",
+    preset: "docs",
+    absoluteTitle: true,
+  });
 }
 
 const DOCS_FAQS = [

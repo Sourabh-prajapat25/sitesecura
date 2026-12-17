@@ -1,27 +1,18 @@
 import type { Metadata } from "next";
+import { buildSocialMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "Website Security Guides & Insights",
+export const metadata: Metadata = buildSocialMetadata({
+  title: "Website Security Blog & Practical Guides",
   description:
-    "Actionable cybersecurity tutorials on SSL/TLS encryption, SPF/DMARC email authentication, and HTTP security header hardening.",
-  alternates: {
-    canonical: "/blog",
+    "Practical website security guides, SSL and HTTPS explanations, HTTP security header tutorials, and DNS and email security advice from SiteSecura.",
+  path: "/blog",
+  preset: "blog",
+  ogTitle: "Website Security Blog & Practical Guides | SiteSecura",
+  robots: {
+    index: true,
+    follow: true,
   },
-  openGraph: {
-    title: "Website Security Guides & Insights | SiteSecura Blog",
-    description:
-      "Actionable cybersecurity tutorials on SSL/TLS encryption, SPF/DMARC email authentication, and HTTP security header hardening.",
-    url: "/blog",
-    siteName: "SiteSecura",
-    type: "website",
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "Website Security Guides & Insights | SiteSecura Blog",
-    description:
-      "Actionable cybersecurity tutorials on SSL/TLS encryption, SPF/DMARC email authentication, and HTTP security header hardening.",
-  },
-};
+});
 
 export default function BlogLayout({
   children,

@@ -172,20 +172,20 @@ def check_ssl_certificate(
     except TimeoutError as e:
         ssl_data["valid"] = False
         ssl_data["error"] = f"SSL connection timed out: {str(e)}"
-        rec = get_recommendation("https_missing")
+        rec = get_recommendation("dns_inconclusive")
         findings.append(
             Finding(
                 check_type="ssl_connection",
                 name="TLS Connection Timeout",
                 status=CheckStatus.UNKNOWN,
-                severity=Severity.MEDIUM,
-                score_impact=-15,
+                severity=Severity.INFO,
+                score_impact=0,
                 title="TLS Connection Timed Out",
                 summary=f"Port 443 did not establish a TLS handshake within {timeout_seconds}s.",
-                why_it_matters=rec["why_it_matters"],
-                how_to_fix=rec["how_to_fix"],
+                why_it_matters="A TLS handshake timeout prevented certificate verification during this scan.",
+                how_to_fix="Verify port 443 connectivity and TLS responsiveness, then re-run the scan.",
                 estimated_fix_minutes=5,
-                documentation_url=rec["documentation_url"],
+                documentation_url="https://developer.mozilla.org/en-US/docs/Web/Security/Transport_Layer_Security",
                 evidence=str(e),
             )
         )

@@ -177,7 +177,10 @@ async def activate_free_plan(
     if not sub:
         sub = Subscription(
             organization_id=organization.id,
-            stripe_customer_id=f"cust_{user.id.hex[:12]}",
+            provider="none",
+            currency="inr",
+            amount_cents=0,
+            stripe_customer_id=None,
             plan="free",
             status="active",
         )
@@ -185,6 +188,16 @@ async def activate_free_plan(
     else:
         sub.plan = "free"
         sub.status = "active"
+        if (
+            not sub.provider_subscription_id
+            and not sub.stripe_subscription_id
+            and not sub.razorpay_subscription_id
+            and sub.provider in ("stripe", "none")
+        ):
+            sub.provider = "none"
+            sub.currency = "inr"
+            sub.amount_cents = 0
+            sub.stripe_customer_id = None
 
     # Record Plan Selection Completed Audit Log
     await record_audit_event(
@@ -215,8 +228,33 @@ async def record_checkout_initiated(
     plan: str,
     interval: str,
     session_id: str,
+    *,
+    provider: Optional[str] = None,
+    currency: Optional[str] = None,
+    amount_cents: Optional[int] = None,
+    product_id: Optional[str] = None,
+    extra_metadata: Optional[Dict[str, Any]] = None,
 ) -> None:
-    """Records audit log when user initiates checkout session during onboarding."""
+    """Records audit log when user initiates checkout session during onboarding or upgrade."""
+    meta: Dict[str, Any] = {
+        "plan": plan,
+        "interval": interval,
+        "session_id": session_id,
+        "status": ONBOARDING_CHECKOUT_PENDING,
+    }
+    if provider:
+        meta["provider"] = provider
+    if currency:
+        meta["currency"] = currency
+    if amount_cents is not None:
+        meta["amount_cents"] = amount_cents
+    if product_id:
+        meta["product_id"] = product_id
+    if extra_metadata:
+        for k, v in extra_metadata.items():
+            if v is not None:
+                meta[k] = v
+
     await record_audit_event(
         db=db,
         action="CHECKOUT_INITIATED",
@@ -224,12 +262,7 @@ async def record_checkout_initiated(
         organization_id=organization.id,
         user_id=user.id,
         entity_id=session_id,
-        metadata={
-            "plan": plan,
-            "interval": interval,
-            "session_id": session_id,
-            "status": ONBOARDING_CHECKOUT_PENDING,
-        },
+        metadata=meta,
     )
     await db.commit()
 

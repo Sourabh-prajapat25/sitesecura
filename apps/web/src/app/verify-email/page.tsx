@@ -22,6 +22,13 @@ import {
   getFirebaseIdToken,
 } from "@/lib/auth";
 import { api } from "@/lib/api";
+import {
+  buildAuthFlowUrl,
+  normalizeCurrencyParam,
+  readPreferredCurrency,
+  sanitizeInternalRedirect,
+  savePreferredCurrency,
+} from "@/lib/currency";
 import { AuthSplitLayout } from "@/components/auth/AuthSplitLayout";
 import { AuthErrorAlert } from "@/components/auth/AuthErrorAlert";
 
@@ -32,15 +39,39 @@ function VerifyEmailContent() {
 
   const planParam = searchParams.get("plan");
   const intervalParam = searchParams.get("interval");
+  const rawCurrencyParam = searchParams.get("currency");
+  const currencyParam = normalizeCurrencyParam(rawCurrencyParam) ?? readPreferredCurrency();
   const domainParam = searchParams.get("domain");
   const scanIdParam = searchParams.get("scan_id");
+  const redirectParam = sanitizeInternalRedirect(searchParams.get("redirect"));
+
+  useEffect(() => {
+    const valid = normalizeCurrencyParam(rawCurrencyParam);
+    if (valid) {
+      savePreferredCurrency(valid);
+    }
+  }, [rawCurrencyParam]);
 
   const queryParams = new URLSearchParams();
   if (planParam) queryParams.set("plan", planParam);
   if (intervalParam) queryParams.set("interval", intervalParam);
+  if (currencyParam) queryParams.set("currency", currencyParam);
   if (domainParam) queryParams.set("domain", domainParam);
   if (scanIdParam) queryParams.set("scan_id", scanIdParam);
   const planQuery = queryParams.toString() ? `?${queryParams.toString()}` : "";
+  const onboardingUrl = buildAuthFlowUrl("/onboarding/plan", {
+    plan: planParam,
+    interval: intervalParam,
+    currency: currencyParam,
+    domain: domainParam,
+    scanId: scanIdParam,
+  });
+  const loginUrl = buildAuthFlowUrl("/login", {
+    plan: planParam,
+    interval: intervalParam,
+    currency: currencyParam,
+    redirect: redirectParam,
+  });
 
   const [resendCooldown, setResendCooldown] = useState<number>(0);
   const [resendLoading, setResendLoading] = useState<boolean>(false);
@@ -53,16 +84,16 @@ function VerifyEmailContent() {
   useEffect(() => {
     if (!authLoading) {
       if (!user) {
-        router.push("/login");
+        router.push(loginUrl);
       } else if (isEmailVerified) {
         if (onboardingStatus === "pending_plan_selection" || planParam) {
-          router.push(`/onboarding/plan${planQuery}`);
+          router.push(onboardingUrl);
         } else {
           router.push("/dashboard");
         }
       }
     }
-  }, [user, isEmailVerified, onboardingStatus, authLoading, router, planQuery, planParam]);
+  }, [user, isEmailVerified, onboardingStatus, authLoading, router, onboardingUrl, loginUrl, planParam]);
 
   // Cooldown countdown timer
   useEffect(() => {
@@ -95,7 +126,7 @@ function VerifyEmailContent() {
         setSuccessMessage("Your email is already verified! Redirecting to setup...");
         const targetUrl =
           onboardingStatus === "pending_plan_selection" || planParam
-            ? `/onboarding/plan${planQuery}`
+            ? onboardingUrl
             : "/dashboard";
         setTimeout(() => {
           router.push(targetUrl);
@@ -104,7 +135,11 @@ function VerifyEmailContent() {
         return;
       }
 
-      await sendUserEmailVerification(currentUser, { plan: planParam, interval: intervalParam });
+      await sendUserEmailVerification(currentUser, {
+        plan: planParam,
+        interval: intervalParam,
+        currency: currencyParam,
+      });
       setSuccessMessage("A fresh verification link has been sent to your email address.");
       setResendCooldown(60);
     } catch (err: any) {
@@ -141,7 +176,7 @@ function VerifyEmailContent() {
           await reloadUser();
           const targetUrl =
             syncRes?.onboarding_status === "pending_plan_selection" || planParam
-              ? `/onboarding/plan${planQuery}`
+              ? onboardingUrl
               : "/dashboard";
           setTimeout(() => {
             router.push(targetUrl);

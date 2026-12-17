@@ -4,7 +4,7 @@ Scanly API - User & Organization Database Models
 import uuid
 from typing import List, Optional, Dict, Any
 from datetime import datetime, timezone
-from sqlalchemy import String, Boolean, ForeignKey, DateTime, Index, JSON
+from sqlalchemy import String, Boolean, ForeignKey, DateTime, Index, JSON, Integer, CheckConstraint, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.base import Base, TimestampMixin
@@ -17,6 +17,9 @@ class Organization(Base, TimestampMixin):
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     type: Mapped[str] = mapped_column(String(50), default="personal", nullable=False)  # personal, agency
     owner_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True), nullable=True)
+    onboarding_status: Mapped[str] = mapped_column(
+        String(50), default="completed", server_default="completed", nullable=False
+    )
 
     # White Labeling Fields (Agency Plan)
     logo_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
@@ -72,4 +75,41 @@ class OrganizationMember(Base, TimestampMixin):
 
     __table_args__ = (
         Index("ix_org_member_org_user", "organization_id", "user_id", unique=True),
+    )
+
+
+class OrganizationInvitation(Base, TimestampMixin):
+    __tablename__ = "organization_invitations"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    organization_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True)
+    invited_email: Mapped[str] = mapped_column(String(255), nullable=False)
+    role: Mapped[str] = mapped_column(String(50), default="member", nullable=False)  # admin, member, viewer
+    token_hash: Mapped[str] = mapped_column(String(128), unique=True, nullable=False)
+    status: Mapped[str] = mapped_column(String(32), default="pending", nullable=False)  # pending, accepted, revoked, expired
+    invited_by_user_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    accepted_by_user_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    accepted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    resend_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    last_sent_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    organization: Mapped["Organization"] = relationship("Organization")
+    invited_by_user: Mapped[Optional["User"]] = relationship("User", foreign_keys=[invited_by_user_id])
+    accepted_by_user: Mapped[Optional["User"]] = relationship("User", foreign_keys=[accepted_by_user_id])
+
+    __table_args__ = (
+        CheckConstraint("role IN ('admin', 'member', 'viewer')", name="ck_org_invitations_role"),
+        CheckConstraint("status IN ('pending', 'accepted', 'revoked', 'expired')", name="ck_org_invitations_status"),
+        Index("ix_org_invitations_org_status", "organization_id", "status"),
+        Index("ix_org_invitations_email_status", "invited_email", "status"),
+        Index(
+            "uq_org_invitations_pending_org_email",
+            "organization_id",
+            "invited_email",
+            unique=True,
+            postgresql_where=text("status = 'pending'"),
+            sqlite_where=text("status = 'pending'"),
+        ),
     )

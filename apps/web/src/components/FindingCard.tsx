@@ -36,6 +36,8 @@ interface FindingCardProps {
   anchorId?: string;
   domain?: string;
   onOpenAdvisor?: (check: ScanCheck, tab?: "explain" | "fix" | "plan" | "chat") => void;
+  advisorDisabled?: boolean;
+  advisorDisabledReason?: string;
   onRescan?: () => void;
   onUnlock?: () => void;
 }
@@ -192,16 +194,17 @@ export function FindingCard({
   anchorId,
   domain,
   onOpenAdvisor,
+  advisorDisabled = false,
+  advisorDisabledReason = "Complete the security scan before using AI Security Advisor.",
   onRescan,
   onUnlock,
 }: FindingCardProps) {
   const [isExpanded, setIsExpanded] = useState(defaultExpanded || highlighted);
+  const [showTechnicalDetails, setShowTechnicalDetails] = useState(false);
 
   useEffect(() => {
-    if (highlighted) {
-      setIsExpanded(true);
-    }
-  }, [highlighted]);
+    setIsExpanded(defaultExpanded || highlighted);
+  }, [defaultExpanded, highlighted]);
 
   const isPass = check.status === "pass";
   const isUnknown = check.status === "unknown";
@@ -280,8 +283,6 @@ export function FindingCard({
     );
   }
 
-  const [showTechnicalDetails, setShowTechnicalDetails] = useState(false);
-
   return (
     <div
       id={anchorId || `check-${check.id}`}
@@ -309,7 +310,7 @@ export function FindingCard({
             setIsExpanded(!isExpanded);
           }
         }}
-        className="p-4 sm:p-5 flex items-start justify-between cursor-pointer select-none gap-4 hover:bg-slate-50/50 dark:hover:bg-slate-800/40 transition-colors"
+        className="p-4 sm:p-5 flex items-start justify-between cursor-pointer gap-3 sm:gap-4 hover:bg-slate-50/50 dark:hover:bg-slate-800/40 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#0B5ED7]"
       >
         <div className="flex items-start gap-3.5 min-w-0">
           <div className="mt-0.5 shrink-0">
@@ -329,12 +330,12 @@ export function FindingCard({
             <div className="flex flex-wrap items-center gap-2">
               <SeverityBadge status={check.status} severity={check.severity} />
 
-              <span className="text-xs text-slate-400 font-medium">
+              <span className="text-xs text-slate-600 dark:text-slate-400 font-medium">
                 {category}
               </span>
 
               {check.score_impact < 0 && (
-                <span className="text-xs font-semibold text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/60 px-2 py-0.5 rounded border border-red-100 dark:border-red-900/60 font-mono shrink-0">
+                <span className="text-xs font-semibold text-red-700 dark:text-red-400 bg-red-50 dark:bg-red-950/60 px-2 py-0.5 rounded border border-red-200 dark:border-red-900/60 font-mono shrink-0">
                   {check.score_impact} pts
                 </span>
               )}
@@ -355,19 +356,19 @@ export function FindingCard({
         <div className="flex items-center gap-3 shrink-0">
           {check.estimated_fix_minutes > 0 && (
             <span className="hidden sm:inline-flex items-center gap-1 text-xs font-medium text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/80 px-2.5 py-1 rounded-md border border-slate-200/70 dark:border-slate-700">
-              <Clock className="w-3.5 h-3.5 text-slate-400" />
+              <Clock className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" aria-hidden="true" />
               <span>~{check.estimated_fix_minutes} min</span>
             </span>
           )}
-          <div className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
-            {isExpanded ? <ChevronUp className="w-5 h-5" /> : <ChevronDown className="w-5 h-5" />}
+          <div className="text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+            {isExpanded ? <ChevronUp className="w-5 h-5" aria-hidden="true" /> : <ChevronDown className="w-5 h-5" aria-hidden="true" />}
           </div>
         </div>
       </div>
 
       {/* EXPANDED FINDING BODY */}
       {isExpanded && (
-        <div className="px-5 pb-5 pt-3 border-t border-slate-100 dark:border-slate-800 space-y-4 bg-slate-50/30 dark:bg-slate-900/40 text-xs sm:text-sm">
+        <div className="px-4 sm:px-5 pb-4 sm:pb-5 pt-3 border-t border-slate-100 dark:border-slate-800 space-y-4 bg-slate-50/30 dark:bg-slate-900/40 text-xs sm:text-sm min-w-0">
           {/* USER-FACING LAYER: WHY IT MATTERS & RECOMMENDED ACTION */}
           {check.why_it_matters && (
             <div className="space-y-1">
@@ -419,35 +420,35 @@ export function FindingCard({
               <div className="mt-3 bg-white dark:bg-[#0B1220] p-4 rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-2xs space-y-4">
                 {/* Definition / Value Grid */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
-                  <div className="p-2.5 bg-slate-50 dark:bg-slate-800/60 rounded-lg border border-slate-200/60 dark:border-slate-700/60">
-                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Observed finding</span>
+                  <div className="p-2.5 bg-slate-50 dark:bg-slate-800/60 rounded-lg border border-slate-200/60 dark:border-slate-700/60 min-w-0">
+                    <span className="text-[10px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider block">Observed finding</span>
                     <span className="font-medium text-slate-800 dark:text-slate-200 break-words mt-0.5 block">{check.summary || "Gap identified"}</span>
                   </div>
 
-                  <div className="p-2.5 bg-slate-50 dark:bg-slate-800/60 rounded-lg border border-slate-200/60 dark:border-slate-700/60">
-                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Target / Record checked</span>
+                  <div className="p-2.5 bg-slate-50 dark:bg-slate-800/60 rounded-lg border border-slate-200/60 dark:border-slate-700/60 min-w-0">
+                    <span className="text-[10px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider block">Target / Record checked</span>
                     <span className="font-mono text-slate-800 dark:text-slate-200 break-all mt-0.5 block">{domain || check.check_type || "Domain host"}</span>
                   </div>
 
-                  <div className="p-2.5 bg-slate-50 dark:bg-slate-800/60 rounded-lg border border-slate-200/60 dark:border-slate-700/60">
-                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Assessment category</span>
+                  <div className="p-2.5 bg-slate-50 dark:bg-slate-800/60 rounded-lg border border-slate-200/60 dark:border-slate-700/60 min-w-0">
+                    <span className="text-[10px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider block">Assessment category</span>
                     <span className="font-medium text-slate-800 dark:text-slate-200 mt-0.5 block">{category}</span>
                   </div>
 
-                  <div className="p-2.5 bg-slate-50 dark:bg-slate-800/60 rounded-lg border border-slate-200/60 dark:border-slate-700/60">
-                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Severity & score impact</span>
+                  <div className="p-2.5 bg-slate-50 dark:bg-slate-800/60 rounded-lg border border-slate-200/60 dark:border-slate-700/60 min-w-0">
+                    <span className="text-[10px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider block">Severity & score impact</span>
                     <span className="font-mono font-semibold text-slate-800 dark:text-slate-200 mt-0.5 block">
                       {check.severity || check.status} ({check.score_impact} pts)
                     </span>
                   </div>
 
-                  <div className="p-2.5 bg-slate-50 dark:bg-slate-800/60 rounded-lg border border-slate-200/60 dark:border-slate-700/60">
-                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Internal check code</span>
-                    <span className="font-mono text-slate-600 dark:text-slate-400 break-all mt-0.5 block">{check.check_type}</span>
+                  <div className="p-2.5 bg-slate-50 dark:bg-slate-800/60 rounded-lg border border-slate-200/60 dark:border-slate-700/60 min-w-0">
+                    <span className="text-[10px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider block">Internal check code</span>
+                    <span className="font-mono text-slate-700 dark:text-slate-400 break-all mt-0.5 block">{check.check_type}</span>
                   </div>
 
-                  <div className="p-2.5 bg-slate-50 dark:bg-slate-800/60 rounded-lg border border-slate-200/60 dark:border-slate-700/60">
-                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Verification confidence</span>
+                  <div className="p-2.5 bg-slate-50 dark:bg-slate-800/60 rounded-lg border border-slate-200/60 dark:border-slate-700/60 min-w-0">
+                    <span className="text-[10px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider block">Verification confidence</span>
                     <span className="font-mono font-semibold text-slate-800 dark:text-slate-200 mt-0.5 block">
                       {Math.round((check.confidence || 1.0) * 100)}% verified
                     </span>
@@ -461,96 +462,100 @@ export function FindingCard({
                   </h6>
                   <StructuredEvidenceViewer check={check} domain={domain} />
                 </div>
-
-                {/* Contextual actions & Documentation Links */}
-                <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs">
-                  <div className="flex flex-wrap items-center gap-2">
-                    {onOpenAdvisor && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => onOpenAdvisor(check, "explain")}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-50 dark:bg-sky-950/60 hover:bg-sky-100 dark:hover:bg-sky-900/60 text-sky-800 dark:text-sky-300 font-semibold text-xs border border-sky-200 dark:border-sky-800 transition-colors"
-                        >
-                          <Bot className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
-                          <span>Explain with Advisor</span>
-                        </button>
-
-                        {!isPass && (
-                          <button
-                            type="button"
-                            onClick={() => onOpenAdvisor(check, "fix")}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-800 dark:text-indigo-300 font-semibold text-xs border border-indigo-200 dark:border-indigo-800 transition-colors"
-                          >
-                            <Terminal className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
-                            <span>Generate Fix Guide</span>
-                          </button>
-                        )}
-                      </>
-                    )}
-
-                    {onRescan && !isPass && (
-                      <button
-                        type="button"
-                        onClick={onRescan}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-800 dark:text-emerald-300 font-semibold text-xs border border-emerald-200 dark:border-emerald-800 transition-colors"
-                      >
-                        <Play className="w-3 h-3 text-emerald-600 dark:text-emerald-400 fill-current" />
-                        <span>Run Verification Scan</span>
-                      </button>
-                    )}
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-3">
-                    {docResolution.hasDoc && (
-                      <Link
-                        href={docResolution.href}
-                        className="inline-flex items-center gap-1.5 font-semibold text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 hover:underline transition-colors"
-                        title={docResolution.title ? `Read the documentation guide: ${docResolution.title}` : "Documentation Guide"}
-                      >
-                        <BookOpen className="w-3.5 h-3.5 text-sky-500" />
-                        <span>Docs guide</span>
-                        <ArrowRight className="w-3.5 h-3.5 text-sky-500" />
-                      </Link>
-                    )}
-
-                    {docResolution.toolHref && (
-                      <Link
-                        href={docResolution.toolHref}
-                        className="inline-flex items-center gap-1.5 font-medium text-slate-600 dark:text-slate-300 hover:text-sky-600 dark:hover:text-sky-400 hover:underline transition-colors"
-                        title={docResolution.toolLabel || "Launch tool"}
-                      >
-                        <Sliders className="w-3.5 h-3.5 text-slate-400" />
-                        <span>{docResolution.toolLabel || "Tool"}</span>
-                      </Link>
-                    )}
-
-                    {articleResolution.hasArticle && (
-                      <Link
-                        href={articleResolution.href}
-                        className="inline-flex items-center gap-1.5 font-medium text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:underline transition-colors"
-                        title="Read educational blog guide"
-                      >
-                        <span>Learn more</span>
-                      </Link>
-                    )}
-
-                    {!docResolution.hasDoc && !articleResolution.hasArticle && check.documentation_url && (
-                      <a
-                        href={check.documentation_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 font-medium text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:underline"
-                        title="Technical reference documentation"
-                      >
-                        <span>Technical documentation</span>
-                        <ExternalLink className="w-3 h-3" />
-                      </a>
-                    )}
-                  </div>
-                </div>
               </div>
             )}
+          </div>
+
+          {/* Contextual actions & Documentation Links (visible on expand without extra click) */}
+          <div className="pt-3 border-t border-slate-200/60 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div className="flex flex-wrap items-center gap-2">
+              {onOpenAdvisor && (
+                <>
+                  <button
+                    type="button"
+                    disabled={advisorDisabled}
+                    title={advisorDisabled ? advisorDisabledReason : "Explain this finding with AI Security Advisor"}
+                    onClick={() => onOpenAdvisor(check, "explain")}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-50 dark:bg-sky-950/60 hover:bg-sky-100 dark:hover:bg-sky-900/60 text-sky-800 dark:text-sky-300 font-semibold text-xs border border-sky-200 dark:border-sky-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-sky-500"
+                  >
+                    <Bot className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" aria-hidden="true" />
+                    <span>Explain with Advisor</span>
+                  </button>
+
+                  {!isPass && (
+                    <button
+                      type="button"
+                      disabled={advisorDisabled}
+                      title={advisorDisabled ? advisorDisabledReason : "Generate stack-aware AI fix guide"}
+                      onClick={() => onOpenAdvisor(check, "fix")}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-800 dark:text-indigo-300 font-semibold text-xs border border-indigo-200 dark:border-indigo-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-sky-500"
+                    >
+                      <Terminal className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
+                      <span>Generate Fix Guide</span>
+                    </button>
+                  )}
+                </>
+              )}
+
+              {onRescan && !isPass && (
+                <button
+                  type="button"
+                  onClick={onRescan}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-800 dark:text-emerald-300 font-semibold text-xs border border-emerald-200 dark:border-emerald-800 transition-colors"
+                >
+                  <Play className="w-3 h-3 text-emerald-600 dark:text-emerald-400 fill-current" />
+                  <span>Run Verification Scan</span>
+                </button>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              {docResolution.hasDoc && (
+                <Link
+                  href={docResolution.href}
+                  className="inline-flex items-center gap-1.5 font-semibold text-[#0B5ED7] dark:text-sky-400 hover:text-[#094DB5] dark:hover:text-sky-300 hover:underline transition-colors"
+                  title={docResolution.title ? `Read the documentation guide: ${docResolution.title}` : "Documentation Guide"}
+                >
+                  <BookOpen className="w-3.5 h-3.5 text-[#0B5ED7] dark:text-sky-400" aria-hidden="true" />
+                  <span>Docs guide</span>
+                  <ArrowRight className="w-3.5 h-3.5 text-[#0B5ED7] dark:text-sky-400" aria-hidden="true" />
+                </Link>
+              )}
+
+              {docResolution.toolHref && (
+                <Link
+                  href={docResolution.toolHref}
+                  className="inline-flex items-center gap-1.5 font-medium text-slate-600 dark:text-slate-300 hover:text-sky-600 dark:hover:text-sky-400 hover:underline transition-colors"
+                  title={docResolution.toolLabel || "Launch tool"}
+                >
+                  <Sliders className="w-3.5 h-3.5 text-slate-400" />
+                  <span>{docResolution.toolLabel || "Tool"}</span>
+                </Link>
+              )}
+
+              {articleResolution.hasArticle && (
+                <Link
+                  href={articleResolution.href}
+                  className="inline-flex items-center gap-1.5 font-medium text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:underline transition-colors"
+                  title="Read educational blog guide"
+                >
+                  <span>Learn more</span>
+                </Link>
+              )}
+
+              {!docResolution.hasDoc && !articleResolution.hasArticle && check.documentation_url && (
+                <a
+                  href={check.documentation_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 font-medium text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:underline"
+                  title="Technical reference documentation"
+                >
+                  <span>Technical documentation</span>
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              )}
+            </div>
           </div>
         </div>
       )}

@@ -309,8 +309,8 @@ export const INR_PRICING_PLANS: PlanPricingItem[] = [
       "Bulk CSV import & export",
       "Deep Scan F1–F8 assessment (up to 100 pages)",
       "365-Day history retention",
-      "Instant security change notifications",
-      "Dedicated scan infrastructure",
+      "Dedicated agency support",
+      "Priority scan queue",
     ],
     differentiators: [
       "Custom white-label PDF branding",
@@ -660,6 +660,39 @@ export const PRICING_COMPARISON_CATEGORIES: ComparisonCategory[] = [
   },
 ];
 
+export function getPricingComparisonCategories(
+  currency: "inr" | "usd" = "usd"
+): ComparisonCategory[] {
+  const isInr = currency === "inr";
+  return PRICING_COMPARISON_CATEGORIES.map((cat, idx) => {
+    if (idx !== 0 || !isInr) return cat;
+    return {
+      ...cat,
+      features: cat.features.map((feat) => {
+        if (feat.name === "Monthly price") {
+          return {
+            ...feat,
+            free: "₹0",
+            basic: "₹799/mo",
+            pro: "₹3,999/mo",
+            agency: "₹7,999/mo",
+          };
+        }
+        if (feat.name === "Annual payment") {
+          return {
+            ...feat,
+            free: "Free",
+            basic: "₹7,990/yr (₹666/mo)",
+            pro: "₹39,990/yr (₹3,333/mo)",
+            agency: "₹79,990/yr (₹6,666/mo)",
+          };
+        }
+        return feat;
+      }),
+    };
+  });
+}
+
 export const PLAN_DIFFERENCES = [
   {
     plan: "Free",
@@ -709,7 +742,7 @@ export const SECURITY_TRANSPARENCY_ITEMS = [
   {
     title: "Secure payments",
     description:
-      "Payments are processed through Stripe's secure payment infrastructure. SiteSecura does not store raw credit card details.",
+      "Payments are processed securely through Razorpay (for INR) and Dodo Payments (for USD). SiteSecura does not store raw credit card details.",
   },
   {
     title: "Clear usage limits",
@@ -719,7 +752,7 @@ export const SECURITY_TRANSPARENCY_ITEMS = [
   {
     title: "Subscription management",
     description:
-      "Manage eligible subscription changes, payment methods, and cancellations using the self-service Stripe billing portal.",
+      "Manage eligible subscription status, renewals, and cancellations directly from your SiteSecura Billing dashboard or supported provider portal.",
   },
 ];
 
@@ -734,7 +767,7 @@ export const PRICING_PAGE_FAQS = [
   },
   {
     q: "Can I change my plan later?",
-    a: "Yes, where supported by your current subscription and billing configuration. Upgrades, downgrades, and their effective dates depend on your subscription state and Stripe billing rules.",
+    a: "Yes, where supported by your current subscription, currency, and billing configuration. Upgrades and plan changes depend on your subscription state and active payment gateway rules.",
   },
   {
     q: "What happens when I reach my monthly scan limit?",
@@ -768,7 +801,7 @@ export const PRICING_PAGE_FAQS = [
   },
   {
     q: "Are payments secure?",
-    a: "Payments are handled through the existing Stripe payment integration. Available payment methods depend on the checkout configuration and your location.",
+    a: "Payments are processed securely through Razorpay (for INR transactions) and Dodo Payments (for USD international transactions). Available payment methods depend on your selected billing currency and region.",
   },
   {
     q: "What happens to my data if I downgrade?",

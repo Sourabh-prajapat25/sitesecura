@@ -26,37 +26,17 @@ import {
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { JsonLd } from "@/components/JsonLd";
-import { getSiteUrl } from "@/lib/seo";
+import { getSiteUrl, buildSocialMetadata } from "@/lib/seo";
 
 export function generateMetadata(): Metadata {
-  const siteUrl = getSiteUrl();
-  const title = "Free Website Security Tools | SSL, DNS & Header Checkers | SiteSecura";
-  const description =
-    "Check your website's security configuration with practical tools for SSL/TLS, DNS, security headers, email authentication and more.";
-  const canonical = `${siteUrl}/tools`;
-
-  return {
-    title: {
-      absolute: title,
-    },
-    description,
-    alternates: {
-      canonical,
-    },
-    openGraph: {
-      title,
-      description,
-      url: canonical,
-      siteName: "SiteSecura",
-      locale: "en_US",
-      type: "website",
-    },
-    twitter: {
-      card: "summary_large_image",
-      title,
-      description,
-    },
-  };
+  return buildSocialMetadata({
+    title: "Free Website Security Tools | SSL, DNS & Header Checkers | SiteSecura",
+    description:
+      "Check your website's security configuration with practical tools for SSL/TLS, DNS, security headers, email authentication and more.",
+    path: "/tools",
+    preset: "scanner",
+    absoluteTitle: true,
+  });
 }
 
 interface ToolDefinition {
@@ -193,7 +173,7 @@ export default function ToolsDirectoryPage() {
       {
         "@type": "ListItem",
         position: 2,
-        name: "Security Tools",
+        name: "Tools",
         item: `${siteUrl}/tools`,
       },
     ],

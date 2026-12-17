@@ -33,7 +33,7 @@ export function WebsiteBadgeSelector({
         </p>
       </div>
 
-      <div className="relative min-w-[260px] sm:max-w-xs w-full sm:w-auto">
+      <div className="relative w-full sm:min-w-[260px] sm:max-w-xs sm:w-auto">
         <div className="relative">
           <select
             id="website-badge-select"

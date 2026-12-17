@@ -138,7 +138,7 @@ export function WebsiteHeader({
     <div className="bg-white dark:bg-[#111C2E] rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 sm:p-6 shadow-xs">
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
         {/* Left: Back & Target Info */}
-        <div className="flex items-start gap-4">
+        <div className="flex items-start gap-3 sm:gap-4 min-w-0">
           <Link
             href="/dashboard/websites"
             aria-label="Back to all websites"
@@ -165,7 +165,7 @@ export function WebsiteHeader({
                 href={`https://${website.normalized_domain}`}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1.5 text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 hover:underline font-mono"
+                className="inline-flex items-center gap-1.5 text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 hover:underline font-mono break-all"
               >
                 <span>https://{website.normalized_domain}</span>
                 <ExternalLink className="w-3 h-3" />
@@ -192,7 +192,7 @@ export function WebsiteHeader({
         </div>
 
         {/* Right: Actions */}
-        <div className="flex items-center gap-2.5 sm:self-center shrink-0">
+        <div className="flex flex-wrap items-center gap-2.5 sm:self-center">
           {latestScan && (
             <button
               type="button"

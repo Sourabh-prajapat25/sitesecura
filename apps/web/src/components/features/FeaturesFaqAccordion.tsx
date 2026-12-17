@@ -22,7 +22,7 @@ export function FeaturesFaqAccordion({ faqs = FEATURES_PAGE_FAQS }: { faqs?: Fea
         return (
           <div
             key={idx}
-            className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden transition-colors"
+            className="bg-white rounded-2xl border border-[#DCE7F5] shadow-[0_8px_24px_-16px_rgba(11,23,51,0.08)] overflow-hidden transition-colors hover:border-[#93BDF8]"
           >
             <button
               type="button"
@@ -30,18 +30,19 @@ export function FeaturesFaqAccordion({ faqs = FEATURES_PAGE_FAQS }: { faqs?: Fea
               onClick={() => toggle(idx)}
               aria-expanded={isOpen}
               aria-controls={panelId}
-              className="w-full text-left px-6 py-4.5 sm:py-5 flex items-center justify-between gap-4 font-bold text-sm sm:text-base text-slate-900 dark:text-white hover:text-sky-600 dark:hover:text-sky-400 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-inset"
+              className="w-full min-h-[56px] text-left px-5 sm:px-6 py-4 flex items-center justify-between gap-4 font-bold text-sm sm:text-base text-[#0B1733] hover:text-[#0866E9] transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0866E9] focus-visible:ring-inset"
             >
-              <span className="flex items-center gap-3">
-                <span className="text-sky-600 dark:text-sky-400 font-mono text-xs">
+              <span className="flex items-center gap-3 min-w-0">
+                <span className="text-[#0866E9] font-mono text-xs shrink-0">
                   {idx < 9 ? `0${idx + 1}.` : `${idx + 1}.`}
                 </span>
                 <span>{faq.question}</span>
               </span>
               <ChevronDown
-                className={`w-4 h-4 text-slate-400 shrink-0 transition-transform duration-200 motion-reduce:transition-none ${
-                  isOpen ? "rotate-180 text-sky-600 dark:text-sky-400" : ""
+                className={`w-4 h-4 text-[#64748B] shrink-0 transition-transform duration-200 motion-reduce:transition-none ${
+                  isOpen ? "rotate-180 text-[#0866E9]" : ""
                 }`}
+                aria-hidden="true"
               />
             </button>
             {isOpen && (
@@ -49,7 +50,7 @@ export function FeaturesFaqAccordion({ faqs = FEATURES_PAGE_FAQS }: { faqs?: Fea
                 id={panelId}
                 role="region"
                 aria-labelledby={btnId}
-                className="px-6 pb-5 pt-1 text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed border-t border-slate-100 dark:border-slate-800"
+                className="px-5 sm:px-6 pb-5 pt-2 text-xs sm:text-sm text-[#475569] leading-relaxed border-t border-[#DCE7F5]/70"
               >
                 {faq.answer}
               </div>

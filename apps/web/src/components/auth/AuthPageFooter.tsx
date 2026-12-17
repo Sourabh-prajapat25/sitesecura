@@ -3,18 +3,20 @@
 import React from "react";
 import Link from "next/link";
 
+import { buildAuthFlowUrl } from "@/lib/currency";
+
 export interface AuthPageFooterProps {
   mode: "login" | "register" | "forgot-password" | "verify";
   redirect?: string | null;
+  currency?: string | null;
+  plan?: string | null;
+  interval?: string | null;
 }
 
-export function AuthPageFooter({ mode, redirect }: AuthPageFooterProps) {
-  const registerHref = redirect
-    ? `/register?redirect=${encodeURIComponent(redirect)}`
-    : "/register";
-  const loginHref = redirect
-    ? `/login?redirect=${encodeURIComponent(redirect)}`
-    : "/login";
+export function AuthPageFooter({ mode, redirect, currency, plan, interval }: AuthPageFooterProps) {
+  const shared = { redirect, currency, plan, interval };
+  const registerHref = buildAuthFlowUrl("/register", shared);
+  const loginHref = buildAuthFlowUrl("/login", shared);
 
   return (
     <div className="mt-6 pt-6 border-t border-slate-100 text-center space-y-3">
@@ -46,7 +48,7 @@ export function AuthPageFooter({ mode, redirect }: AuthPageFooterProps) {
           <>
             Remembered your password?{" "}
             <Link
-              href="/login"
+              href={loginHref}
               className="font-bold text-sky-600 hover:text-sky-700 underline underline-offset-2 transition-colors"
             >
               Back to Sign in
@@ -57,7 +59,7 @@ export function AuthPageFooter({ mode, redirect }: AuthPageFooterProps) {
           <>
             Want to use another account?{" "}
             <Link
-              href="/login"
+              href={loginHref}
               className="font-bold text-sky-600 hover:text-sky-700 underline underline-offset-2 transition-colors"
             >
               Sign in with different email

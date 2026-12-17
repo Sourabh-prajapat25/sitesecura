@@ -88,7 +88,7 @@ export default function AdminWebsitesPage() {
   return (
     <AdminLayout>
       <div className="space-y-6">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold text-white tracking-tight">Websites Registry</h1>
             <p className="text-xs text-slate-400 mt-1">
@@ -106,8 +106,8 @@ export default function AdminWebsitesPage() {
         </div>
 
         {/* Search */}
-        <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800 flex items-center justify-between gap-4">
-          <form onSubmit={handleSearch} className="relative flex-1 max-w-md">
+        <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800 flex flex-wrap items-center justify-between gap-4">
+          <form onSubmit={handleSearch} className="relative flex-1 min-w-0 sm:min-w-[240px] w-full sm:w-auto max-w-md">
             <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
@@ -146,9 +146,11 @@ export default function AdminWebsitesPage() {
                 ) : (
                   websites.map((w) => (
                     <tr key={w.id} className="hover:bg-slate-900/50 transition-colors">
-                      <td className="py-3.5 px-5 font-mono text-white flex items-center gap-2">
-                        <Globe className="w-4 h-4 text-emerald-400" />
-                        <span className="font-semibold">{w.domain}</span>
+                      <td className="py-3.5 px-5 font-mono text-white">
+                        <div className="flex items-center gap-2 whitespace-nowrap">
+                          <Globe className="w-4 h-4 text-emerald-400 shrink-0" />
+                          <span className="font-semibold">{w.domain}</span>
+                        </div>
                       </td>
                       <td className="py-3.5 px-5 text-slate-300">
                         {w.organization_name}
@@ -227,7 +229,7 @@ export default function AdminWebsitesPage() {
 
           {/* Pagination */}
           {total > limit && (
-            <div className="p-4 border-t border-slate-800 flex items-center justify-between text-xs text-slate-400">
+            <div className="p-4 border-t border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-400">
               <button
                 disabled={page === 0}
                 onClick={() => setPage(page - 1)}
@@ -252,8 +254,12 @@ export default function AdminWebsitesPage() {
 
       {/* Delete Confirmation Modal */}
       {websiteToDelete && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-slate-950 border border-red-900 p-6 rounded-2xl max-w-md w-full space-y-4 shadow-2xl">
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <div className="bg-slate-950 border border-red-900 p-5 sm:p-6 rounded-2xl max-w-md w-full max-h-[90vh] overflow-y-auto space-y-4 shadow-2xl">
             <div className="flex items-center gap-3 text-red-400">
               <AlertCircle className="w-6 h-6 shrink-0" />
               <h3 className="font-bold text-white text-base">Remove Registered Website</h3>

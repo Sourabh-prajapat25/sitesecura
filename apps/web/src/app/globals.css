@@ -21,6 +21,19 @@
   --input: 214.3 31.8% 91.4%;
   --ring: 199 89% 48%;
   --radius: 0.75rem;
+
+  /* Public homepage light-theme design tokens (scoped to homepage components) */
+  --home-background-start: #EAF2FF;
+  --home-background-middle: #F3F7FF;
+  --home-background-end: #E4EEFF;
+  --home-primary: #0866E9;
+  --home-primary-hover: #0652BD;
+  --home-heading: #0B1733;
+  --home-body: #475569;
+  --home-card: #FFFFFF;
+  --home-border: #DCE7F5;
+  --home-success: #16A34A;
+  --home-warning: #F59E0B;
 }
 
 .dark {
@@ -120,6 +133,85 @@ body {
   animation: heroGlowPulse 12s ease-in-out infinite;
 }
 
+/* Homepage light-theme foundation & LCP-safe hero motion */
+.home-hero-surface {
+  background: linear-gradient(
+    135deg,
+    var(--home-background-start) 0%,
+    var(--home-background-middle) 50%,
+    var(--home-background-end) 100%
+  );
+}
+
+.dashboard-preview-frame {
+  background: var(--home-card);
+  border: 1px solid var(--home-border);
+  border-radius: 20px;
+  box-shadow: 0 22px 54px -18px rgba(11, 23, 51, 0.16);
+}
+
+/* Scoped dark cybersecurity palette for Homepage Dashboard Showcase illustration */
+.dashboard-showcase-dark {
+  --dashboard-bg: #081426;
+  --dashboard-surface: #0D1B30;
+  --dashboard-card: #12243B;
+  --dashboard-card-hover: #182D48;
+  --dashboard-border: #263B56;
+  --dashboard-heading: #F8FAFC;
+  --dashboard-text: #CBD5E1;
+  --dashboard-muted: #94A3B8;
+  --dashboard-primary: #3B82F6;
+  --dashboard-primary-soft: #1E40AF;
+  --dashboard-success: #22C55E;
+  --dashboard-warning: #F59E0B;
+  --dashboard-danger: #EF4444;
+  background-color: var(--dashboard-bg);
+  border-color: var(--dashboard-border);
+}
+
+.home-accordion-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+  opacity: 0;
+}
+
+.home-accordion-panel[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.home-accordion-inner {
+  overflow: hidden;
+}
+
+@keyframes homeHeroSlide {
+  from {
+    transform: translateY(8px);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+.home-hero-enter {
+  opacity: 1;
+  animation: homeHeroSlide 0.45s cubic-bezier(0.16, 1, 0.3, 1) 0ms both;
+}
+
+@keyframes homeAmbientFloat {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(12px, -10px, 0) scale(1.03);
+  }
+}
+
+.home-hero-float {
+  animation: homeAmbientFloat 14s ease-in-out infinite;
+}
+
 /* Hero Typography: Controlled Two-Line Presentation */
 .hero-title {
   font-size: clamp(28px, 7.5vw, 44px);
@@ -171,6 +263,13 @@ body {
 
 html {
   scroll-behavior: smooth;
+  scroll-padding-top: 5rem;
+}
+
+@media (min-width: 640px) {
+  html {
+    scroll-padding-top: 5.5rem;
+  }
 }
 
 /* Lightweight scroll reveal utility with progressive enhancement */
@@ -229,9 +328,38 @@ html {
 .js-reveal-ready .revealed .reveal-card:nth-child(8),
 .js-reveal-ready .reveal-card:nth-child(8).revealed { transition-delay: 400ms; }
 
+@keyframes indeterminate-scan {
+  0% {
+    transform: translateX(-100%);
+  }
+  50% {
+    transform: translateX(120%);
+  }
+  100% {
+    transform: translateX(300%);
+  }
+}
+
+.animate-indeterminate-scan {
+  animation: indeterminate-scan 1.8s infinite ease-in-out;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto !important;
+  }
+  .animate-indeterminate-scan {
+    animation: none !important;
+    transform: translateX(75%) !important;
   }
   .animate-hero-eyebrow,
   .animate-hero-h1,
@@ -239,6 +367,9 @@ html {
   .animate-hero-form,
   .animate-hero-trust,
   .animate-hero-glow,
+  .home-hero-enter,
+  .home-hero-float,
+  .home-accordion-panel,
   .reveal-on-scroll,
   .reveal-card {
     animation: none !important;

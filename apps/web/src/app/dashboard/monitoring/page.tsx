@@ -1,466 +1,521 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import Link from "next/link";
-import {
-  Activity,
-  ShieldCheck,
-  Clock,
-  Bell,
-  CheckCircle2,
-  AlertTriangle,
-  PauseCircle,
-  RefreshCw,
-  ExternalLink,
-  ChevronRight,
-  ShieldAlert,
-  Calendar,
-} from "lucide-react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Activity, Calendar, CheckCircle2, PauseCircle } from "lucide-react";
 import { DashboardLayout } from "@/components/DashboardLayout";
-import { PageHeader, EmptyState } from "@/components/EmptyState";
 import { UpgradeModal } from "@/components/UpgradeModal";
 import { LockedFeaturePreview } from "@/components/LockedFeaturePreview";
-import { api } from "@/lib/api";
-import { Website } from "@/types";
+import { DashboardMetricCard } from "@/components/dashboard/DashboardMetricCard";
+import { RecentSecurityAlerts } from "@/components/dashboard/RecentSecurityAlerts";
+import {
+  DashboardLoadError,
+  DashboardLoadErrorBanner,
+  extractDashboardLoadError,
+} from "@/components/dashboard/DashboardLoadErrorBanner";
+import { MonitoringHeader } from "@/components/monitoring/MonitoringHeader";
+import { MonitoringCoverage } from "@/components/monitoring/MonitoringCoverage";
+import { MonitoringToolbar } from "@/components/monitoring/MonitoringToolbar";
+import { MonitoringPortfolio } from "@/components/monitoring/MonitoringPortfolio";
+import { MonitoringActivity } from "@/components/monitoring/MonitoringActivity";
+import {
+  ConfigureMonitoringModal,
+  PauseMonitoringModal,
+} from "@/components/monitoring/MonitoringModals";
 import { useAuth } from "@/components/auth/AuthProvider";
-import { canAccessMonitoring } from "@/lib/entitlements";
 import { useToast } from "@/components/ui/Toast";
+import { api } from "@/lib/api";
+import { canAccessMonitoring } from "@/lib/entitlements";
+import { paginateWebsites } from "@/lib/websites";
+import {
+  filterAndSortMonitoredWebsites,
+  getMonitoringFilterCounts,
+  type MonitoringFilterKey,
+  type MonitoringSortKey,
+} from "@/lib/monitoring";
+import type { MonitoringOverviewResponse, Website } from "@/types";
+
+const PAGE_SIZE = 10;
+
+const EMPTY_SUMMARY = {
+  total_registered_websites: 0,
+  total_monitored_configured: 0,
+  monitoring_active: 0,
+  monitoring_paused: 0,
+  monitoring_failing: 0,
+  not_enrolled: 0,
+  upcoming_scheduled_scans: 0,
+  coverage_percent: 0,
+};
 
 export default function MonitoringPage() {
-  const { isAuthenticated, loading: authLoading, plan } = useAuth();
+  const { isAuthenticated, loading: authLoading, plan, profile } = useAuth();
   const { toast } = useToast();
-  const [websites, setWebsites] = useState<Website[]>([]);
-  const [upgradeModalOpen, setUpgradeModalOpen] = useState(false);
+
+  const [overview, setOverview] = useState<MonitoringOverviewResponse | null>(null);
   const [loading, setLoading] = useState(true);
-  const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState<DashboardLoadError | null>(null);
 
-  const isLocked = !canAccessMonitoring(plan);
+  // Filter / Search / Sort / Pagination states
+  const [searchQuery, setSearchQuery] = useState("");
+  const [activeFilter, setActiveFilter] = useState<MonitoringFilterKey>("all");
+  const [sortBy, setSortBy] = useState<MonitoringSortKey>("name");
+  const [page, setPage] = useState(1);
 
-  const loadWebsites = async () => {
-    try {
-      const sites = await api.getWebsites();
-      setWebsites(sites);
-    } catch (err) {
-      console.error("Failed to load monitored websites:", err);
-    } finally {
-      setLoading(false);
-    }
-  };
+  // Action & Modal states
+  const [busyWebsiteId, setBusyWebsiteId] = useState<string | null>(null);
+  const [configureOpen, setConfigureOpen] = useState(false);
+  const [configureSite, setConfigureSite] = useState<Website | null>(null);
+  const [pauseTarget, setPauseTarget] = useState<Website | null>(null);
+  const [upgradeModalOpen, setUpgradeModalOpen] = useState(false);
+
+  const abortRef = useRef<AbortController | null>(null);
+  const requestSeqRef = useRef(0);
+
+  const loadOverview = useCallback(
+    async (options?: { background?: boolean }) => {
+      if (!isAuthenticated) return;
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+      const seq = ++requestSeqRef.current;
+
+      if (options?.background) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+      }
+      setLoadError(null);
+
+      try {
+        const res = await api.getMonitoringOverview(controller.signal);
+        if (controller.signal.aborted || requestSeqRef.current !== seq) {
+          return;
+        }
+        setOverview(res);
+      } catch (err: unknown) {
+        if (
+          controller.signal.aborted ||
+          requestSeqRef.current !== seq ||
+          (err instanceof Error && err.name === "AbortError")
+        ) {
+          return;
+        }
+        setLoadError(
+          extractDashboardLoadError(err, "Failed to load continuous monitoring workspace.")
+        );
+      } finally {
+        if (!controller.signal.aborted && requestSeqRef.current === seq) {
+          setLoading(false);
+          setRefreshing(false);
+        }
+      }
+    },
+    [isAuthenticated]
+  );
 
   useEffect(() => {
     if (!authLoading && isAuthenticated) {
-      loadWebsites();
+      loadOverview();
     }
-  }, [authLoading, isAuthenticated]);
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, [authLoading, isAuthenticated, loadOverview]);
 
-  const handleToggleMonitoring = async (website: Website) => {
-    if (isLocked) {
+  const effectivePlan = overview?.plan || plan;
+  const monitoringAllowed = overview ? overview.monitoring_allowed : canAccessMonitoring(plan);
+  const canMutate = (profile?.role || "").toLowerCase() !== "viewer";
+  const websites = useMemo(() => overview?.websites ?? [], [overview]);
+  const summary = overview?.summary ?? EMPTY_SUMMARY;
+  const recentActivity = overview?.recent_activity ?? [];
+  const monitoringAlerts = overview?.monitoring_alerts ?? [];
+
+  const filterCounts = useMemo(() => getMonitoringFilterCounts(websites), [websites]);
+
+  const filteredAndSorted = useMemo(
+    () =>
+      filterAndSortMonitoredWebsites(websites, {
+        query: searchQuery,
+        filter: activeFilter,
+        sort: sortBy,
+      }),
+    [websites, searchQuery, activeFilter, sortBy]
+  );
+
+  const pagination = useMemo(
+    () => paginateWebsites(filteredAndSorted, page, PAGE_SIZE),
+    [filteredAndSorted, page]
+  );
+
+  useEffect(() => {
+    if (page !== pagination.page) {
+      setPage(pagination.page);
+    }
+  }, [page, pagination.page]);
+
+  // Real Monitoring Operations
+  const handleSaveSchedule = async (
+    site: Website,
+    frequency: "weekly" | "daily",
+    mode: "enable" | "update"
+  ) => {
+    if (!monitoringAllowed) {
       setUpgradeModalOpen(true);
       return;
     }
-    setActionLoadingId(website.id);
+    if (busyWebsiteId === site.id) return;
+    setBusyWebsiteId(site.id);
+
     try {
-      if (website.monitoring_enabled) {
-        await api.disableWebsiteMonitoring(website.id);
-        toast.info("Monitoring Paused", `Continuous scanning disabled for ${website.domain}.`);
+      if (mode === "enable") {
+        await api.enableWebsiteMonitoring(site.id, frequency);
+        toast.success(
+          "Monitoring Enabled",
+          `Scheduled ${frequency} security scans for ${site.normalized_domain}.`
+        );
       } else {
-        await api.enableWebsiteMonitoring(website.id, "weekly");
-        toast.success("Monitoring Activated", `Continuous weekly scanning enabled for ${website.domain}.`);
+        await api.updateWebsiteMonitoring(site.id, { frequency });
+        toast.success(
+          "Schedule Updated",
+          `Monitoring cadence updated to ${frequency} for ${site.normalized_domain}.`
+        );
       }
-      await loadWebsites();
-    } catch (err: any) {
-      toast.error("Update Failed", err.message || "Failed to update monitoring status.");
+      await loadOverview({ background: true });
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error && err.message ? err.message : "Failed to save monitoring settings.";
+      toast.error("Update Failed", msg);
+      throw err;
     } finally {
-      setActionLoadingId(null);
+      setBusyWebsiteId(null);
     }
   };
 
-  const handleChangeFrequency = async (website: Website, freq: "weekly" | "daily") => {
-    if (isLocked) {
+  const handleConfirmPause = async (site: Website) => {
+    if (busyWebsiteId === site.id) return;
+    setBusyWebsiteId(site.id);
+    try {
+      await api.updateWebsiteMonitoring(site.id, { is_active: false });
+      toast.info(
+        "Monitoring Paused",
+        `Paused scheduled scans for ${site.normalized_domain}. Configuration and history were preserved.`
+      );
+      await loadOverview({ background: true });
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error && err.message ? err.message : "Failed to pause monitoring.";
+      toast.error("Pause Failed", msg);
+      throw err;
+    } finally {
+      setBusyWebsiteId(null);
+    }
+  };
+
+  const handleResume = async (site: Website) => {
+    if (!monitoringAllowed) {
       setUpgradeModalOpen(true);
       return;
     }
-    setActionLoadingId(website.id);
+    if (busyWebsiteId === site.id) return;
+    setBusyWebsiteId(site.id);
     try {
-      await api.updateWebsiteMonitoring(website.id, { frequency: freq });
-      await loadWebsites();
-      toast.success("Cadence Updated", `Continuous scan cadence set to ${freq} for ${website.domain}.`);
-    } catch (err: any) {
-      toast.error("Update Failed", err.message || "Failed to update schedule frequency.");
+      await api.updateWebsiteMonitoring(site.id, { is_active: true });
+      toast.success(
+        "Monitoring Resumed",
+        `Resumed continuous scans for ${site.normalized_domain}.`
+      );
+      await loadOverview({ background: true });
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error && err.message ? err.message : "Failed to resume monitoring.";
+      toast.error("Resume Failed", msg);
     } finally {
-      setActionLoadingId(null);
+      setBusyWebsiteId(null);
     }
   };
 
-  const activeCount = websites.filter((w) => w.monitoring_enabled).length;
+  const isErrorState = Boolean(loadError) && !loading && !overview;
 
   return (
     <DashboardLayout>
       <div className="space-y-6">
-        <PageHeader
-          title="Automated Background Monitoring"
-          description="Continuous scheduled scans alert you before SSL certificates expire or when configuration changes drop your score."
+        <MonitoringHeader
+          plan={effectivePlan}
+          monitoringAllowed={monitoringAllowed}
+          maxFrequency={overview?.max_frequency}
+          usedWebsites={overview?.used_websites ?? websites.length}
+          maxWebsites={overview?.max_websites ?? 1}
+          hasWebsites={websites.length > 0}
+          canMutate={canMutate}
+          refreshing={refreshing}
+          onRefresh={() => loadOverview({ background: Boolean(overview) })}
+          onOpenConfigure={() => {
+            setConfigureSite(null);
+            setConfigureOpen(true);
+          }}
+          onOpenUpgrade={() => setUpgradeModalOpen(true)}
         />
 
-        {isLocked ? (
+        {loadError && !loading && (
+          <DashboardLoadErrorBanner
+            title="Unable to load monitoring workspace"
+            error={loadError}
+            onRetry={() => loadOverview()}
+          />
+        )}
+
+        {!monitoringAllowed && !loading ? (
           <LockedFeaturePreview
             icon={Activity}
-            badgeText="Premium Feature"
-            title="Automated Monitoring"
-            description="Continuously monitor your websites and get alerted when security configurations change, certificates approach expiration, or your security posture drops."
-            ctaText="Upgrade to Pro"
+            badgeText="Basic+ Feature"
+            title="Continuous Automated Monitoring"
+            description="Schedule weekly or daily automated posture scans, track SSL certificate expiration thresholds, and receive change-detection alerts."
+            ctaText="Upgrade Plan"
             onUpgrade={() => setUpgradeModalOpen(true)}
           >
-            {/* Realistic Monitoring UI Preview */}
-            <div className="p-6 space-y-6">
-              {/* 1. Metric Cards */}
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                <div className="bg-slate-50/80 dark:bg-slate-800/40 p-4 rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-1">
-                  <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider">SSL Status</span>
-                    <ShieldCheck className="w-4 h-4 text-emerald-500" />
-                  </div>
-                  <p className="text-xl font-bold text-slate-900 dark:text-white">Healthy</p>
-                  <p className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium">82 days until renewal</p>
-                </div>
-
-                <div className="bg-slate-50/80 dark:bg-slate-800/40 p-4 rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-1">
-                  <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider">Security Score</span>
-                    <Activity className="w-4 h-4 text-sky-500" />
-                  </div>
-                  <p className="text-xl font-bold text-slate-900 dark:text-white">94 / 100</p>
-                  <p className="text-[11px] text-sky-600 dark:text-sky-400 font-medium">+3 pts this month</p>
-                </div>
-
-                <div className="bg-slate-50/80 dark:bg-slate-800/40 p-4 rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-1">
-                  <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider">Last Check</span>
-                    <Clock className="w-4 h-4 text-slate-400" />
-                  </div>
-                  <p className="text-xl font-bold text-slate-900 dark:text-white">12 min ago</p>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">Next scheduled in 2h 48m</p>
-                </div>
-
-                <div className="bg-slate-50/80 dark:bg-slate-800/40 p-4 rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-1">
-                  <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider">Alerts</span>
-                    <Bell className="w-4 h-4 text-amber-500" />
-                  </div>
-                  <p className="text-xl font-bold text-slate-900 dark:text-white">2 Active</p>
-                  <p className="text-[11px] text-amber-600 dark:text-amber-400 font-medium">0 Critical • 2 Warnings</p>
-                </div>
-              </div>
-
-              {/* 2. Security Health Trend Sparkline / Chart */}
-              <div className="bg-slate-50/80 dark:bg-slate-800/40 p-5 rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-3">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">Security Health History</h4>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">Automated baseline comparison across continuous scans</p>
-                  </div>
-                  <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-2.5 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800">
-                    99.4% Posture Uptime
+            <div className="p-6 space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)] p-4">
+                  <span className="text-[11px] font-semibold uppercase text-[var(--dashboard-text-muted)]">
+                    Registered Websites
                   </span>
+                  <p className="text-xl font-bold text-[var(--dashboard-text-primary)] mt-1">
+                    {summary.total_registered_websites}
+                  </p>
                 </div>
-
-                {/* SVG Trend Line Visual */}
-                <div className="h-28 w-full pt-2 flex flex-col justify-between">
-                  <svg className="w-full h-20 overflow-visible" viewBox="0 0 600 80" fill="none">
-                    <defs>
-                      <linearGradient id="monGrad" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#0284c7" stopOpacity="0.25" />
-                        <stop offset="100%" stopColor="#0284c7" stopOpacity="0" />
-                      </linearGradient>
-                    </defs>
-                    <path
-                      d="M 0 55 C 50 50, 100 60, 150 45 C 200 30, 250 48, 300 35 C 350 22, 400 38, 450 20 C 500 12, 550 18, 600 10"
-                      stroke="#0284c7"
-                      strokeWidth="2.5"
-                      strokeLinecap="round"
-                    />
-                    <path
-                      d="M 0 55 C 50 50, 100 60, 150 45 C 200 30, 250 48, 300 35 C 350 22, 400 38, 450 20 C 500 12, 550 18, 600 10 L 600 80 L 0 80 Z"
-                      fill="url(#monGrad)"
-                    />
-                    <circle cx="600" cy="10" r="4" fill="#0284c7" />
-                  </svg>
-                  <div className="flex justify-between text-[10px] text-slate-400 dark:text-slate-500 font-medium px-1">
-                    <span>Mon</span>
-                    <span>Tue</span>
-                    <span>Wed</span>
-                    <span>Thu</span>
-                    <span>Fri</span>
-                    <span>Sat</span>
-                    <span>Sun</span>
-                  </div>
+                <div className="rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)] p-4">
+                  <span className="text-[11px] font-semibold uppercase text-[var(--dashboard-text-muted)]">
+                    Active Schedules
+                  </span>
+                  <p className="text-xl font-bold text-[var(--dashboard-text-primary)] mt-1">
+                    Requires Basic+
+                  </p>
                 </div>
-              </div>
-
-              {/* 3. Monitoring Overview Table */}
-              <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 overflow-hidden bg-white dark:bg-[#111C2E]">
-                <div className="px-4 py-3 bg-slate-50/80 dark:bg-slate-800/60 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between text-xs font-semibold text-slate-600 dark:text-slate-400">
-                  <span>Active Monitored Targets</span>
-                  <span className="text-slate-400 dark:text-slate-500">3 of 3 Targets Monitored</span>
+                <div className="rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)] p-4">
+                  <span className="text-[11px] font-semibold uppercase text-[var(--dashboard-text-muted)]">
+                    Cadence
+                  </span>
+                  <p className="text-xl font-bold text-[var(--dashboard-text-primary)] mt-1">
+                    Weekly / Daily
+                  </p>
                 </div>
-                <div className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
-                  {/* Target 1 */}
-                  <div className="p-4 flex items-center justify-between gap-4">
-                    <div className="space-y-1">
-                      <p className="font-bold text-slate-900 dark:text-white">https://example.com</p>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400">Frequency: Daily • Next check in 2h 48m</p>
-                    </div>
-                    <div className="flex items-center gap-4">
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-                        <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                        Healthy (96/100)
-                      </span>
-                      <span className="text-slate-500 dark:text-slate-400 font-medium">12 min ago</span>
-                    </div>
-                  </div>
-                  {/* Target 2 */}
-                  <div className="p-4 flex items-center justify-between gap-4">
-                    <div className="space-y-1">
-                      <p className="font-bold text-slate-900 dark:text-white">https://shop.example.com</p>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400">Frequency: Weekly • SSL Cert: Valid 140d</p>
-                    </div>
-                    <div className="flex items-center gap-4">
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-                        <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                        Healthy (92/100)
-                      </span>
-                      <span className="text-slate-500 dark:text-slate-400 font-medium">18 min ago</span>
-                    </div>
-                  </div>
-                  {/* Target 3 */}
-                  <div className="p-4 flex items-center justify-between gap-4">
-                    <div className="space-y-1">
-                      <p className="font-bold text-slate-900 dark:text-white">https://client-site.com</p>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400">Frequency: Daily • Warning: HSTS header missing</p>
-                    </div>
-                    <div className="flex items-center gap-4">
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
-                        <AlertTriangle className="w-3 h-3 text-amber-600" />
-                        Warning (78/100)
-                      </span>
-                      <span className="text-slate-500 dark:text-slate-400 font-medium">31 min ago</span>
-                    </div>
-                  </div>
+                <div className="rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)] p-4">
+                  <span className="text-[11px] font-semibold uppercase text-[var(--dashboard-text-muted)]">
+                    Alerts
+                  </span>
+                  <p className="text-xl font-bold text-[var(--dashboard-text-primary)] mt-1">
+                    SSL &amp; Score Drift
+                  </p>
                 </div>
               </div>
             </div>
           </LockedFeaturePreview>
         ) : (
           <>
-            {/* Informational Banner & Stat Overview */}
-            <div className="bg-white dark:bg-[#111C2E] p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-6">
-              <div className="flex items-start gap-4">
-                <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-                  <Activity className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                    Continuous Celery Beat Protection Active
-                  </h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed max-w-xl">
-                    Monitored websites are scanned automatically on a scheduled weekly or daily cycle. Diffs are compared against baseline scans to detect header removals, DNS record changes, and certificate expiration.
-                  </p>
-                  <div className="flex items-center gap-4 mt-3 text-xs font-semibold text-slate-600 dark:text-slate-300">
-                    <span className="flex items-center gap-1.5">
-                      <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-                      {activeCount} Active Schedule{activeCount === 1 ? "" : "s"}
-                    </span>
-                    <span className="text-slate-300 dark:text-slate-700">•</span>
-                    <span className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
-                      <Clock className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500" />
-                      Scheduler Heartbeat: Every 15 minutes
-                    </span>
-                  </div>
-                </div>
-              </div>
+            {/* 4 Authoritative Summary Metric Cards */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 sm:gap-5">
+              <DashboardMetricCard
+                testId="monitoring-metric-configured"
+                title="Total Monitored Websites"
+                value={summary.total_monitored_configured}
+                subtitle={`${summary.total_registered_websites} registered · ${summary.not_enrolled} not enrolled`}
+                icon={Activity}
+                iconTone="primary"
+                onClick={() => {
+                  setActiveFilter("all");
+                  setPage(1);
+                }}
+                loading={loading && !overview}
+                error={isErrorState}
+              />
+
+              <DashboardMetricCard
+                testId="monitoring-metric-active"
+                title="Monitoring Active"
+                value={summary.monitoring_active}
+                statusLabel={
+                  summary.monitoring_failing > 0
+                    ? `${summary.monitoring_failing} failing`
+                    : summary.monitoring_active > 0
+                    ? "Running"
+                    : "None"
+                }
+                statusTone={
+                  summary.monitoring_failing > 0
+                    ? "critical"
+                    : summary.monitoring_active > 0
+                    ? "success"
+                    : "neutral"
+                }
+                subtitle="Actively scheduled configurations"
+                icon={CheckCircle2}
+                iconTone="success"
+                onClick={() => {
+                  setActiveFilter("active");
+                  setPage(1);
+                }}
+                loading={loading && !overview}
+                error={isErrorState}
+              />
+
+              <DashboardMetricCard
+                testId="monitoring-metric-paused"
+                title="Monitoring Paused"
+                value={summary.monitoring_paused}
+                statusLabel={summary.monitoring_paused > 0 ? "Paused" : "Clear"}
+                statusTone={summary.monitoring_paused > 0 ? "warning" : "neutral"}
+                subtitle="Configured schedules currently paused"
+                icon={PauseCircle}
+                iconTone="warning"
+                onClick={() => {
+                  setActiveFilter("paused");
+                  setPage(1);
+                }}
+                loading={loading && !overview}
+                error={isErrorState}
+              />
+
+              <DashboardMetricCard
+                testId="monitoring-metric-upcoming"
+                title="Upcoming Scheduled Scans"
+                value={summary.upcoming_scheduled_scans}
+                statusLabel={summary.upcoming_scheduled_scans > 0 ? "Scheduled" : "None queued"}
+                statusTone={summary.upcoming_scheduled_scans > 0 ? "info" : "neutral"}
+                subtitle="Active sites with future run timestamp"
+                icon={Calendar}
+                iconTone="purple"
+                onClick={() => {
+                  setSortBy("next_run");
+                  setActiveFilter("active");
+                  setPage(1);
+                }}
+                loading={loading && !overview}
+                error={isErrorState}
+              />
             </div>
 
-            {/* Monitored targets list */}
-            <div className="bg-white dark:bg-[#111C2E] rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
-              <div className="p-4 bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-                <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-                  Registered Monitoring Targets
-                </span>
-                <span className="text-xs text-slate-400 dark:text-slate-500 font-medium">
-                  {websites.length} total target{websites.length === 1 ? "" : "s"}
-                </span>
+            {/* Monitoring Coverage Overview */}
+            <MonitoringCoverage
+              summary={summary}
+              monitoringAllowed={monitoringAllowed}
+              loading={loading && !overview}
+            />
+
+            {/* Search, Filter & Sort Toolbar */}
+            <MonitoringToolbar
+              query={searchQuery}
+              onQueryChange={(val) => {
+                setSearchQuery(val);
+                setPage(1);
+              }}
+              activeFilter={activeFilter}
+              onFilterChange={(f) => {
+                setActiveFilter(f);
+                setPage(1);
+              }}
+              filterCounts={filterCounts}
+              sortBy={sortBy}
+              onSortChange={(s) => {
+                setSortBy(s);
+                setPage(1);
+              }}
+              visibleCount={filteredAndSorted.length}
+              totalCount={websites.length}
+            />
+
+            {/* Monitored Websites Portfolio */}
+            <MonitoringPortfolio
+              totalWebsitesCount={websites.length}
+              paginatedItems={pagination.items}
+              filteredTotal={filteredAndSorted.length}
+              page={pagination.page}
+              totalPages={pagination.totalPages}
+              startIndex={pagination.startIndex}
+              endIndex={pagination.endIndex}
+              loading={loading && !overview}
+              error={isErrorState ? loadError : null}
+              hasActiveFilters={Boolean(searchQuery.trim()) || activeFilter !== "all"}
+              hasAnyMonitoringConfig={summary.total_monitored_configured > 0}
+              monitoringAllowed={monitoringAllowed}
+              canMutate={canMutate}
+              busyWebsiteId={busyWebsiteId}
+              onRetry={() => loadOverview()}
+              onPageChange={setPage}
+              onClearFilters={() => {
+                setSearchQuery("");
+                setActiveFilter("all");
+                setSortBy("name");
+                setPage(1);
+              }}
+              onEnable={(site) => {
+                setConfigureSite(site);
+                setConfigureOpen(true);
+              }}
+              onPause={(site) => setPauseTarget(site)}
+              onResume={handleResume}
+              onConfigureFrequency={(site) => {
+                setConfigureSite(site);
+                setConfigureOpen(true);
+              }}
+              onOpenConfigureHeader={() => {
+                setConfigureSite(null);
+                setConfigureOpen(true);
+              }}
+            />
+
+            {/* Recent Monitoring Activity & Active Security Alerts */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+              <div className="lg:col-span-7 min-w-0">
+                <MonitoringActivity
+                  events={recentActivity}
+                  loading={loading && !overview}
+                  error={isErrorState ? loadError : null}
+                  onRetry={() => loadOverview()}
+                />
               </div>
 
-              {loading ? (
-                <div className="p-12 text-center text-slate-400 dark:text-slate-500 text-xs">
-                  Loading monitored websites...
-                </div>
-              ) : websites.length === 0 ? (
-                <div className="p-6">
-                  <EmptyState
-                    icon={Activity}
-                    title="No websites configured"
-                    description="Add websites to your workspace to schedule background monitoring checks."
-                  />
-                </div>
-              ) : (
-                <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {websites.map((w) => {
-                    const mon = w.monitoring;
-                    const isEnabled = w.monitoring_enabled;
-                    const rawStatus = mon?.status || (isEnabled ? "active" : "paused");
-                    const status = (rawStatus === "error" || rawStatus === "failing" || mon?.execution_state === "failed") ? "failing" : rawStatus;
-                    const frequency = (mon?.frequency || w.monitoring_frequency || "weekly") as "weekly" | "daily";
-                    const isUpdating = actionLoadingId === w.id;
-
-                    return (
-                      <div
-                        key={w.id}
-                        className="p-5 sm:px-6 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-slate-50/60 dark:hover:bg-slate-800/40 transition-colors"
-                      >
-                        {/* Domain & Schedule Meta */}
-                        <div className="space-y-1">
-                          <div className="flex items-center gap-2">
-                            <Link
-                              href={`/dashboard/websites/${w.id}`}
-                              className="font-bold text-slate-900 dark:text-white text-sm hover:text-sky-600 dark:hover:text-sky-400 transition-colors"
-                            >
-                              https://{w.normalized_domain}
-                            </Link>
-                            {w.name && (
-                              <span className="text-xs text-slate-400 dark:text-slate-500 font-normal">
-                                ({w.name})
-                              </span>
-                            )}
-                          </div>
-
-                          <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 dark:text-slate-400">
-                            <span className="inline-flex items-center gap-1">
-                              <Calendar className="w-3 h-3 text-slate-400 dark:text-slate-500" />
-                              Frequency:{" "}
-                              <span className="font-semibold text-slate-700 dark:text-slate-300 capitalize">
-                                {frequency}
-                              </span>
-                            </span>
-
-                            {mon?.next_run_at && isEnabled && (
-                              <>
-                                <span className="text-slate-300 dark:text-slate-700">•</span>
-                                <span className="inline-flex items-center gap-1 text-slate-600 dark:text-slate-400">
-                                  <Clock className="w-3 h-3 text-slate-400 dark:text-slate-500" />
-                                  Next scan:{" "}
-                                  <span className="font-medium text-slate-700 dark:text-slate-300">
-                                    {new Date(mon.next_run_at).toLocaleString([], {
-                                      month: "short",
-                                      day: "numeric",
-                                      hour: "2-digit",
-                                      minute: "2-digit",
-                                    })}
-                                  </span>
-                                </span>
-                              </>
-                            )}
-
-                            {mon?.last_run_at && (
-                              <>
-                                <span className="text-slate-300 dark:text-slate-700">•</span>
-                                <span className="text-slate-500 dark:text-slate-400">
-                                  Last run: {new Date(mon.last_run_at).toLocaleDateString()}
-                                </span>
-                              </>
-                            )}
-
-                            {w.last_scan_score !== undefined && w.last_scan_score !== null && (
-                              <>
-                                <span className="text-slate-300 dark:text-slate-700">•</span>
-                                <span className="font-semibold text-slate-700 dark:text-slate-300">
-                                  Score: {w.last_scan_score}/100 ({w.last_scan_risk || "Scanned"})
-                                </span>
-                              </>
-                            )}
-                          </div>
-
-                          {status === "failing" && mon?.last_error && (
-                            <p className="text-xs text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 px-2 py-1 rounded border border-amber-200 dark:border-amber-800 mt-1 inline-block">
-                              Last issue: {mon.last_error}
-                            </p>
-                          )}
-                        </div>
-
-                        {/* Controls & Badges */}
-                        <div className="flex items-center gap-3 shrink-0">
-                          {/* Frequency selector (if enabled) */}
-                          {isEnabled && (
-                            <select
-                              disabled={isUpdating}
-                              value={frequency}
-                              onChange={(e) =>
-                                handleChangeFrequency(w, e.target.value as "weekly" | "daily")
-                              }
-                              className="text-xs border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 bg-white dark:bg-[#0B1220] text-slate-700 dark:text-slate-200 font-medium hover:border-slate-300 dark:hover:border-slate-600 focus:outline-none focus:ring-1 focus:ring-sky-500"
-                            >
-                              <option value="weekly">Weekly</option>
-                              <option value="daily">Daily</option>
-                            </select>
-                          )}
-
-                          {/* Status badge */}
-                          <span
-                            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold ${
-                              status === "active" && isEnabled
-                                ? "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800"
-                                : status === "failing"
-                                ? "bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800"
-                                : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700"
-                            }`}
-                          >
-                            {status === "active" && isEnabled ? (
-                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                            ) : status === "failing" ? (
-                              <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
-                            ) : (
-                              <PauseCircle className="w-3.5 h-3.5 text-slate-400" />
-                            )}
-                            {isEnabled ? (status === "failing" ? "Failing" : "Active") : "Paused"}
-                          </span>
-
-                          {/* Enable/Disable Button */}
-                          <button
-                            disabled={isUpdating}
-                            onClick={() => handleToggleMonitoring(w)}
-                            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
-                              isEnabled
-                                ? "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700"
-                                : "bg-sky-600 text-white hover:bg-sky-700 shadow-sm"
-                            }`}
-                          >
-                            {isUpdating ? "Updating..." : isEnabled ? "Pause" : "Enable"}
-                          </button>
-
-                          {/* Link to website details */}
-                          <Link
-                            href={`/dashboard/websites/${w.id}`}
-                            className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                            title="View details"
-                          >
-                            <ChevronRight className="w-4 h-4" />
-                          </Link>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
+              <div className="lg:col-span-5 min-w-0">
+                <RecentSecurityAlerts
+                  alerts={monitoringAlerts}
+                  loading={loading && !overview}
+                  error={isErrorState ? loadError : null}
+                  onRetry={() => loadOverview()}
+                />
+              </div>
             </div>
           </>
         )}
       </div>
+
+      <ConfigureMonitoringModal
+        isOpen={configureOpen}
+        websites={websites}
+        targetSite={configureSite}
+        maxFrequency={overview?.max_frequency}
+        onClose={() => {
+          setConfigureOpen(false);
+          setConfigureSite(null);
+        }}
+        onSave={handleSaveSchedule}
+        onOpenUpgrade={() => {
+          setConfigureOpen(false);
+          setUpgradeModalOpen(true);
+        }}
+      />
+
+      <PauseMonitoringModal
+        site={pauseTarget}
+        onClose={() => setPauseTarget(null)}
+        onConfirmPause={handleConfirmPause}
+      />
 
       <UpgradeModal
         isOpen={upgradeModalOpen}
         onClose={() => setUpgradeModalOpen(false)}
         contextType="monitoring"
         featureName="Continuous Automated Monitoring"
+        currentPlan={effectivePlan}
       />
     </DashboardLayout>
   );

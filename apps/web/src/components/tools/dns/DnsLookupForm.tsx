@@ -106,11 +106,11 @@ export function DnsLookupForm({
   return (
     <form
       onSubmit={handleFormSubmit}
-      className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/90 shadow-sm space-y-6 text-left"
+      className="bg-white rounded-3xl p-4 sm:p-8 border border-slate-200/90 shadow-sm space-y-6 text-left"
     >
       {/* Domain Input Field */}
       <div className="space-y-2">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <label htmlFor="domain-input" className="text-sm font-bold text-slate-900 flex items-center gap-2">
             <Globe className="w-4 h-4 text-sky-600" />
             <span>Domain name</span>
@@ -164,7 +164,7 @@ export function DnsLookupForm({
             Select Record Types to Query
           </span>
 
-          <div className="flex items-center gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
             <button
               type="button"
               onClick={handleSelectAll}
@@ -234,7 +234,7 @@ export function DnsLookupForm({
         <button
           type="submit"
           disabled={isLoading || !domain.trim() || selectedTypes.length === 0 || !!validationError}
-          className="w-full py-3.5 px-6 rounded-2xl bg-[#087FE8] hover:bg-sky-600 active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-sm sm:text-base shadow-md shadow-sky-500/20 hover:shadow-lg hover:shadow-sky-500/25 transition-all flex items-center justify-center gap-2"
+          className="min-h-[44px] w-full py-3.5 px-6 rounded-2xl bg-[#087FE8] hover:bg-sky-600 active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-sm sm:text-base shadow-md shadow-sky-500/20 hover:shadow-lg hover:shadow-sky-500/25 transition-all flex items-center justify-center gap-2"
         >
           {isLoading ? (
             <>

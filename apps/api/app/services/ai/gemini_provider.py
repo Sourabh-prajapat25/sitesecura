@@ -7,14 +7,19 @@ import json
 import logging
 from typing import Optional, Dict, Any
 import httpx
+from app.core.config import settings
 from app.services.ai.base import (
     AIProvider,
     AIResponse,
     AIProviderException,
     AITimeoutException,
-    AIRateLimitException,
     AIUnavailableException,
+    AIValidationException,
+    classify_http_status_error,
+    sanitize_provider_error,
 )
+from app.services.ai.resilience import ManagedHTTPClient
+from app.services.ai.validator import extract_json_object
 
 logger = logging.getLogger(__name__)
 
@@ -25,13 +30,21 @@ class GeminiProvider(AIProvider):
     def __init__(
         self,
         name: str = "gemini",
-        model: str = "gemini-1.5-flash",
+        model: Optional[str] = None,
         api_key: Optional[str] = None,
-        base_url: str = "https://generativelanguage.googleapis.com/v1beta",
+        base_url: Optional[str] = None,
         timeout_seconds: float = 30.0,
+        http_client: Optional[httpx.AsyncClient] = None,
     ):
-        super().__init__(name=name, model=model, api_key=api_key, timeout_seconds=timeout_seconds)
-        self.base_url = base_url.rstrip("/")
+        resolved_model = (settings.GEMINI_MODEL if model is None else model).strip()
+        resolved_base = (base_url or settings.GEMINI_BASE_URL).rstrip("/")
+        super().__init__(name=name, model=resolved_model, api_key=api_key, timeout_seconds=timeout_seconds)
+        self.base_url = resolved_base
+        self._http = ManagedHTTPClient(
+            client_factory=lambda: httpx.AsyncClient,
+            timeout_seconds=timeout_seconds,
+            injected_client=http_client,
+        )
 
     async def generate(
         self,
@@ -41,10 +54,13 @@ class GeminiProvider(AIProvider):
         max_tokens: int = 2000,
         response_format_json: bool = True,
     ) -> AIResponse:
-        if not self.api_key:
-            raise AIUnavailableException("Gemini API key not configured", provider=self.name)
+        self.validate_ready("Gemini")
 
-        endpoint = f"{self.base_url}/models/{self.model}:generateContent?key={self.api_key}"
+        endpoint = f"{self.base_url}/models/{self.model}:generateContent"
+        headers = {
+            "x-goog-api-key": self.api_key,
+            "Content-Type": "application/json",
+        }
 
         payload: Dict[str, Any] = {
             "system_instruction": {
@@ -68,77 +84,93 @@ class GeminiProvider(AIProvider):
         start_time = time.monotonic()
 
         try:
-            async with httpx.AsyncClient(timeout=self.timeout_seconds) as client:
-                res = await client.post(endpoint, json=payload)
-                latency_ms = int((time.monotonic() - start_time) * 1000)
+            client = self._http.get_client()
+            res = await client.post(endpoint, json=payload, headers=headers)
+            latency_ms = int((time.monotonic() - start_time) * 1000)
 
-                if res.status_code == 429:
-                    raise AIRateLimitException(
-                        f"Gemini rate limit exceeded: {res.text}",
-                        provider=self.name,
-                        status_code=429,
-                    )
-                elif res.status_code >= 500:
-                    raise AIUnavailableException(
-                        f"Gemini service unavailable ({res.status_code}): {res.text}",
-                        provider=self.name,
-                        status_code=res.status_code,
-                    )
-                elif res.status_code >= 400:
-                    raise AIProviderException(
-                        f"Gemini client error ({res.status_code}): {res.text}",
-                        provider=self.name,
-                        status_code=res.status_code,
-                    )
-
-                data = res.json()
-                candidates = data.get("candidates", [])
-                if not candidates:
-                    raise AIProviderException("No generation candidates returned by Gemini", provider=self.name)
-
-                parts = candidates[0].get("content", {}).get("parts", [])
-                if not parts:
-                    raise AIProviderException("Empty response parts from Gemini", provider=self.name)
-
-                content = parts[0].get("text", "").strip()
-
-                usage = data.get("usageMetadata", {})
-                tokens_in = usage.get("promptTokenCount")
-                tokens_out = usage.get("candidatesTokenCount")
-
-                structured = None
-                if response_format_json:
-                    try:
-                        structured = json.loads(content)
-                    except json.JSONDecodeError:
-                        logger.warning(f"Failed to parse JSON response from Gemini ({self.name})")
-
-                return AIResponse(
-                    content=content,
-                    structured_data=structured,
-                    provider_used=self.name,
-                    model_used=self.model,
-                    fallback_used=False,
-                    latency_ms=latency_ms,
-                    tokens_input=tokens_in,
-                    tokens_output=tokens_out,
+            if res.status_code >= 400:
+                raise classify_http_status_error(
+                    self.name,
+                    "Gemini",
+                    res.status_code,
+                    getattr(res, "text", ""),
+                    headers=getattr(res, "headers", None),
+                    max_retry_after=getattr(settings, "AI_RETRY_AFTER_MAX_SECONDS", 10.0),
                 )
+
+            data = res.json()
+            candidates = data.get("candidates", [])
+            if not candidates:
+                raise AIProviderException(
+                    "No generation candidates returned by Gemini",
+                    provider=self.name,
+                    retryable=False,
+                    error_category="empty_candidates",
+                )
+
+            parts = candidates[0].get("content", {}).get("parts", [])
+            if not parts:
+                raise AIProviderException(
+                    "Empty response parts from Gemini",
+                    provider=self.name,
+                    retryable=False,
+                    error_category="empty_parts",
+                )
+
+            content = parts[0].get("text", "").strip()
+            if not content:
+                raise AIValidationException("Empty response text from Gemini", provider=self.name)
+
+            usage = data.get("usageMetadata", {})
+            tokens_in = usage.get("promptTokenCount")
+            tokens_out = usage.get("candidatesTokenCount")
+
+            structured = None
+            if response_format_json:
+                structured = extract_json_object(content, provider=self.name)
+
+            return AIResponse(
+                content=content,
+                structured_data=structured,
+                provider_used=self.name,
+                model_used=self.model,
+                fallback_used=False,
+                latency_ms=latency_ms,
+                tokens_input=tokens_in,
+                tokens_output=tokens_out,
+            )
 
         except httpx.TimeoutException as e:
             latency_ms = int((time.monotonic() - start_time) * 1000)
-            logger.warning(f"Gemini timeout after {latency_ms}ms: {e}")
+            logger.warning(f"Gemini timeout after {latency_ms}ms ({type(e).__name__})")
             raise AITimeoutException(f"Gemini request timed out after {self.timeout_seconds}s", provider=self.name)
         except httpx.RequestError as e:
-            logger.warning(f"Gemini connection error: {e}")
-            raise AIUnavailableException(f"Network error contacting Gemini: {str(e)}", provider=self.name)
+            safe_err = sanitize_provider_error(f"{type(e).__name__}: {e}")
+            logger.warning(f"Gemini connection error ({self.name}): {safe_err}")
+            raise AIUnavailableException(
+                f"Network error contacting Gemini: {safe_err}",
+                provider=self.name,
+                retryable=True,
+                error_category="network_error",
+            )
 
     async def health_check(self) -> bool:
-        """Ping Gemini models endpoint."""
+        """Ping Gemini models endpoint using header authentication via pooled HTTP client."""
         if not self.api_key:
             return False
         try:
-            async with httpx.AsyncClient(timeout=5.0) as client:
-                res = await client.get(f"{self.base_url}/models/{self.model}?key={self.api_key}")
-                return res.status_code == 200
+            import asyncio
+            client = self._http.get_client()
+            res = await asyncio.wait_for(
+                client.get(
+                    f"{self.base_url}/models/{self.model}",
+                    headers={"x-goog-api-key": self.api_key},
+                ),
+                timeout=5.0,
+            )
+            return res.status_code == 200
         except Exception:
             return False
+
+    async def aclose(self) -> None:
+        await self._http.aclose()

@@ -23,7 +23,11 @@ from app.schemas.scan import (
     PublicScanResultResponse,
 )
 from app.services.scan_service import execute_scan_job
-from app.services.pdf_service import generate_pdf_report, sanitize_report_filename
+from app.services.pdf_service import (
+    generate_pdf_report,
+    is_pdf_artifact_current,
+    sanitize_report_filename,
+)
 from app.tasks.worker import scan_website_task
 from scanner.domain import normalize_domain, SSRFValidationError
 from app.core.rate_limit import get_client_ip, check_rate_limit
@@ -37,7 +41,11 @@ from app.services.entitlement_service import (
     check_and_reserve_scan_quota,
     refund_scan_quota,
     filter_findings_for_viewer,
+    dispatch_scan_task,
+    resolve_scan_task_priority,
+    resolve_pdf_white_label_branding,
 )
+from app.core.permissions import can_use_priority_scanning
 from app.services.audit_service import record_audit_event
 
 logger = logging.getLogger(__name__)
@@ -134,6 +142,9 @@ async def create_scan(
                 )
             raise
 
+    queue_priority = resolve_scan_task_priority(plan)
+    has_priority_scanning = can_use_priority_scanning(plan)
+
     new_scan = Scan(
         id=scan_id,
         organization_id=org_id,
@@ -143,6 +154,11 @@ async def create_scan(
         normalized_domain=norm_domain,
         status="queued",
         scan_type=scan_type,
+        scan_metadata={
+            "plan": plan,
+            "queue_priority": queue_priority,
+            "priority_scanning": has_priority_scanning,
+        },
     )
     db.add(new_scan)
     await db.commit()
@@ -156,7 +172,12 @@ async def create_scan(
             organization_id=org_id,
             user_id=user_id,
             entity_id=str(scan_id),
-            metadata={"domain": norm_domain, "scan_type": scan_type},
+            metadata={
+                "domain": norm_domain,
+                "scan_type": scan_type,
+                "queue_priority": queue_priority,
+                "priority_scanning": has_priority_scanning,
+            },
             ip_address=client_ip,
         )
 
@@ -164,7 +185,7 @@ async def create_scan(
     is_production = settings.ENVIRONMENT.lower() in ("production", "prod")
     enqueued = False
     try:
-        scan_website_task.delay(str(scan_id))
+        dispatch_scan_task(scan_website_task, args=[str(scan_id)], plan=plan)
         enqueued = True
     except Exception as celery_err:
         if is_production:
@@ -462,14 +483,10 @@ async def download_scan_pdf(
     storage_dir = os.path.abspath(settings.STORAGE_PATH)
     os.makedirs(storage_dir, exist_ok=True)
 
-    current_plan_slug = (auth.plan or "free").strip().lower()
-
-    # Re-generate if physical file missing or if user upgraded/changed plan tier
+    # Re-generate if physical file missing, stale plan tier, or stale Agency white-label branding
     needs_generation = (
         not report
-        or not report.pdf_path
-        or not os.path.exists(report.pdf_path)
-        or not report.pdf_path.endswith(f"-{current_plan_slug}.pdf")
+        or not is_pdf_artifact_current(report.pdf_path, org=auth.organization, plan=auth.plan)
     )
 
     if needs_generation:
@@ -486,12 +503,15 @@ async def download_scan_pdf(
                 id=uuid.uuid4(),
                 organization_id=scan_obj.organization_id or auth.organization.id,
                 scan_id=scan_obj.id,
+                website_id=scan_obj.website_id,
                 report_number=report_number,
                 pdf_path=new_pdf_path,
                 file_size_bytes=os.path.getsize(new_pdf_path) if os.path.exists(new_pdf_path) else None,
             )
             db.add(report)
         else:
+            if not report.website_id and scan_obj.website_id:
+                report.website_id = scan_obj.website_id
             report.pdf_path = new_pdf_path
             report.file_size_bytes = os.path.getsize(new_pdf_path) if os.path.exists(new_pdf_path) else None
         await db.commit()
@@ -515,7 +535,8 @@ async def download_scan_pdf(
         metadata={"scan_id": str(scan_id), "report_number": report.report_number},
     )
 
-    brand_name = auth.organization.brand_name if (auth.organization and auth.organization.brand_name) else "SiteSecura"
+    branding = resolve_pdf_white_label_branding(auth.organization, auth.plan)
+    brand_name = branding["brand_name"]
     date_str = scan_obj.created_at.strftime("%Y-%m-%d") if scan_obj.created_at else None
     download_filename = sanitize_report_filename(
         domain=scan_obj.normalized_domain or scan_obj.domain,

@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
+import { trackFunnelEventOnce } from "@/lib/analytics";
 import {
   Shield,
   CheckCircle2,
@@ -40,8 +41,15 @@ import { SeverityBadge } from "@/components/SeverityBadge";
 import { UpgradeModal, UpgradeContextType } from "@/components/UpgradeModal";
 import { ScanningView } from "@/components/scan/ScanningView";
 import { GuestConversionModal } from "@/components/scan/GuestConversionModal";
+import { WebsiteFavicon } from "@/components/scan/WebsiteFavicon";
 import { useToast } from "@/components/ui/Toast";
 import { api } from "@/lib/api";
+import {
+  isActionableCheck,
+  generateSecuritySummary,
+  evaluateOverviewStatus,
+  classifyChecklistGroup,
+} from "@/lib/scanSummary";
 import { Scan, ScanCheck, RiskLevel } from "@/types";
 import { useAuth } from "@/components/auth/AuthProvider";
 import {
@@ -50,59 +58,6 @@ import {
   canViewFullFindings,
   normalizePlan,
 } from "@/lib/entitlements";
-
-/**
- * Derives a factual, human-readable executive security assessment summary from actual scan data.
- * Adheres strictly to non-negotiable rules: never claims 100% security or immunity.
- */
-function generateSecuritySummary(scan: Scan): string {
-  const checks = scan.checks || [];
-  const httpsCheck = checks.find(
-    (c) => c.check_type === "https_availability" || c.name.toLowerCase().includes("https")
-  );
-  const sslCheck = checks.find(
-    (c) => c.check_type === "ssl_validity" || c.name.toLowerCase().includes("ssl")
-  );
-  const headerIssues = checks.filter(
-    (c) =>
-      (c.check_type === "hsts" ||
-        c.check_type === "csp" ||
-        c.check_type.includes("header") ||
-        c.check_type.includes("frame")) &&
-      c.status !== "pass"
-  );
-  const emailIssues = checks.filter(
-    (c) =>
-      (c.check_type === "spf_record" ||
-        c.check_type === "dmarc_record" ||
-        c.check_type.includes("dns")) &&
-      c.status !== "pass"
-  );
-
-  const parts: string[] = [];
-
-  if (httpsCheck?.status === "pass" && sslCheck?.status === "pass") {
-    parts.push("Your website is using HTTPS and has a valid SSL certificate.");
-  } else if (httpsCheck?.status === "pass") {
-    parts.push("Your website is reachable over HTTPS, but SSL certificate configurations require review.");
-  } else {
-    parts.push("HTTPS encryption is not strictly enforced on this domain, leaving cleartext connections exposed.");
-  }
-
-  if (headerIssues.length > 0 && emailIssues.length > 0) {
-    parts.push(
-      "A few security configuration settings need attention, including HTTP security headers and email authentication records (SPF/DMARC)."
-    );
-  } else if (headerIssues.length > 0) {
-    parts.push("Several defensive HTTP response headers (such as HSTS or CSP) are missing or need adjustment.");
-  } else if (emailIssues.length > 0) {
-    parts.push("Domain email protection records need attention to prevent unauthorized spoofing.");
-  } else {
-    parts.push("Core defensive configurations are in place. Maintaining regular monitoring ensures settings do not drift.");
-  }
-
-  return parts.join(" ");
-}
 
 const CATEGORY_NAMES: Record<string, string> = {
   https_ssl: "HTTPS & TLS",
@@ -130,10 +85,15 @@ export default function ScanResultPage() {
   const [scan, setScan] = useState<Scan | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [pollWarning, setPollWarning] = useState<string | null>(null);
+  const [isRetryingPoll, setIsRetryingPoll] = useState(false);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [isScanningAgain, setIsScanningAgain] = useState(false);
   const [guestModalOpen, setGuestModalOpen] = useState(false);
   const [scoreExplainerOpen, setScoreExplainerOpen] = useState(false);
+
+  const scanRef = useRef<Scan | null>(null);
+  const transientFailuresRef = useRef(0);
 
   // Upgrade Modal State
   const [upgradeModalOpen, setUpgradeModalOpen] = useState(false);
@@ -188,31 +148,85 @@ export default function ScanResultPage() {
     }
   };
 
-  useEffect(() => {
-    let intervalId: any = null;
+  const fetchScanOnce = useCallback(async (): Promise<boolean> => {
+    try {
+      const data = await api.getScan(scanId);
+      scanRef.current = data;
+      transientFailuresRef.current = 0;
+      setPollWarning(null);
+      setError(null);
+      setScan(data);
 
-    const loadScanData = async () => {
-      try {
-        const data = await api.getScan(scanId);
-        setScan(data);
-        if (data.status === "completed" || data.status === "failed") {
-          setLoading(false);
-          if (intervalId) clearInterval(intervalId);
-        }
-      } catch (err: any) {
-        setError(err.message || "Failed to load scan data. Please verify the domain and try again.");
+      const st = (data.status || "").toLowerCase();
+      if (st === "completed") {
+        trackFunnelEventOnce(`complete_scan_${data.id}`, {
+          event_name: "complete_free_scan",
+          content_type: "tool",
+          content_id: "website-security-checker",
+          source: "scan_result_page",
+        });
+        trackFunnelEventOnce(`view_scan_${data.id}`, {
+          event_name: "view_scan_results",
+          content_type: "scan_result",
+          content_id: "website-security-checker",
+          source: "scan_result_page",
+        });
+      }
+
+      if (st === "completed" || st === "failed" || st === "cancelled" || st === "canceled") {
         setLoading(false);
-        if (intervalId) clearInterval(intervalId);
+        return true; // terminal
+      }
+      setLoading(false);
+      return false;
+    } catch (err: any) {
+      const friendlyMsg =
+        err?.message || "Unable to retrieve scan status. Please verify connectivity and try again.";
+      const activeStatus = (scanRef.current?.status || "").toLowerCase();
+      const canRecoverMidScan =
+        Boolean(scanRef.current) && (activeStatus === "queued" || activeStatus === "running");
+
+      if (canRecoverMidScan && transientFailuresRef.current < 3) {
+        transientFailuresRef.current += 1;
+        setPollWarning(friendlyMsg);
+        return false;
+      }
+
+      setError(friendlyMsg);
+      setLoading(false);
+      return true;
+    }
+  }, [scanId]);
+
+  const handleRetryPoll = useCallback(async () => {
+    if (isRetryingPoll) return;
+    setIsRetryingPoll(true);
+    await fetchScanOnce();
+    setIsRetryingPoll(false);
+  }, [fetchScanOnce, isRetryingPoll]);
+
+  useEffect(() => {
+    let intervalId: ReturnType<typeof setInterval> | null = null;
+    let unmounted = false;
+
+    const tick = async () => {
+      const isTerminal = await fetchScanOnce();
+      if (isTerminal && intervalId && !unmounted) {
+        clearInterval(intervalId);
+        intervalId = null;
       }
     };
 
-    loadScanData();
-    intervalId = setInterval(loadScanData, 2000);
+    void tick();
+    intervalId = setInterval(() => {
+      void tick();
+    }, 2000);
 
     return () => {
+      unmounted = true;
       if (intervalId) clearInterval(intervalId);
     };
-  }, [scanId]);
+  }, [fetchScanOnce]);
 
   // Guest-to-registered user conversion modal trigger (Part E)
   useEffect(() => {
@@ -252,28 +266,12 @@ export default function ScanResultPage() {
 
   // Derived canonical scan metrics
   const checks = useMemo(() => scan?.checks || [], [scan]);
-  const totalCount = checks.length > 0 ? checks.length : scan?.total_checks_count || 13;
+  const totalCount = checks.length > 0 ? checks.length : (scan?.total_checks_count ?? 0);
   const passedChecks = useMemo(() => checks.filter((c) => c.status === "pass"), [checks]);
   const passedCount = checks.length > 0 ? passedChecks.length : (scan?.passed_checks_count ?? 0);
 
   const issueChecks = useMemo(() => {
-    return checks.filter((c) => {
-      const st = (c.status || "").toLowerCase();
-      const sev = (c.severity || "").toLowerCase();
-      const impact = c.score_impact ?? 0;
-      if (st === "pass") return false;
-      return (
-        st === "critical" ||
-        st === "high" ||
-        st === "warning" ||
-        st === "fail" ||
-        impact < 0 ||
-        sev === "critical" ||
-        sev === "high" ||
-        sev === "medium" ||
-        sev === "warning"
-      );
-    });
+    return checks.filter((c) => isActionableCheck(c));
   }, [checks]);
   const issueCount = issueChecks.length;
 
@@ -331,58 +329,48 @@ export default function ScanResultPage() {
 
   // 6 Core Defensive Security Overview Categories
   const categories = useMemo(() => {
-    const findStatus = (types: string[]) => {
-      const matchChecks = checks.filter((c) => types.some((t) => c.check_type.includes(t)));
-      if (matchChecks.length === 0) return { status: "valid", text: "Checked", passed: true };
-      const hasFail = matchChecks.some((c) => c.status === "critical" || c.status === "high");
-      const hasWarn = matchChecks.some((c) => c.status === "warning");
-      if (hasFail) return { status: "failed", text: "Action Required", passed: false };
-      if (hasWarn) return { status: "warning", text: "Needs Attention", passed: false };
-      return { status: "passed", text: "Working Well", passed: true };
-    };
-
     return [
       {
         id: "https",
         name: "HTTPS Enforcement",
         icon: Globe,
         desc: "Verifies secure HTTPS connection and port 80 redirection",
-        ...findStatus(["https"]),
+        ...evaluateOverviewStatus(checks, ["https", "http_redirect"]),
       },
       {
         id: "ssl",
         name: "SSL/TLS Certificate",
         icon: KeyRound,
         desc: "Checks certificate validity, trust chain, and expiration dates",
-        ...findStatus(["ssl", "tls"]),
+        ...evaluateOverviewStatus(checks, ["ssl", "tls"]),
       },
       {
         id: "dns_email",
         name: "DNS & Email Security",
         icon: MailCheck,
         desc: "Evaluates SPF, DMARC, and DNSSEC to prevent domain spoofing",
-        ...findStatus(["spf", "dmarc", "dns", "dkim"]),
+        ...evaluateOverviewStatus(checks, ["spf", "dmarc", "dns", "dkim"]),
       },
       {
         id: "headers",
         name: "Security Headers",
         icon: Layers,
         desc: "Audits HSTS, CSP, X-Frame-Options, and Content-Type directives",
-        ...findStatus(["hsts", "csp", "frame", "content_type", "referrer", "header"]),
+        ...evaluateOverviewStatus(checks, ["hsts", "csp", "frame", "content_type", "referrer", "header"]),
       },
       {
         id: "cookies",
         name: "Cookie Security",
         icon: Shield,
         desc: "Analyzes Secure, HttpOnly, and SameSite protection flags",
-        ...findStatus(["cookie"]),
+        ...evaluateOverviewStatus(checks, ["cookie"]),
       },
       {
         id: "hygiene",
         name: "Server Hygiene & Tech",
         icon: Server,
         desc: "Identifies exposed software versions, framework signatures, and leaks",
-        ...findStatus(["tech", "server"]),
+        ...evaluateOverviewStatus(checks, ["tech", "server", "info_disclosure"]),
       },
     ];
   }, [checks]);
@@ -393,64 +381,27 @@ export default function ScanResultPage() {
       transport: {
         label: "Transport & Encryption",
         icon: Globe,
-        items: checks.filter((c) => {
-          const t = (c.check_type || "").toLowerCase();
-          return t.includes("https") || t.includes("ssl") || t.includes("tls");
-        }),
+        items: checks.filter((c) => classifyChecklistGroup(c.check_type) === "transport"),
       },
       headers: {
         label: "Security Headers",
         icon: Layers,
-        items: checks.filter((c) => {
-          const t = (c.check_type || "").toLowerCase();
-          return (
-            t.includes("hsts") ||
-            t.includes("csp") ||
-            t.includes("frame") ||
-            t.includes("content_type") ||
-            t.includes("referrer") ||
-            t.includes("header")
-          );
-        }),
+        items: checks.filter((c) => classifyChecklistGroup(c.check_type) === "headers"),
       },
       dns_email: {
         label: "DNS & Email Security",
         icon: MailCheck,
-        items: checks.filter((c) => {
-          const t = (c.check_type || "").toLowerCase();
-          return t.includes("spf") || t.includes("dmarc") || t.includes("dns") || t.includes("dkim");
-        }),
+        items: checks.filter((c) => classifyChecklistGroup(c.check_type) === "dns_email"),
       },
       cookies: {
         label: "Cookie Security",
         icon: Shield,
-        items: checks.filter((c) => {
-          const t = (c.check_type || "").toLowerCase();
-          return t.includes("cookie");
-        }),
+        items: checks.filter((c) => classifyChecklistGroup(c.check_type) === "cookies"),
       },
       hygiene: {
         label: "Server Hygiene & Tech",
         icon: Server,
-        items: checks.filter((c) => {
-          const t = (c.check_type || "").toLowerCase();
-          return (
-            !t.includes("https") &&
-            !t.includes("ssl") &&
-            !t.includes("tls") &&
-            !t.includes("hsts") &&
-            !t.includes("csp") &&
-            !t.includes("frame") &&
-            !t.includes("content_type") &&
-            !t.includes("referrer") &&
-            !t.includes("header") &&
-            !t.includes("spf") &&
-            !t.includes("dmarc") &&
-            !t.includes("dns") &&
-            !t.includes("dkim") &&
-            !t.includes("cookie")
-          );
-        }),
+        items: checks.filter((c) => classifyChecklistGroup(c.check_type) === "hygiene"),
       },
     };
 
@@ -465,15 +416,61 @@ export default function ScanResultPage() {
     }
   };
 
-  // 1. Loading & Scanning State (Part A)
-  if (loading || (scan && scan.status !== "completed" && scan.status !== "failed")) {
+  // 1a. Neutral Initial Loading State (prevents flashing "Queued" on refresh of completed reports)
+  if (loading && !scan && !error) {
     return (
-      <div className="flex flex-col min-h-screen bg-slate-50/70">
+      <div className="flex flex-col min-h-screen bg-[#F5F8FC]">
         <Navbar />
-        <main className="flex-1 flex flex-col items-center justify-center p-4 sm:p-6 text-center">
+        <main
+          role="status"
+          aria-live="polite"
+          aria-label="Loading security assessment"
+          className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-6"
+        >
+          <div className="bg-white rounded-3xl p-5 sm:p-8 border border-slate-200 shadow-xs space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-slate-100">
+              <div className="space-y-3 min-w-0 flex-1">
+                <div className="h-5 w-36 rounded-full bg-slate-200/80 motion-safe:animate-pulse" />
+                <div className="h-8 w-56 sm:w-72 rounded-xl bg-slate-200 motion-safe:animate-pulse" />
+                <div className="h-4 w-44 rounded bg-slate-100 motion-safe:animate-pulse" />
+              </div>
+              <div className="flex flex-col sm:flex-row gap-2.5">
+                <div className="h-11 w-full sm:w-28 rounded-xl bg-slate-200/80 motion-safe:animate-pulse" />
+                <div className="h-11 w-full sm:w-32 rounded-xl bg-slate-200/80 motion-safe:animate-pulse" />
+              </div>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
+              <div className="md:col-span-4 h-52 rounded-2xl bg-[#F5F8FC] border border-slate-200/80 motion-safe:animate-pulse" />
+              <div className="md:col-span-8 space-y-3">
+                <div className="h-5 w-32 rounded bg-slate-200/80 motion-safe:animate-pulse" />
+                <div className="h-6 w-3/4 rounded bg-slate-200 motion-safe:animate-pulse" />
+                <div className="h-20 w-full rounded-xl bg-[#F5F8FC] motion-safe:animate-pulse" />
+              </div>
+            </div>
+            <p className="text-xs font-medium text-slate-600 text-center">
+              Loading security assessment...
+            </p>
+          </div>
+        </main>
+        <Footer />
+      </div>
+    );
+  }
+
+  const normalizedStatus = (scan?.status || "").toLowerCase();
+
+  // 1b. Active Queue / Running State
+  if (scan && normalizedStatus !== "completed" && normalizedStatus !== "failed" && normalizedStatus !== "cancelled" && normalizedStatus !== "canceled") {
+    return (
+      <div className="flex flex-col min-h-screen bg-[#F5F8FC]">
+        <Navbar />
+        <main className="flex-1 flex flex-col items-center justify-center p-4 sm:p-6">
           <ScanningView
             scan={scan}
             scanId={scanId}
+            pollWarning={pollWarning}
+            onRetryPoll={handleRetryPoll}
+            isRetryingPoll={isRetryingPoll}
             onCancel={() => router.push("/#scan-hero")}
           />
         </main>
@@ -482,44 +479,52 @@ export default function ScanResultPage() {
     );
   }
 
-  // 2. Error / Failed State
-  if (error || (scan && scan.status === "failed")) {
+  // 2. Error / Failed / Cancelled State
+  if (
+    error ||
+    (scan && (normalizedStatus === "failed" || normalizedStatus === "cancelled" || normalizedStatus === "canceled"))
+  ) {
+    const isCancelled = normalizedStatus === "cancelled" || normalizedStatus === "canceled";
     const errorDomain = scan?.normalized_domain || scan?.domain || "Target domain";
     return (
-      <div className="flex flex-col min-h-screen bg-slate-50/70">
+      <div className="flex flex-col min-h-screen bg-[#F5F8FC]">
         <Navbar />
         <main className="flex-1 max-w-2xl w-full mx-auto px-4 py-12 sm:py-16 text-center flex flex-col justify-center">
-          <div className="bg-white rounded-3xl p-6 sm:p-10 border border-slate-200 shadow-xl space-y-6">
-            <div className="w-14 h-14 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center mx-auto border border-amber-200 shadow-2xs">
-              <AlertTriangle className="w-7 h-7" />
+          <div className="bg-white rounded-3xl p-6 sm:p-10 border border-slate-200 shadow-sm space-y-6">
+            <div className="w-14 h-14 rounded-2xl bg-amber-50 text-amber-700 flex items-center justify-center mx-auto border border-amber-200 shadow-2xs">
+              <AlertTriangle className="w-7 h-7" aria-hidden="true" />
             </div>
-            <div className="space-y-2">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-mono font-semibold">
-                <Globe className="w-3.5 h-3.5 text-slate-400" />
-                <span>{errorDomain}</span>
+            <div className="space-y-2.5">
+              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-100 text-slate-800 text-xs font-mono font-semibold border border-slate-200/80 max-w-full">
+                <WebsiteFavicon domainInput={errorDomain} debounceMs={0} size="xs" fallbackIcon="globe" />
+                <span className="truncate">{errorDomain}</span>
               </div>
-              <h2 className="text-2xl font-bold text-slate-900">Scan Assessment Notice</h2>
+              <h1 className="text-2xl font-extrabold text-[#071426] tracking-tight">
+                {isCancelled ? "Security Scan Cancelled" : "Scan Assessment Notice"}
+              </h1>
               <p className="text-sm text-slate-600 max-w-md mx-auto leading-relaxed">
                 {scan?.error_message ||
                   error ||
-                  "The scan could not be completed. Please verify that the domain is a publicly accessible hostname and try again."}
+                  (isCancelled
+                    ? "This security assessment was cancelled before completion. You can start a new scan anytime."
+                    : "The scan could not be completed. Please verify that the domain is a publicly accessible hostname and try again.")}
               </p>
             </div>
             <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
               <button
                 type="button"
                 onClick={handleScanAgain}
-                disabled={isScanningAgain}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 bg-sky-600 hover:bg-sky-700 text-white text-sm font-bold rounded-xl shadow-md transition-colors disabled:opacity-60 cursor-pointer"
+                disabled={isScanningAgain || !scan}
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[44px] px-6 py-3 bg-[#0B5ED7] hover:bg-[#094DB5] text-white text-sm font-bold rounded-xl shadow-sm transition-colors disabled:opacity-60 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0B5ED7] focus-visible:ring-offset-2"
               >
                 {isScanningAgain ? (
                   <>
-                    <Loader2 className="w-4 h-4 animate-spin text-white" />
+                    <Loader2 className="w-4 h-4 animate-spin text-white" aria-hidden="true" />
                     <span>Retrying Scan...</span>
                   </>
                 ) : (
                   <>
-                    <RefreshCw className="w-4 h-4 text-white" />
+                    <RefreshCw className="w-4 h-4 text-white" aria-hidden="true" />
                     <span>Try Scan Again</span>
                   </>
                 )}
@@ -527,10 +532,10 @@ export default function ScanResultPage() {
 
               <Link
                 href="/#scan-hero"
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-semibold rounded-xl transition-colors"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[44px] px-6 py-3 border border-slate-300 hover:bg-slate-50 text-slate-800 text-sm font-semibold rounded-xl transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0B5ED7]"
               >
                 <span>Scan Another Domain</span>
-                <ArrowRight className="w-4 h-4" />
+                <ArrowRight className="w-4 h-4" aria-hidden="true" />
               </Link>
             </div>
           </div>
@@ -549,66 +554,78 @@ export default function ScanResultPage() {
         day: "numeric",
       })
     : "Recent";
-  const durationSec = scan?.scan_duration_ms ? (scan.scan_duration_ms / 1000).toFixed(1) : "1.5";
+  const hasDuration = typeof scan?.scan_duration_ms === "number" && scan.scan_duration_ms > 0;
+  const durationSec = hasDuration ? ((scan!.scan_duration_ms as number) / 1000).toFixed(1) : null;
   const breakdown = scan?.score_breakdown || {};
   const totalScore = scan?.score ?? 0;
 
   return (
-    <div className="flex flex-col min-h-screen bg-slate-50/60">
+    <div className="flex flex-col min-h-screen bg-[#F5F8FC]">
       <Navbar />
 
-      <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-8 sm:space-y-10">
+      <main className="flex-1 max-w-5xl w-full mx-auto px-3 sm:px-6 py-6 sm:py-10 space-y-6 sm:space-y-9">
         {/* ========================================================================= */}
         {/* SECTION 1 — REPORT HEADER */}
         {/* ========================================================================= */}
         <section
           aria-label="Security Assessment Report Header"
-          className="bg-white rounded-3xl p-5 sm:p-8 border border-slate-200/90 shadow-xs"
+          className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-7 lg:p-8 border border-slate-200/90 shadow-xs"
         >
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 pb-6 border-b border-slate-100">
-            <div className="space-y-2 min-w-0">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5 pb-6 border-b border-slate-100">
+            <div className="space-y-2.5 min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-800 text-xs font-bold border border-emerald-300">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
                   <span>Scan Complete</span>
                 </span>
-                <span className="text-xs text-slate-400">•</span>
-                <span className="text-xs text-slate-500 font-medium">Evaluation date: {scanDate}</span>
+                <span className="text-xs text-slate-600 font-medium">
+                  Evaluated {scanDate}
+                </span>
               </div>
 
-              <h1 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-slate-900 tracking-tight flex items-center gap-2 min-w-0">
-                <Globe className="w-6 h-6 text-sky-500 shrink-0 hidden sm:inline" />
-                <span className="break-all">{targetDomain}</span>
+              <h1 className="text-xl sm:text-3xl lg:text-4xl font-extrabold text-[#071426] tracking-tight flex items-center gap-2.5 sm:gap-3 min-w-0">
+                <WebsiteFavicon
+                  domainInput={targetDomain}
+                  debounceMs={0}
+                  size="md"
+                  fallbackIcon="globe"
+                  className="bg-[#F5F8FC]"
+                />
+                <span className="break-all min-w-0">{targetDomain}</span>
               </h1>
 
-              <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 pt-0.5">
-                <span className="flex items-center gap-1.5">
-                  <Clock className="w-3.5 h-3.5 text-slate-400" />
-                  <span>Completed in {durationSec}s</span>
-                </span>
-                <span>•</span>
-                <span className="font-medium text-slate-700">Normal Security Scan</span>
-                <span>•</span>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600 pt-0.5">
+                {durationSec && (
+                  <>
+                    <span className="flex items-center gap-1.5">
+                      <Clock className="w-3.5 h-3.5 text-slate-500" aria-hidden="true" />
+                      <span>Completed in {durationSec}s</span>
+                    </span>
+                    <span aria-hidden="true">•</span>
+                  </>
+                )}
+                <span className="font-semibold text-slate-700">Normal Security Scan</span>
+                <span aria-hidden="true">•</span>
                 <span>Deterministic Defensive Scan</span>
               </div>
             </div>
 
-            {/* Clean, Entitlement-Aware Header Actions (Horizontal on desktop, stacked on mobile) */}
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full lg:w-auto shrink-0">
+            {/* Clean, Entitlement-Aware Header Actions */}
+            <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 w-full lg:w-auto shrink-0">
               <button
                 type="button"
                 onClick={handleScanAgain}
                 disabled={isScanningAgain || downloadingPdf}
-                className="inline-flex items-center justify-center gap-2 min-h-[44px] h-11 px-4 py-2.5 rounded-xl border border-slate-200 hover:border-slate-300 hover:bg-slate-50 active:bg-slate-100 text-slate-700 font-semibold text-xs transition-colors shadow-2xs text-center disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-2 min-h-[44px] h-11 px-4 py-2.5 rounded-xl border border-slate-300 hover:border-slate-400 hover:bg-slate-50 active:bg-slate-100 text-slate-800 font-semibold text-xs transition-colors shadow-2xs text-center disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0B5ED7]"
               >
                 {isScanningAgain ? (
                   <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-500" />
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-600" aria-hidden="true" />
                     <span>Scanning...</span>
                   </>
                 ) : (
                   <>
-                    <RefreshCw className="w-3.5 h-3.5 text-slate-500" />
+                    <RefreshCw className="w-3.5 h-3.5 text-slate-600" aria-hidden="true" />
                     <span>Scan Again</span>
                   </>
                 )}
@@ -618,16 +635,16 @@ export default function ScanResultPage() {
                 type="button"
                 onClick={handleExportPdf}
                 disabled={downloadingPdf || isScanningAgain}
-                className="inline-flex items-center justify-center gap-2 min-h-[44px] h-11 px-4 py-2.5 rounded-xl border border-slate-200 hover:border-slate-300 hover:bg-slate-50 active:bg-slate-100 text-slate-700 font-semibold text-xs transition-colors disabled:opacity-60 disabled:cursor-not-allowed shadow-2xs text-center cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-2 min-h-[44px] h-11 px-4 py-2.5 rounded-xl border border-slate-300 hover:border-slate-400 hover:bg-slate-50 active:bg-slate-100 text-slate-800 font-semibold text-xs transition-colors disabled:opacity-60 disabled:cursor-not-allowed shadow-2xs text-center cursor-pointer whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0B5ED7]"
               >
                 {downloadingPdf ? (
                   <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-500" />
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-600" aria-hidden="true" />
                     <span>Generating PDF...</span>
                   </>
                 ) : (
                   <>
-                    <Download className="w-3.5 h-3.5 text-slate-500" />
+                    <Download className="w-3.5 h-3.5 text-slate-600" aria-hidden="true" />
                     <span>Download PDF</span>
                   </>
                 )}
@@ -637,10 +654,10 @@ export default function ScanResultPage() {
               {isAuthenticated && (
                 <Link
                   href={scan?.website_id ? `/dashboard/websites/${scan.website_id}` : "/dashboard"}
-                  className="inline-flex items-center justify-center gap-2 min-h-[44px] h-11 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 active:bg-slate-950 text-white font-semibold text-xs transition-colors shadow-2xs text-center whitespace-nowrap"
+                  className="inline-flex items-center justify-center gap-2 min-h-[44px] h-11 px-4 py-2.5 rounded-xl bg-[#071426] hover:bg-slate-800 text-white font-semibold text-xs transition-colors shadow-2xs text-center whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0B5ED7]"
                 >
                   <span>Dashboard</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
+                  <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                 </Link>
               )}
             </div>
@@ -649,10 +666,10 @@ export default function ScanResultPage() {
           {/* ========================================================================= */}
           {/* SECTION 2 — EXECUTIVE SECURITY SUMMARY */}
           {/* ========================================================================= */}
-          <div className="pt-6 grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
+          <div className="pt-6 grid grid-cols-1 md:grid-cols-12 gap-5 sm:gap-6 items-center">
             {/* Score Display Ring */}
-            <div className="md:col-span-4 flex flex-col items-center justify-center text-center p-5 bg-slate-50/70 rounded-2xl border border-slate-100">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-3">
+            <div className="md:col-span-4 flex flex-col items-center justify-center text-center p-4 sm:p-5 bg-[#F5F8FC] rounded-2xl border border-slate-200/70">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-3">
                 Security Score
               </span>
               <ScoreRing
@@ -661,54 +678,55 @@ export default function ScanResultPage() {
                 size="lg"
                 themeMode="light"
               />
-              <p className="text-[11px] text-slate-500 mt-3 max-w-[220px]">
+              <p className="text-[11px] text-slate-600 mt-3 max-w-[220px]">
                 Deterministic 100-point security baseline evaluated across 5 core defensive categories.
               </p>
             </div>
 
             {/* Plain-English Narrative & Compact Metrics */}
-            <div className="md:col-span-8 space-y-4">
+            <div className="md:col-span-8 space-y-4 min-w-0">
               <div className="space-y-2">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold uppercase tracking-wider text-sky-700 bg-sky-50 px-2.5 py-0.5 rounded border border-sky-200">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-bold uppercase tracking-wider text-[#0B5ED7] bg-blue-50 px-2.5 py-0.5 rounded border border-blue-200">
                     Executive Summary
                   </span>
-                  <span className="text-xs font-semibold text-slate-500">
-                    Postural Status: <strong className="text-slate-800 capitalize">{scan?.risk_level}</strong>
+                  <span className="text-xs font-semibold text-slate-600">
+                    Postural Status: <strong className="text-slate-900 capitalize">{scan?.risk_level || "Assessed"}</strong>
                   </span>
                 </div>
-                <h2 className="text-lg sm:text-xl font-bold text-slate-900 leading-snug break-words">
-                  Security Assessment for <span className="break-all">{targetDomain}</span>
+                <h2 className="text-lg sm:text-xl font-bold text-[#071426] leading-snug break-words">
+                  Security Assessment for{" "}
+                  <span className="inline-block [overflow-wrap:anywhere]">{targetDomain}</span>
                 </h2>
-                <p className="text-sm text-slate-600 leading-relaxed bg-slate-50 p-4 rounded-xl border border-slate-200/80 break-words">
+                <p className="text-sm text-slate-700 leading-relaxed bg-[#F5F8FC] p-4 rounded-xl border border-slate-200/80 break-words">
                   {securitySummary}
                 </p>
               </div>
 
               {/* Canonical Metric Counter Badges */}
-              <div className="flex flex-wrap items-center gap-2.5 text-xs pt-1">
+              <div className="flex flex-wrap items-center gap-2 text-xs pt-1">
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-slate-100 text-slate-800 font-bold border border-slate-200">
-                  <ShieldCheck className="w-3.5 h-3.5 text-slate-600" />
+                  <ShieldCheck className="w-3.5 h-3.5 text-slate-700" aria-hidden="true" />
                   <span>{totalCount} security checks reviewed</span>
                 </span>
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-50 text-emerald-800 font-bold border border-emerald-300">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
                   <span>{passedCount} working well</span>
                 </span>
                 {issueCount > 0 ? (
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-amber-50 text-amber-800 font-bold border border-amber-300">
-                    <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-amber-50 text-amber-900 font-bold border border-amber-300">
+                    <AlertTriangle className="w-3.5 h-3.5 text-amber-700" aria-hidden="true" />
                     <span>{issueCount} need attention</span>
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-50 text-emerald-800 font-bold border border-emerald-300">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                    <span>0 critical issues</span>
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
+                    <span>0 issues detected</span>
                   </span>
                 )}
                 {infoCount > 0 && (
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-slate-50 text-slate-700 font-semibold border border-slate-200">
-                    <Info className="w-3.5 h-3.5 text-slate-500" />
+                    <Info className="w-3.5 h-3.5 text-slate-600" aria-hidden="true" />
                     <span>{infoCount} informational</span>
                   </span>
                 )}
@@ -720,20 +738,21 @@ export default function ScanResultPage() {
           <div className="pt-4 mt-6 border-t border-slate-100">
             <button
               type="button"
+              aria-expanded={scoreExplainerOpen}
               onClick={() => setScoreExplainerOpen(!scoreExplainerOpen)}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-sky-700 transition-colors"
+              className="inline-flex items-center gap-1.5 min-h-[40px] px-2 -ml-2 rounded-lg text-xs font-semibold text-slate-700 hover:text-[#0B5ED7] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0B5ED7]"
             >
-              <HelpCircle className="w-3.5 h-3.5 text-slate-400" />
+              <HelpCircle className="w-3.5 h-3.5 text-slate-500" aria-hidden="true" />
               <span>How is this score calculated?</span>
               {scoreExplainerOpen ? (
-                <ChevronUp className="w-3.5 h-3.5" />
+                <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />
               ) : (
-                <ChevronDown className="w-3.5 h-3.5" />
+                <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
               )}
             </button>
 
             {scoreExplainerOpen && (
-              <div className="mt-3 p-4 bg-slate-50 rounded-2xl border border-slate-200 text-xs text-slate-600 space-y-3 leading-relaxed animate-in fade-in">
+              <div className="mt-3 p-4 bg-[#F5F8FC] rounded-2xl border border-slate-200 text-xs text-slate-700 space-y-3 leading-relaxed animate-in fade-in">
                 <p>
                   SiteSecura starts each assessment at a baseline of <strong>100 points</strong> and applies deductions strictly for verified security misconfigurations and vulnerabilities. Informational observations provide context with zero score penalty.
                 </p>
@@ -788,10 +807,10 @@ export default function ScanResultPage() {
                 <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700 block">
                   Priority Action Plan
                 </span>
-                <h2 id="priority-actions-title" className="text-xl font-extrabold text-slate-900 tracking-tight">
+                <h2 id="priority-actions-title" className="text-xl font-extrabold text-[#071426] tracking-tight">
                   What should you fix first?
                 </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
+                <p className="text-xs text-slate-600 mt-0.5">
                   Your highest-impact recommended improvements prioritized by exploitability and remediation ease.
                 </p>
               </div>
@@ -807,7 +826,7 @@ export default function ScanResultPage() {
                     <div className="flex items-center justify-between gap-2">
                       <SeverityBadge status={item.status} severity={item.severity} />
                       {item.score_impact < 0 && (
-                        <span className="text-[11px] font-bold text-red-600 bg-red-50 px-2 py-0.5 rounded border border-red-100 font-mono shrink-0">
+                        <span className="text-[11px] font-bold text-red-700 bg-red-50 px-2 py-0.5 rounded border border-red-200 font-mono shrink-0">
                           {item.score_impact} pts
                         </span>
                       )}
@@ -822,23 +841,23 @@ export default function ScanResultPage() {
                     </p>
 
                     {item.why_it_matters && (
-                      <p className="text-[11px] text-slate-500 line-clamp-2 pt-1 border-t border-slate-100">
-                        <strong className="font-semibold text-slate-700">Why it matters:</strong>{" "}
+                      <p className="text-[11px] text-slate-600 line-clamp-2 pt-1 border-t border-slate-100">
+                        <strong className="font-semibold text-slate-800">Why it matters:</strong>{" "}
                         {item.why_it_matters}
                       </p>
                     )}
                   </div>
 
                   <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs">
-                    <span className="text-slate-400 flex items-center gap-1 font-medium text-[11px]">
-                      <Clock className="w-3 h-3 text-slate-400" />
+                    <span className="text-slate-600 flex items-center gap-1 font-medium text-[11px]">
+                      <Clock className="w-3 h-3 text-slate-500" aria-hidden="true" />
                       <span>~{item.estimated_fix_minutes || 5} min fix</span>
                     </span>
 
                     <button
                       type="button"
                       onClick={() => scrollToTarget(`finding-${item.id}`)}
-                      className="inline-flex items-center gap-1 text-sky-600 hover:text-sky-700 font-semibold hover:underline text-xs"
+                      className="inline-flex items-center gap-1 min-h-[36px] px-1 text-[#0B5ED7] hover:text-[#094DB5] font-semibold hover:underline text-xs rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0B5ED7]"
                     >
                       <span>View details &rarr;</span>
                     </button>
@@ -854,10 +873,10 @@ export default function ScanResultPage() {
         {/* ========================================================================= */}
         <section aria-labelledby="security-overview-title" className="space-y-4">
           <div>
-            <h2 id="security-overview-title" className="text-xl font-extrabold text-slate-900 tracking-tight">
+            <h2 id="security-overview-title" className="text-xl font-extrabold text-[#071426] tracking-tight">
               Security Overview
             </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-xs text-slate-600 mt-0.5">
               Core defensive perimeter categories evaluated by the passive scanner.
             </p>
           </div>
@@ -866,38 +885,47 @@ export default function ScanResultPage() {
             {categories.map((cat) => {
               const IconComp = cat.icon;
               const isPassed = cat.passed;
+              const isUnknown = cat.status === "unknown";
               return (
-                <div
+                <button
+                  type="button"
                   key={cat.id}
                   onClick={() => scrollToTarget("security-checklist")}
-                  className={`bg-white rounded-2xl p-5 border transition-all cursor-pointer ${
+                  className={`w-full text-left bg-white rounded-2xl p-5 border transition-all cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0B5ED7] ${
                     isPassed
                       ? "border-slate-200 hover:border-slate-300"
+                      : isUnknown
+                      ? "border-slate-200 bg-slate-50/40 hover:border-slate-300"
                       : "border-amber-200/90 bg-amber-50/15 hover:border-amber-300"
                   } shadow-xs space-y-3`}
                 >
-                  <div className="flex items-center justify-between">
-                    <div className="w-9 h-9 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center">
-                      <IconComp className="w-4 h-4" />
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="w-9 h-9 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
+                      <IconComp className="w-4 h-4" aria-hidden="true" />
                     </div>
                     {isPassed ? (
                       <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-300">
-                        <Check className="w-3 h-3 text-emerald-600" />
+                        <Check className="w-3 h-3 text-emerald-700" aria-hidden="true" />
+                        <span>{cat.text}</span>
+                      </span>
+                    ) : isUnknown ? (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-100 text-slate-800 border border-slate-300">
+                        <HelpCircle className="w-3 h-3 text-slate-600" aria-hidden="true" />
                         <span>{cat.text}</span>
                       </span>
                     ) : (
                       <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-900 border border-amber-300">
-                        <AlertTriangle className="w-3 h-3 text-amber-600" />
+                        <AlertTriangle className="w-3 h-3 text-amber-700" aria-hidden="true" />
                         <span>{cat.text}</span>
                       </span>
                     )}
                   </div>
 
                   <div>
-                    <h3 className="text-sm font-bold text-slate-900">{cat.name}</h3>
-                    <p className="text-xs text-slate-500 mt-1 leading-relaxed">{cat.desc}</p>
+                    <h3 className="text-sm font-bold text-[#071426]">{cat.name}</h3>
+                    <p className="text-xs text-slate-600 mt-1 leading-relaxed">{cat.desc}</p>
                   </div>
-                </div>
+                </button>
               );
             })}
           </div>
@@ -913,15 +941,15 @@ export default function ScanResultPage() {
         >
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
             <div>
-              <h2 id="checklist-title" className="text-xl font-extrabold text-slate-900 tracking-tight">
+              <h2 id="checklist-title" className="text-xl font-extrabold text-[#071426] tracking-tight">
                 Website Security Controls Checklist
               </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-xs text-slate-600 mt-0.5">
                 Itemized inspection results across standard defensive web configuration protocols.
               </p>
             </div>
             <div className="shrink-0">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold shadow-2xs">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#071426] text-white text-xs font-bold shadow-2xs">
                 <span>{passedCount} of {totalCount} checks passed</span>
               </span>
             </div>
@@ -939,19 +967,46 @@ export default function ScanResultPage() {
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {group.items.map((check) => {
-                      const isPass = check.status === "pass";
+                      const st = (check.status || "").toLowerCase();
+                      const isPass = st === "pass";
+                      const isInfo = st === "info";
+                      const isUnknown = st === "unknown";
+                      const isNA = st === "not_applicable";
+                      const cardClasses = isPass
+                        ? "bg-slate-50/60 border-slate-200"
+                        : isInfo
+                        ? "bg-sky-50/40 border-sky-200"
+                        : isUnknown || isNA
+                        ? "bg-slate-50/80 border-slate-200"
+                        : "bg-amber-50/40 border-amber-200";
+                      const pillClasses = isPass
+                        ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                        : isInfo
+                        ? "bg-sky-50 text-sky-800 border-sky-200"
+                        : isUnknown || isNA
+                        ? "bg-slate-100 text-slate-800 border-slate-300"
+                        : "bg-amber-100 text-amber-900 border-amber-300";
+                      const pillLabel = isPass
+                        ? "PASS"
+                        : isInfo
+                        ? "INFO"
+                        : isUnknown
+                        ? "UNKNOWN"
+                        : isNA
+                        ? "N/A"
+                        : "ATTENTION";
                       return (
                         <div
                           key={check.id}
-                          className={`p-3.5 rounded-xl border flex items-center justify-between gap-3 text-xs transition-colors ${
-                            isPass
-                              ? "bg-slate-50/60 border-slate-200"
-                              : "bg-amber-50/40 border-amber-200"
-                          }`}
+                          className={`p-3.5 rounded-xl border flex items-center justify-between gap-3 text-xs transition-colors ${cardClasses}`}
                         >
                           <div className="flex items-center gap-2.5 min-w-0">
                             {isPass ? (
                               <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                            ) : isInfo ? (
+                              <Info className="w-4 h-4 text-sky-600 shrink-0" />
+                            ) : isUnknown || isNA ? (
+                              <HelpCircle className="w-4 h-4 text-slate-500 shrink-0" />
                             ) : (
                               <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
                             )}
@@ -964,18 +1019,14 @@ export default function ScanResultPage() {
 
                           <div className="flex items-center gap-2 shrink-0">
                             <span
-                              className={`font-mono text-[10px] font-bold px-2 py-0.5 rounded border ${
-                                isPass
-                                  ? "bg-emerald-50 text-emerald-800 border-emerald-200"
-                                  : "bg-amber-100 text-amber-900 border-amber-300"
-                              }`}
+                              className={`font-mono text-[10px] font-bold px-2 py-0.5 rounded border ${pillClasses}`}
                             >
-                              {isPass ? "PASS" : "ATTENTION"}
+                              {pillLabel}
                             </span>
                             <button
                               type="button"
                               onClick={() => scrollToTarget(`finding-${check.id}`)}
-                              className="text-[11px] font-semibold text-sky-600 hover:text-sky-700 hover:underline"
+                              className="inline-flex items-center min-h-[36px] px-1.5 text-[11px] font-semibold text-[#0B5ED7] hover:text-[#094DB5] hover:underline rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0B5ED7]"
                             >
                               View
                             </button>
@@ -989,9 +1040,9 @@ export default function ScanResultPage() {
             })}
           </div>
 
-          <div className="pt-3 text-xs text-slate-500 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100">
+          <div className="pt-3 text-xs text-slate-600 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100">
             <span>Deterministic verification from real HTTP responses, certificate validation, and DNS lookups.</span>
-            <span className="font-mono text-slate-400">Scan ID: {scan?.id.slice(0, 8)}</span>
+            <span className="font-mono text-slate-600">Scan ID: {scan?.id.slice(0, 8)}</span>
           </div>
         </section>
 
@@ -1001,10 +1052,10 @@ export default function ScanResultPage() {
         <section id="detailed-findings" aria-labelledby="findings-title" className="space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
-              <h2 id="findings-title" className="text-xl font-extrabold text-slate-900 tracking-tight">
+              <h2 id="findings-title" className="text-xl font-extrabold text-[#071426] tracking-tight">
                 Detailed Security Findings
               </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-xs text-slate-600 mt-0.5">
                 Detailed finding cards with plain-English summaries, why it matters, recommended actions, and progressive technical evidence.
               </p>
             </div>
@@ -1015,18 +1066,34 @@ export default function ScanResultPage() {
             )}
           </div>
 
-          {/* Unlocked Findings List */}
-          <div className="space-y-3.5">
-            {unlockedFindings.map((check) => (
-              <FindingCard
-                key={check.id}
-                check={check}
-                domain={targetDomain}
-                defaultExpanded={check.status !== "pass"}
-                anchorId={`finding-${check.id}`}
-              />
-            ))}
-          </div>
+          {/* Unlocked Findings List or Honest Empty State */}
+          {unlockedFindings.length > 0 ? (
+            <div className="space-y-3.5">
+              {unlockedFindings.map((check) => (
+                <FindingCard
+                  key={check.id}
+                  check={check}
+                  domain={targetDomain}
+                  defaultExpanded={check.status !== "pass"}
+                  anchorId={`finding-${check.id}`}
+                />
+              ))}
+            </div>
+          ) : (
+            lockedFindings.length === 0 && (
+              <div className="bg-white rounded-2xl p-6 sm:p-8 border border-slate-200 text-center space-y-2 shadow-2xs">
+                <div className="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center mx-auto">
+                  <ShieldCheck className="w-5 h-5" aria-hidden="true" />
+                </div>
+                <h3 className="text-base font-bold text-[#071426]">
+                  No security findings returned for this scan
+                </h3>
+                <p className="text-xs text-slate-600 max-w-lg mx-auto leading-relaxed">
+                  No actionable passive configuration issues were reported in this assessment snapshot. Periodic monitoring is still recommended because certificates, headers, and DNS records can change over time.
+                </p>
+              </div>
+            )
+          )}
 
           {/* Locked Findings (Only Rendered for Free & Anonymous Viewers) */}
           {lockedFindings.length > 0 && (
@@ -1064,16 +1131,16 @@ export default function ScanResultPage() {
         {/* ========================================================================= */}
         <section
           aria-label="Assessment Methodology"
-          className="bg-white rounded-2xl p-6 border border-slate-200 text-xs text-slate-500 space-y-2 shadow-2xs"
+          className="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200 text-xs text-slate-600 space-y-2 shadow-2xs"
         >
-          <div className="flex items-center gap-2 font-bold text-slate-800 text-sm">
-            <ShieldCheck className="w-4 h-4 text-sky-600" />
+          <div className="flex items-center gap-2 font-bold text-[#071426] text-sm">
+            <ShieldCheck className="w-4 h-4 text-[#0B5ED7]" aria-hidden="true" />
             <span>SiteSecura Assessment Methodology</span>
           </div>
           <p className="leading-relaxed">
             SiteSecura performs passive, non-destructive defensive checks using publicly observable website responses, headers, SSL/TLS certificate chains, DNS records, cookies, and related perimeter signals. No intrusive penetration testing, exploitation payloads, or server modifications are executed.
           </p>
-          <p className="text-[11px] text-slate-400 pt-1 border-t border-slate-100">
+          <p className="text-[11px] text-slate-600 pt-1.5 border-t border-slate-100">
             Security scores reflect verified defensive posture at the time of evaluation and do not guarantee immunity from unknown or zero-day vulnerabilities.
           </p>
         </section>

@@ -121,8 +121,11 @@ export function FeaturePageLayout({ feature, siteUrl }: FeaturePageLayoutProps) 
           featureName={feature.name}
         />
 
-        {/* 8. Related Features */}
-        <RelatedFeaturesSection relatedSlugs={feature.relatedFeatureSlugs} />
+        {/* 8. Related Features & Cross-Cluster Resources */}
+        <RelatedFeaturesSection
+          relatedSlugs={feature.relatedFeatureSlugs}
+          currentSlug={feature.slug}
+        />
 
         {/* 9. Final High-Conversion CTA */}
         <FeatureFinalCta featureName={feature.name} />

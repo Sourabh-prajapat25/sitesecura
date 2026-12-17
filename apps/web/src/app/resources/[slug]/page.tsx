@@ -9,6 +9,7 @@ import { BlogCTA, BlogCTAVariant } from "@/components/blog/BlogCTA";
 import { NewsletterSignup } from "@/components/blog/NewsletterSignup";
 import { JsonLd } from "@/components/JsonLd";
 import { api } from "@/lib/api";
+import { buildSocialMetadata } from "@/lib/seo";
 import { Resource } from "@/types";
 import {
   ChevronRight,
@@ -45,30 +46,17 @@ export async function generateMetadata({ params }: ResourcePageProps): Promise<M
 
     const title = `${resource.title} | SiteSecura Resources`;
     const description = resource.description || "Defensive cybersecurity guide and technical documentation.";
-    const canonical = `https://sitesecura.com/resources/${resource.slug}`;
 
-    return {
+    return buildSocialMetadata({
       title,
       description,
-      alternates: {
-        canonical,
-      },
-      openGraph: {
-        title,
-        description,
-        url: canonical,
-        siteName: "SiteSecura",
-        type: "article",
-        publishedTime: resource.published_at || undefined,
-        images: resource.featured_image ? [{ url: resource.featured_image }] : undefined,
-      },
-      twitter: {
-        card: "summary_large_image",
-        title,
-        description,
-        images: resource.featured_image ? [resource.featured_image] : undefined,
-      },
-    };
+      path: `/resources/${resource.slug}`,
+      preset: "docs",
+      type: "article",
+      image: resource.featured_image,
+      imageAlt: resource.title,
+      publishedTime: resource.published_at || undefined,
+    });
   } catch {
     return {
       title: "Resource Not Found | SiteSecura",

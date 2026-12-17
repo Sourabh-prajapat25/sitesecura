@@ -13,8 +13,25 @@ logger = logging.getLogger(__name__)
 
 class MediaStorage:
     def __init__(self, root_dir: Optional[str] = None):
-        self.root_dir = os.path.abspath(root_dir or settings.MEDIA_ROOT)
-        os.makedirs(self.root_dir, exist_ok=True)
+        self._explicit_root_dir: Optional[str] = os.path.abspath(root_dir) if root_dir else None
+        if self._explicit_root_dir is not None:
+            os.makedirs(self._explicit_root_dir, exist_ok=True)
+
+    @property
+    def root_dir(self) -> str:
+        """
+        Resolves active root dynamically from settings.MEDIA_ROOT unless explicitly pinned
+        on the instance so test overrides of settings.MEDIA_ROOT take effect immediately.
+        """
+        if self._explicit_root_dir is not None:
+            return self._explicit_root_dir
+        return os.path.abspath(settings.MEDIA_ROOT)
+
+    @root_dir.setter
+    def root_dir(self, value: Optional[str]) -> None:
+        self._explicit_root_dir = os.path.abspath(value) if value else None
+        if self._explicit_root_dir is not None:
+            os.makedirs(self._explicit_root_dir, exist_ok=True)
 
     def _safe_resolve(self, relative_path: str) -> str:
         """

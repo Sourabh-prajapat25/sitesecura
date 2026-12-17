@@ -3,13 +3,39 @@ Scanly API - Models Package
 Exports all SQLAlchemy models for Alembic migrations and application imports.
 """
 from app.db.base import Base
-from app.models.user import User, Organization, OrganizationMember
-from app.models.website import Website, Monitoring
+from app.models.user import User, Organization, OrganizationMember, OrganizationInvitation
+from app.models.website import Website, Monitoring, MonitoringIncident
 from app.models.scan import Scan, ScanCheck, Recommendation, Report
 from app.models.alert import Alert, AuditLog
-from app.models.billing import Subscription, UsageRecord
+from app.models.billing import Subscription, UsageRecord, PaymentTransaction, PaymentWebhookEvent
+from app.models.email import EmailDelivery, EmailSuppression, EmailWebhookEvent
 from app.models.ai import AIGeneration
 from app.models.verification import SecurityBadgePolicy, SecurityVerification, VerificationStatus
+from app.models.partner import (
+    AgencyPartnerApplication,
+    AgencyPartner,
+    AgencyPartnerInvitation,
+    AgencyPartnerReferral,
+    AgencyPartnerReferralConfirmation,
+    AgencyPartnerAttribution,
+    AgencyPartnerCommissionLedger,
+    AgencyPartnerPayoutProfile,
+    AgencyPartnerPayoutBatch,
+    AgencyPartnerPayout,
+    AgencyPartnerPayoutItem,
+    PARTNER_APPLICATION_STATUSES,
+    PARTNER_STATUSES,
+    PARTNER_INVITATION_STATUSES,
+    PARTNER_REFERRAL_STATUSES,
+    PARTNER_REFERRAL_CONFIRMATION_STATUSES,
+    PARTNER_ATTRIBUTION_STATUSES,
+    PARTNER_COMMISSION_ENTRY_TYPES,
+    PARTNER_COMMISSION_STATUSES,
+    PARTNER_PAYOUT_METHODS,
+    PARTNER_PAYOUT_PROFILE_STATUSES,
+    PARTNER_PAYOUT_BATCH_STATUSES,
+    PARTNER_PAYOUT_STATUSES,
+)
 from app.models.cms import (
     BlogCategory,
     BlogPost,
@@ -17,6 +43,7 @@ from app.models.cms import (
     BlogTag,
     BlogPostTag,
     SupportTicket,
+    SupportTicketMessage,
     ContactMessage,
     MediaAsset,
     BlogPostFAQ,
@@ -31,8 +58,10 @@ __all__ = [
     "User",
     "Organization",
     "OrganizationMember",
+    "OrganizationInvitation",
     "Website",
     "Monitoring",
+    "MonitoringIncident",
     "Scan",
     "ScanCheck",
     "Recommendation",
@@ -41,6 +70,11 @@ __all__ = [
     "AuditLog",
     "Subscription",
     "UsageRecord",
+    "PaymentTransaction",
+    "PaymentWebhookEvent",
+    "EmailDelivery",
+    "EmailSuppression",
+    "EmailWebhookEvent",
     "AIGeneration",
     "SecurityBadgePolicy",
     "SecurityVerification",
@@ -57,6 +91,30 @@ __all__ = [
     "NewsletterSubscriber",
     "ContentAnalyticsEvent",
     "SupportTicket",
+    "SupportTicketMessage",
     "ContactMessage",
+    "AgencyPartnerApplication",
+    "AgencyPartner",
+    "AgencyPartnerInvitation",
+    "AgencyPartnerReferral",
+    "AgencyPartnerReferralConfirmation",
+    "AgencyPartnerAttribution",
+    "AgencyPartnerCommissionLedger",
+    "AgencyPartnerPayoutProfile",
+    "AgencyPartnerPayoutBatch",
+    "AgencyPartnerPayout",
+    "AgencyPartnerPayoutItem",
+    "PARTNER_APPLICATION_STATUSES",
+    "PARTNER_STATUSES",
+    "PARTNER_INVITATION_STATUSES",
+    "PARTNER_REFERRAL_STATUSES",
+    "PARTNER_REFERRAL_CONFIRMATION_STATUSES",
+    "PARTNER_ATTRIBUTION_STATUSES",
+    "PARTNER_COMMISSION_ENTRY_TYPES",
+    "PARTNER_COMMISSION_STATUSES",
+    "PARTNER_PAYOUT_METHODS",
+    "PARTNER_PAYOUT_PROFILE_STATUSES",
+    "PARTNER_PAYOUT_BATCH_STATUSES",
+    "PARTNER_PAYOUT_STATUSES",
 ]
 

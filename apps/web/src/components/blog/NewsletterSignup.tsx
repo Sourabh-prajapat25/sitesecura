@@ -9,6 +9,7 @@ interface NewsletterSignupProps {
   className?: string;
   source?: string;
   variant?: "banner" | "inline" | "compact";
+  theme?: "light" | "dark";
   title?: string;
   description?: string;
 }
@@ -17,6 +18,7 @@ export function NewsletterSignup({
   className = "",
   source = "blog",
   variant = "banner",
+  theme = "dark",
   title = "Get Actionable Security Advisories",
   description = "Join cybersecurity engineers receiving weekly zero-day breakdowns, security checklists, and technical defense guidelines.",
 }: NewsletterSignupProps) {
@@ -110,6 +112,84 @@ export function NewsletterSignup({
           </form>
         )}
       </div>
+    );
+  }
+
+  if (theme === "light") {
+    const inputId = `newsletter-email-${source}`;
+    return (
+      <section
+        aria-label="Newsletter dispatch signup"
+        className={`relative overflow-hidden rounded-3xl bg-white border border-[#DCE7F5] p-6 sm:p-8 lg:p-10 shadow-[0_8px_24px_-12px_rgba(16,24,40,0.08)] ${className}`}
+      >
+        <div className="max-w-2xl space-y-4">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-[#EFF5FF] text-[#155EEF] border border-[#DCE7F5]">
+            <Mail className="w-3.5 h-3.5 text-[#155EEF]" aria-hidden="true" />
+            <span>SiteSecura Security Dispatch</span>
+          </div>
+
+          <h3 className="text-xl sm:text-2xl font-bold text-[#101828] tracking-tight">
+            {title}
+          </h3>
+          <p className="text-sm text-[#475467] leading-relaxed">{description}</p>
+
+          {status === "success" ? (
+            <div className="flex items-start gap-3 p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-sm">
+              <CheckCircle className="w-5 h-5 text-[#16A34A] shrink-0 mt-0.5" aria-hidden="true" />
+              <div>
+                <p className="font-semibold">Subscription Confirmed</p>
+                <p className="text-xs text-[#475467] mt-0.5">{message}</p>
+              </div>
+            </div>
+          ) : (
+            <form onSubmit={handleSubmit} className="flex flex-col sm:flex-row gap-3 pt-1">
+              <div className="relative flex-1">
+                <label htmlFor={inputId} className="sr-only">
+                  Work email address
+                </label>
+                <input
+                  id={inputId}
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="Enter your work email address"
+                  disabled={status === "loading"}
+                  className="w-full h-11 px-4 bg-[#F8FAFC] border border-[#DCE7F5] rounded-xl text-sm text-[#101828] placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#155EEF] focus:bg-white focus:border-[#155EEF] transition-colors"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={status === "loading"}
+                className="h-11 px-6 bg-[#155EEF] hover:bg-[#1D4ED8] disabled:opacity-50 text-white font-semibold text-sm rounded-xl flex items-center justify-center gap-2 shadow-2xs transition-colors shrink-0 focus:outline-none focus:ring-2 focus:ring-[#155EEF] focus:ring-offset-2"
+              >
+                {status === "loading" ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                    <span>Subscribing...</span>
+                  </>
+                ) : (
+                  <>
+                    <span>Subscribe</span>
+                    <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                  </>
+                )}
+              </button>
+            </form>
+          )}
+
+          {status === "error" && (
+            <div role="alert" className="flex items-center gap-2 text-xs text-rose-600">
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>{message}</span>
+            </div>
+          )}
+
+          <p className="text-xs text-[#475467]">
+            Practical security advisories only. Unsubscribe anytime.
+          </p>
+        </div>
+      </section>
     );
   }
 

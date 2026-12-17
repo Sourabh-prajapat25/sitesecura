@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { api } from "@/lib/api";
+import { trackContentEvent } from "@/lib/analytics";
 import { HttpStatusCheckResponse } from "@/types";
 import { HttpStatusForm } from "./HttpStatusForm";
 import { HttpStatusResults } from "./HttpStatusResults";
@@ -18,10 +19,28 @@ export function HttpStatusApp() {
 
     setIsLoading(true);
     setError(null);
+    trackContentEvent({
+      event_name: "start_free_scan",
+      content_type: "tool",
+      content_id: "http-status-checker",
+      source: "tool_page",
+    });
 
     try {
       const data = await api.checkHttpStatus({ url: trimmed });
       setResults(data);
+      trackContentEvent({
+        event_name: "complete_free_scan",
+        content_type: "tool",
+        content_id: "http-status-checker",
+        source: "tool_page",
+      });
+      trackContentEvent({
+        event_name: "view_scan_results",
+        content_type: "scan_result",
+        content_id: "http-status-checker",
+        source: "tool_page",
+      });
     } catch (err: any) {
       console.error("HTTP status check error:", err);
       const errMsg =

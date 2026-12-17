@@ -131,8 +131,13 @@ export function RazorpayCheckoutModal({
     };
 
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-        <div className="relative w-full max-w-md rounded-2xl border border-slate-700 bg-slate-900 p-6 shadow-2xl text-slate-100">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Razorpay checkout modal"
+        className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+      >
+        <div className="relative w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-700 bg-slate-900 p-5 sm:p-6 shadow-2xl text-slate-100">
           <div className="flex items-center gap-3 mb-4">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-sky-500/10 text-sky-400 border border-sky-500/20">
               <ShieldCheck className="h-6 w-6" />
@@ -168,7 +173,7 @@ export function RazorpayCheckoutModal({
             In development without live Razorpay credentials, clicking below simulates payment authorization and cryptographically triggers backend verification.
           </p>
 
-          <div className="flex gap-3">
+          <div className="flex flex-col-reverse sm:flex-row gap-3">
             <button
               type="button"
               onClick={onClose}

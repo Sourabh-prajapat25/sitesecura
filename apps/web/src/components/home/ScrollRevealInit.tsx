@@ -27,8 +27,8 @@ export function ScrollRevealInit() {
         });
       },
       {
-        threshold: 0.1,
-        rootMargin: "0px 0px -40px 0px",
+        threshold: 0.02,
+        rootMargin: "0px 0px -20px 0px",
       }
     );
 

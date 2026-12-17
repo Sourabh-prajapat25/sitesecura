@@ -231,16 +231,39 @@ def create_test_scan(sync_db, org_id: uuid.UUID) -> tuple[Website, Scan, ScanChe
 
 
 def test_ai_status_endpoint():
-    """1. Status endpoint reports AI availability, primary provider, and order."""
+    """1. Status endpoint requires authentication and returns safe availability without internal routing details."""
     client = TestClient(app)
-    res = client.get("/api/v1/ai/status")
-    assert res.status_code == 200
-    data = res.json()
-    assert data["enabled"] is True
-    assert data["primary_provider"] == "groq1"
-    assert "groq1" in data["provider_order"]
-    assert "groq2" in data["provider_order"]
-    assert "gemini" in data["provider_order"]
+
+    # Unauthenticated request rejected
+    anon_res = client.get("/api/v1/ai/status")
+    assert anon_res.status_code == 401
+
+    # Authenticated Free user -> plan_eligible=False
+    uid_free = f"u_stat_free_{uuid.uuid4().hex[:6]}"
+    auth_free = f"Bearer dev-token-{uid_free}-free"
+    res_free = client.get("/api/v1/ai/status", headers={"Authorization": auth_free})
+    assert res_free.status_code == 200
+    data_free = res_free.json()
+    assert data_free["enabled"] is True
+    assert data_free["plan_eligible"] is False
+    assert data_free["available"] is False
+    assert "provider_order" not in data_free
+    assert "primary_provider" not in data_free
+    assert "models" not in data_free
+    assert "groq" not in res_free.text.lower()
+    assert "gemini" not in res_free.text.lower()
+
+    # Authenticated Pro user with configured mock provider
+    uid_pro = f"u_stat_pro_{uuid.uuid4().hex[:6]}"
+    auth_pro = f"Bearer dev-token-{uid_pro}-pro"
+    client.get("/api/v1/auth/me", headers={"Authorization": auth_pro})
+    orchestrator.providers = {"groq1": MockAIProvider("groq1")}
+    res_pro = client.get("/api/v1/ai/status", headers={"Authorization": auth_pro})
+    assert res_pro.status_code == 200
+    data_pro = res_pro.json()
+    assert data_pro["enabled"] is True
+    assert data_pro["plan_eligible"] is True
+    assert data_pro["available"] is True
 
 
 def test_plan_entitlement_gating_free_and_basic_rejected():

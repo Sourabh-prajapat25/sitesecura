@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { api } from "@/lib/api";
+import { trackContentEvent } from "@/lib/analytics";
 import { SecurityTxtValidateResponse } from "@/types";
 import { SecurityTxtForm } from "./SecurityTxtForm";
 import { SecurityTxtResults } from "./SecurityTxtResults";
@@ -18,10 +19,28 @@ export function SecurityTxtApp() {
 
     setIsLoading(true);
     setError(null);
+    trackContentEvent({
+      event_name: "start_free_scan",
+      content_type: "tool",
+      content_id: "security-txt-checker",
+      source: "tool_page",
+    });
 
     try {
       const data = await api.validateSecurityTxt({ domain: trimmed });
       setResults(data);
+      trackContentEvent({
+        event_name: "complete_free_scan",
+        content_type: "tool",
+        content_id: "security-txt-checker",
+        source: "tool_page",
+      });
+      trackContentEvent({
+        event_name: "view_scan_results",
+        content_type: "scan_result",
+        content_id: "security-txt-checker",
+        source: "tool_page",
+      });
     } catch (err: any) {
       console.error("security.txt validation error:", err);
       const errMsg =

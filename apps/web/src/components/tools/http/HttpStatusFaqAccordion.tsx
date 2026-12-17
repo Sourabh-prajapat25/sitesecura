@@ -16,6 +16,7 @@ export function HttpStatusFaqAccordion({ faqs = HTTP_TOOL_FAQS }: { faqs?: FaqIt
     <div className="space-y-3">
       {faqs.map((faq, idx) => {
         const isOpen = openIndex === idx;
+        const panelId = `http-status-faq-panel-${idx}`;
         return (
           <div
             key={idx}
@@ -25,6 +26,7 @@ export function HttpStatusFaqAccordion({ faqs = HTTP_TOOL_FAQS }: { faqs?: FaqIt
               type="button"
               onClick={() => toggle(idx)}
               aria-expanded={isOpen}
+              aria-controls={panelId}
               className="w-full text-left px-6 py-4 flex items-center justify-between gap-4 font-bold text-sm sm:text-base text-slate-900 hover:text-sky-600 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
             >
               <span>{faq.question}</span>
@@ -34,11 +36,16 @@ export function HttpStatusFaqAccordion({ faqs = HTTP_TOOL_FAQS }: { faqs?: FaqIt
                 <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
               )}
             </button>
-            {isOpen && (
-              <div className="px-6 pb-5 pt-1 text-xs sm:text-sm text-slate-600 leading-relaxed border-t border-slate-100">
-                {faq.answer}
-              </div>
-            )}
+            <div
+              id={panelId}
+              className={
+                isOpen
+                  ? "px-6 pb-5 pt-2 text-xs sm:text-sm text-slate-600 leading-relaxed border-t border-slate-100"
+                  : "hidden"
+              }
+            >
+              {faq.answer}
+            </div>
           </div>
         );
       })}

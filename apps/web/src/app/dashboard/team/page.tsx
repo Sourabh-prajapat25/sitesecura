@@ -1,672 +1,1125 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  Users,
-  Plus,
-  Mail,
-  Shield,
-  UserCheck,
-  Trash2,
-  X,
-  CheckCircle2,
   AlertCircle,
+  CheckCircle2,
   Clock,
-  ChevronDown,
+  Eye,
+  Mail,
+  Plus,
+  RefreshCw,
+  Search,
+  Shield,
+  Trash2,
+  UserCheck,
+  Users,
+  X,
 } from "lucide-react";
 import { DashboardLayout } from "@/components/DashboardLayout";
-import { PageHeader, EmptyState } from "@/components/EmptyState";
+import { DashboardMetricCard } from "@/components/dashboard/DashboardMetricCard";
+import {
+  DashboardLoadError,
+  DashboardLoadErrorBanner,
+  extractDashboardLoadError,
+} from "@/components/dashboard/DashboardLoadErrorBanner";
 import { UpgradeModal } from "@/components/UpgradeModal";
 import { LockedFeaturePreview } from "@/components/LockedFeaturePreview";
 import { api } from "@/lib/api";
-import { UserProfile, Organization } from "@/types";
-import { useAuth } from "@/components/auth/AuthProvider";
+import {
+  computeTeamSeatMetrics,
+  filterAndSortTeamMembers,
+  filterTeamInvitations,
+  type TeamMemberRecord,
+} from "@/lib/team";
 import { canAccessTeam } from "@/lib/entitlements";
+import { useAuth } from "@/components/auth/AuthProvider";
 import { useToast } from "@/components/ui/Toast";
+import type { Organization, TeamInvitation, UserProfile } from "@/types";
 
-interface TeamMember {
-  id: string;
-  user_id: string;
-  email: string;
-  name: string;
-  role: "owner" | "admin" | "member" | "viewer";
-  created_at: string;
+function getRoleBadgeStyle(role: string, isOwner: boolean): string {
+  if (isOwner) {
+    return "bg-[var(--dashboard-warning-bg)] text-[var(--dashboard-warning)] border-[var(--dashboard-warning-border)]";
+  }
+  if (role === "admin") {
+    return "bg-[var(--dashboard-info-bg)] text-[var(--dashboard-cyan)] border-[var(--dashboard-info-border)]";
+  }
+  if (role === "member") {
+    return "bg-[var(--dashboard-success-bg)] text-[var(--dashboard-success)] border-[var(--dashboard-success-border)]";
+  }
+  return "bg-[var(--dashboard-card-elevated)] text-[var(--dashboard-text-secondary)] border-[var(--dashboard-border)]";
+}
+
+function getRoleDescription(role: string, isOwner: boolean): string {
+  if (isOwner) return "Workspace Owner · Full administration & billing";
+  if (role === "admin") return "Admin · Team, domains, monitoring & billing";
+  if (role === "member") return "Member · Register websites, run scans & reports";
+  return "Viewer · Read-only visibility across dashboard";
 }
 
 export default function TeamPage() {
   const { isAuthenticated, loading: authLoading, plan } = useAuth();
   const { toast } = useToast();
-  const [members, setMembers] = useState<TeamMember[]>([]);
+
+  const [members, setMembers] = useState<TeamMemberRecord[]>([]);
+  const [invitations, setInvitations] = useState<TeamInvitation[]>([]);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [org, setOrg] = useState<Organization | null>(null);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState<DashboardLoadError | null>(null);
 
-  // Invite Modal States
+  // Filters & search
+  const [searchQuery, setSearchQuery] = useState("");
+  const [roleFilter, setRoleFilter] = useState("all");
+  const [sortBy, setSortBy] = useState<"newest" | "name" | "role">("newest");
+  const [inviteStatusFilter, setInviteStatusFilter] = useState("all");
+
+  // Invite modal state
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState<"admin" | "member" | "viewer">("member");
-  const [submitting, setSubmitting] = useState(false);
+  const [submittingInvite, setSubmittingInvite] = useState(false);
   const [inviteError, setInviteError] = useState<string | null>(null);
   const [inviteSuccess, setInviteSuccess] = useState<string | null>(null);
 
-  // Upgrade Modal
+  // Detail & Confirmation modals
+  const [detailMember, setDetailMember] = useState<TeamMemberRecord | null>(null);
+  const [confirmAction, setConfirmAction] = useState<{
+    kind: "remove_member" | "revoke_invite";
+    id: string;
+    label: string;
+  } | null>(null);
+  const [confirmSubmitting, setConfirmSubmitting] = useState(false);
   const [upgradeModalOpen, setUpgradeModalOpen] = useState(false);
-
-  // Role modification / deletion loading tracker
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
 
-  const loadTeam = async () => {
-    try {
-      const [userRes, mems] = await Promise.all([
-        api.getCurrentUser().catch(() => null),
-        api.getTeamMembers().catch(() => []),
-      ]);
-      if (userRes) {
+  const isRestricted = !canAccessTeam(plan);
+
+  const loadTeam = useCallback(
+    async (isBgRefresh = false) => {
+      if (isBgRefresh) setRefreshing(true);
+      else setLoading(true);
+      setLoadError(null);
+
+      try {
+        const userRes = await api.getCurrentUser();
         setProfile(userRes.user);
         setOrg(userRes.organization);
+
+        if (canAccessTeam(userRes.plan || plan)) {
+          const [mems, invites] = await Promise.all([
+            api.getTeamMembers(),
+            api.getTeamInvitations(),
+          ]);
+          setMembers(mems || []);
+          setInvitations(invites || []);
+        } else {
+          setMembers([]);
+          setInvitations([]);
+        }
+      } catch (err) {
+        setLoadError(extractDashboardLoadError(err, "Failed to load team workspace."));
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
       }
-      setMembers(mems);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  };
+    },
+    [plan]
+  );
 
   useEffect(() => {
     if (!authLoading && isAuthenticated) {
-      loadTeam();
+      void loadTeam(false);
     }
-  }, [authLoading, isAuthenticated]);
+  }, [authLoading, isAuthenticated, loadTeam]);
+
+  // Close dialogs on Escape
+  useEffect(() => {
+    if (!isInviteModalOpen && !detailMember && !confirmAction) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (confirmAction && !confirmSubmitting) setConfirmAction(null);
+      else if (detailMember) setDetailMember(null);
+      else if (isInviteModalOpen && !submittingInvite) setIsInviteModalOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isInviteModalOpen, detailMember, confirmAction, confirmSubmitting, submittingInvite]);
+
+  const selfMember = useMemo(
+    () => members.find((m) => m.user_id === profile?.id),
+    [members, profile?.id]
+  );
+  const effectiveRole = useMemo(() => {
+    if (org?.owner_id && profile?.id && org.owner_id === profile.id) return "owner";
+    return (selfMember?.role || profile?.role || "member").toLowerCase();
+  }, [org?.owner_id, profile?.id, profile?.role, selfMember?.role]);
+
+  const isGlobalAdmin = (profile?.role || "").toLowerCase() === "admin";
+  const isOwner = effectiveRole === "owner" || isGlobalAdmin;
+  const canManageTeam = effectiveRole === "owner" || effectiveRole === "admin" || isGlobalAdmin;
+
+  const seatMetrics = useMemo(
+    () => computeTeamSeatMetrics(plan, members, invitations),
+    [plan, members, invitations]
+  );
+
+  const filteredMembers = useMemo(
+    () =>
+      filterAndSortTeamMembers(members, {
+        search: searchQuery,
+        role: roleFilter,
+        sort: sortBy,
+        ownerId: org?.owner_id,
+      }),
+    [members, searchQuery, roleFilter, sortBy, org?.owner_id]
+  );
+
+  const filteredInvites = useMemo(
+    () =>
+      filterTeamInvitations(invitations, {
+        search: searchQuery,
+        status: inviteStatusFilter,
+      }),
+    [invitations, searchQuery, inviteStatusFilter]
+  );
 
   const handleInvite = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!inviteEmail.trim()) return;
-    setSubmitting(true);
+    if (!inviteEmail.trim() || !canManageTeam) return;
+    setSubmittingInvite(true);
     setInviteError(null);
     setInviteSuccess(null);
     try {
       await api.inviteTeamMember(inviteEmail.trim(), inviteRole);
-      setInviteSuccess(`Invitation sent to ${inviteEmail.trim()}`);
+      setInviteSuccess(
+        `Invitation queued for ${inviteEmail.trim()}. Access activates after they sign in and accept.`
+      );
       setInviteEmail("");
-      await loadTeam();
-      setTimeout(() => {
+      await loadTeam(true);
+      window.setTimeout(() => {
         setIsInviteModalOpen(false);
         setInviteSuccess(null);
-      }, 1500);
-    } catch (err: any) {
-      setInviteError(err.message || "Failed to invite member.");
+      }, 1300);
+    } catch (err: unknown) {
+      setInviteError(err instanceof Error ? err.message : "Failed to invite member.");
     } finally {
-      setSubmitting(false);
+      setSubmittingInvite(false);
     }
   };
 
   const handleRoleChange = async (memberId: string, newRole: string) => {
+    if (!canManageTeam) return;
     setActionLoadingId(memberId);
     try {
       await api.updateTeamMemberRole(memberId, newRole);
-      await loadTeam();
-      toast.success("Role Updated", "Team member permissions have been changed.");
-    } catch (err: any) {
-      toast.error("Update Failed", err.message || "Failed to update role.");
+      await loadTeam(true);
+      toast.success("Role Updated", "Team member role saved.");
+    } catch (err: unknown) {
+      toast.error("Update Failed", err instanceof Error ? err.message : "Failed to update role.");
     } finally {
       setActionLoadingId(null);
     }
   };
 
-  const handleRemoveMember = async (memberId: string, email: string) => {
-    if (!confirm(`Are you sure you want to remove ${email} from this workspace?`)) return;
-    setActionLoadingId(memberId);
+  const handleResendInvite = async (invitationId: string, email: string) => {
+    if (!canManageTeam) return;
+    setActionLoadingId(invitationId);
     try {
-      await api.removeTeamMember(memberId);
-      await loadTeam();
-      toast.success("Member Removed", `${email} has been removed from this organization.`);
-    } catch (err: any) {
-      toast.error("Removal Failed", err.message || "Failed to remove member.");
+      await api.resendTeamInvitation(invitationId);
+      await loadTeam(true);
+      toast.success("Invitation Resent", `A fresh invitation link was sent to ${email}.`);
+    } catch (err: unknown) {
+      toast.error("Resend Failed", err instanceof Error ? err.message : "Failed to resend invitation.");
     } finally {
       setActionLoadingId(null);
     }
   };
 
-  const isRestricted = !canAccessTeam(plan);
+  const handleExecuteConfirm = async () => {
+    if (!confirmAction || !canManageTeam) return;
+    setConfirmSubmitting(true);
+    try {
+      if (confirmAction.kind === "remove_member") {
+        await api.removeTeamMember(confirmAction.id);
+        toast.success("Member Removed", `${confirmAction.label} was removed from this workspace.`);
+      } else {
+        await api.revokeTeamInvitation(confirmAction.id);
+        toast.success("Invitation Revoked", `Pending invitation for ${confirmAction.label} revoked.`);
+      }
+      setConfirmAction(null);
+      await loadTeam(true);
+    } catch (err: unknown) {
+      toast.error(
+        "Action Failed",
+        err instanceof Error ? err.message : "Could not complete requested change."
+      );
+    } finally {
+      setConfirmSubmitting(false);
+    }
+  };
 
-  // Compute summary metrics
-  const adminCount = members.filter((m) => m.role === "admin" || m.role === "owner").length;
-  const memberCount = members.filter((m) => m.role === "member").length;
-  const viewerCount = members.filter((m) => m.role === "viewer").length;
+  const activeMemberCount = members.length;
+  const adminOwnerCount = members.filter(
+    (m) => m.role === "owner" || m.role === "admin" || (org?.owner_id && org.owner_id === m.user_id)
+  ).length;
 
   return (
     <DashboardLayout>
-      <div className="space-y-6">
-        <PageHeader
-          title="Team & Workspace Access"
-          description="Manage collaborators, assign role permissions, and control security audit sharing."
-          action={
-            !isRestricted ? (
+      <div className="space-y-6 pb-8">
+        {/* Header */}
+        <section
+          aria-labelledby="team-page-title"
+          className="flex flex-col xl:flex-row xl:items-center justify-between gap-4"
+        >
+          <div className="space-y-1.5 min-w-0">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1
+                id="team-page-title"
+                className="text-2xl sm:text-[30px] font-bold tracking-tight text-[var(--dashboard-text-primary)] leading-tight"
+              >
+                Team Management
+              </h1>
+
+              {!isRestricted && (
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-[var(--dashboard-info-border)] bg-[var(--dashboard-info-bg)] text-xs font-semibold text-[var(--dashboard-cyan)] tabular-nums">
+                  <Users className="w-3.5 h-3.5" aria-hidden="true" />
+                  {seatMetrics.isUnlimited
+                    ? `${seatMetrics.totalMembers} active · Unlimited seats`
+                    : `${seatMetrics.usedSeats} of ${seatMetrics.totalSeatCapacity} seats reserved`}
+                </span>
+              )}
+            </div>
+
+            <p className="text-sm text-[var(--dashboard-text-secondary)] max-w-2xl">
+              Manage workspace collaborators, role-based access permissions, and pending team invitations.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => void loadTeam(true)}
+              disabled={refreshing || loading}
+              aria-label="Refresh team members"
+              className="inline-flex items-center justify-center gap-1.5 h-10 px-3.5 rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)] hover:bg-[var(--dashboard-card-hover)] text-xs font-semibold text-[var(--dashboard-text-secondary)] hover:text-[var(--dashboard-text-primary)] transition-colors disabled:opacity-50 cursor-pointer"
+            >
+              <RefreshCw
+                className={`w-3.5 h-3.5 ${refreshing ? "animate-spin text-[var(--dashboard-cyan)]" : ""}`}
+                aria-hidden="true"
+              />
+              <span>Refresh</span>
+            </button>
+
+            {!isRestricted && canManageTeam && (
               <button
+                type="button"
                 onClick={() => {
                   setInviteError(null);
                   setInviteSuccess(null);
+                  setInviteRole("member");
                   setIsInviteModalOpen(true);
                 }}
-                className="inline-flex items-center gap-2 px-4 py-2 bg-sky-600 hover:bg-sky-700 text-white font-semibold text-xs rounded-xl shadow-sm transition-colors cursor-pointer"
+                disabled={!seatMetrics.isUnlimited && seatMetrics.availableSeats <= 0}
+                data-testid="invite-member-btn"
+                className="inline-flex items-center justify-center gap-1.5 h-10 px-4 rounded-xl bg-[var(--dashboard-primary)] hover:bg-[var(--dashboard-primary-hover)] text-xs font-semibold text-white transition-colors disabled:opacity-45 cursor-pointer"
               >
-                <Plus className="w-4 h-4" />
+                <Plus className="w-4 h-4" aria-hidden="true" />
                 <span>Invite Member</span>
               </button>
-            ) : undefined
-          }
-        />
+            )}
+          </div>
+        </section>
 
         {isRestricted ? (
           <LockedFeaturePreview
             icon={Users}
-            badgeText="Premium Feature"
-            title="Team Collaboration"
-            description="Invite security analysts, developers, and DevOps engineers to collaborate on security audits and monitoring."
-            ctaText="Upgrade to Pro"
+            badgeText="Pro & Agency Feature"
+            title="Multi-User Team Collaboration"
+            description="Invite security analysts, developers, and viewers to collaborate under shared organization isolation. Available on Pro (up to 3 invited seats) and Agency (up to 15 invited seats)."
+            ctaText="Upgrade to Unlock Team Access"
             onUpgrade={() => setUpgradeModalOpen(true)}
           >
-            {/* Realistic Team Collaboration UI Preview */}
-            <div className="p-6 space-y-6">
-              {/* 1. Summary Metric Cards */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="bg-slate-50/80 dark:bg-slate-800/40 p-4 rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-1">
-                  <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider">Workspace Members</span>
-                    <Users className="w-4 h-4 text-sky-500" />
-                  </div>
-                  <p className="text-2xl font-bold text-slate-900 dark:text-white">8</p>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">Active across engineering & security</p>
-                </div>
-
-                <div className="bg-slate-50/80 dark:bg-slate-800/40 p-4 rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-1">
-                  <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider">Security Admins</span>
-                    <Shield className="w-4 h-4 text-purple-500" />
-                  </div>
-                  <p className="text-2xl font-bold text-slate-900 dark:text-white">2</p>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">Full scan & policy authority</p>
-                </div>
-
-                <div className="bg-slate-50/80 dark:bg-slate-800/40 p-4 rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-1">
-                  <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider">Pending Invites</span>
-                    <Clock className="w-4 h-4 text-amber-500" />
-                  </div>
-                  <p className="text-2xl font-bold text-slate-900 dark:text-white">1</p>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">Sent to devops@company.com</p>
-                </div>
-              </div>
-
-              {/* 2. Action Toolbar Preview */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 bg-slate-50/80 dark:bg-slate-800/40 rounded-xl border border-slate-200/80 dark:border-slate-800">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold text-slate-700 dark:text-slate-200">Team Roster</span>
-                  <span className="text-xs text-slate-400 dark:text-slate-500">• Role-based access control (RBAC)</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="px-3 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 text-xs rounded-lg font-medium">
-                    Filter by Role
-                  </span>
-                  <span className="px-3.5 py-1.5 bg-sky-600 text-white text-xs font-semibold rounded-lg shadow-2xs">
-                    + Invite Member
-                  </span>
-                </div>
-              </div>
-
-              {/* 3. Team Members Table Preview */}
-              <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 overflow-hidden bg-white dark:bg-[#111C2E]">
-                <div className="grid grid-cols-12 px-5 py-3 bg-slate-50/80 dark:bg-slate-800/60 border-b border-slate-200/80 dark:border-slate-800 text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-                  <div className="col-span-5">Member</div>
-                  <div className="col-span-3">Role</div>
-                  <div className="col-span-2">Status</div>
-                  <div className="col-span-2 text-right">Last Active</div>
-                </div>
-                <div className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
-                  {/* Sarah Miller */}
-                  <div className="grid grid-cols-12 px-5 py-4 items-center">
-                    <div className="col-span-5 flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-full bg-purple-100 dark:bg-purple-900/50 text-purple-700 dark:text-purple-300 font-bold flex items-center justify-center text-xs">
-                        SM
-                      </div>
-                      <div>
-                        <p className="font-bold text-slate-900 dark:text-white">Sarah Miller</p>
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400">sarah.miller@example.com</p>
-                      </div>
-                    </div>
-                    <div className="col-span-3">
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
-                        Security Admin
-                      </span>
-                    </div>
-                    <div className="col-span-2">
-                      <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-medium text-[11px]">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Active
-                      </span>
-                    </div>
-                    <div className="col-span-2 text-right text-slate-500 dark:text-slate-400 text-[11px]">10 min ago</div>
-                  </div>
-
-                  {/* Alex Johnson */}
-                  <div className="grid grid-cols-12 px-5 py-4 items-center">
-                    <div className="col-span-5 flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-full bg-sky-100 dark:bg-sky-900/50 text-sky-700 dark:text-sky-300 font-bold flex items-center justify-center text-xs">
-                        AJ
-                      </div>
-                      <div>
-                        <p className="font-bold text-slate-900 dark:text-white">Alex Johnson</p>
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400">alex.j@example.com</p>
-                      </div>
-                    </div>
-                    <div className="col-span-3">
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800">
-                        Developer
-                      </span>
-                    </div>
-                    <div className="col-span-2">
-                      <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-medium text-[11px]">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Active
-                      </span>
-                    </div>
-                    <div className="col-span-2 text-right text-slate-500 dark:text-slate-400 text-[11px]">2 hours ago</div>
-                  </div>
-
-                  {/* Rahul Sharma */}
-                  <div className="grid grid-cols-12 px-5 py-4 items-center">
-                    <div className="col-span-5 flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold flex items-center justify-center text-xs">
-                        RS
-                      </div>
-                      <div>
-                        <p className="font-bold text-slate-900 dark:text-white">Rahul Sharma</p>
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400">rahul.sharma@example.com</p>
-                      </div>
-                    </div>
-                    <div className="col-span-3">
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
-                        Viewer
-                      </span>
-                    </div>
-                    <div className="col-span-2">
-                      <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-medium text-[11px]">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Active
-                      </span>
-                    </div>
-                    <div className="col-span-2 text-right text-slate-500 dark:text-slate-400 text-[11px]">Yesterday</div>
-                  </div>
-
-                  {/* Elena Rostova */}
-                  <div className="grid grid-cols-12 px-5 py-4 items-center">
-                    <div className="col-span-5 flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-full bg-indigo-100 dark:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300 font-bold flex items-center justify-center text-xs">
-                        ER
-                      </div>
-                      <div>
-                        <p className="font-bold text-slate-900 dark:text-white">Elena Rostova</p>
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400">e.rostova@example.com</p>
-                      </div>
-                    </div>
-                    <div className="col-span-3">
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
-                        Security Analyst
-                      </span>
-                    </div>
-                    <div className="col-span-2">
-                      <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-medium text-[11px]">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Active
-                      </span>
-                    </div>
-                    <div className="col-span-2 text-right text-slate-500 dark:text-slate-400 text-[11px]">3 hours ago</div>
-                  </div>
-                </div>
+            <div className="p-6 text-xs text-[var(--dashboard-text-secondary)] space-y-3">
+              <div className="rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)] p-4 flex items-center justify-between">
+                <span>Role-based access controls (Owner, Admin, Member, Viewer)</span>
+                <span className="font-semibold text-[var(--dashboard-text-primary)]">Pro &amp; Agency</span>
               </div>
             </div>
           </LockedFeaturePreview>
+        ) : loadError ? (
+          <DashboardLoadErrorBanner
+            title="Could not load team workspace"
+            error={loadError}
+            onRetry={() => void loadTeam(false)}
+          />
         ) : (
           <>
-            {/* Workspace Summary Cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
-              <div className="bg-white dark:bg-[#111C2E] p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex items-center justify-between">
-                <div className="space-y-1">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-400">
-                    Active Collaborators
-                  </span>
-                  <p className="text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">{members.length}</p>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
-                    {org?.name || "Primary Workspace"}
-                  </p>
-                </div>
-                <div className="w-12 h-12 rounded-2xl bg-sky-50 dark:bg-sky-950/40 text-sky-600 dark:text-sky-400 flex items-center justify-center border border-sky-100 dark:border-sky-900/40">
-                  <Users className="w-6 h-6" />
-                </div>
+            {!canManageTeam && (
+              <div className="rounded-xl border border-[var(--dashboard-info-border)] bg-[var(--dashboard-info-bg)] px-4 py-3 text-xs text-[var(--dashboard-text-secondary)]">
+                Your role is <span className="font-semibold text-[var(--dashboard-text-primary)] capitalize">{effectiveRole}</span>. You can inspect collaborators and invitations, while workspace Owners and Admins manage invites and role changes.
+              </div>
+            )}
+
+            {/* 4 KPI Cards */}
+            <section aria-label="Team seat metrics" className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+              <DashboardMetricCard
+                title="Total Members"
+                value={seatMetrics.totalMembers}
+                statusLabel={org?.name || "Workspace"}
+                statusTone="info"
+                subtitle={`${adminOwnerCount} admin/owner`}
+                icon={Users}
+                iconTone="primary"
+                loading={loading}
+                testId="metric-team-members"
+              />
+
+              <DashboardMetricCard
+                title="Active Members"
+                value={activeMemberCount}
+                statusLabel="Active access"
+                statusTone="success"
+                subtitle="Verified collaborators"
+                icon={UserCheck}
+                iconTone="success"
+                loading={loading}
+                testId="metric-active-members"
+              />
+
+              <DashboardMetricCard
+                title="Pending Invites"
+                value={seatMetrics.pendingInvitations}
+                statusLabel={seatMetrics.pendingInvitations > 0 ? "Awaiting accept" : "None pending"}
+                statusTone={seatMetrics.pendingInvitations > 0 ? "warning" : "neutral"}
+                subtitle="Reserves seat while valid"
+                icon={Clock}
+                iconTone={seatMetrics.pendingInvitations > 0 ? "warning" : "primary"}
+                loading={loading}
+                testId="metric-pending-invites"
+              />
+
+              <DashboardMetricCard
+                title="Available Seats"
+                value={seatMetrics.isUnlimited ? "Unlimited" : seatMetrics.availableSeats}
+                statusLabel={`${plan.toUpperCase()} tier`}
+                statusTone={seatMetrics.availableSeats > 0 || seatMetrics.isUnlimited ? "success" : "warning"}
+                subtitle={
+                  seatMetrics.isUnlimited
+                    ? "Admin seat allocation"
+                    : `${seatMetrics.totalSeatCapacity} total seat capacity`
+                }
+                icon={Shield}
+                iconTone={seatMetrics.availableSeats > 0 || seatMetrics.isUnlimited ? "success" : "warning"}
+                loading={loading}
+                testId="metric-available-seats"
+              />
+            </section>
+
+            {/* Search & Filter Toolbar */}
+            <section
+              aria-label="Filter team members and invitations"
+              className="rounded-2xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card)] p-4 sm:p-5 grid grid-cols-1 md:grid-cols-12 gap-3 shadow-[var(--dashboard-shadow-sm)]"
+            >
+              <div className="md:col-span-5 relative">
+                <Search
+                  className="w-4 h-4 text-[var(--dashboard-text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                  aria-hidden="true"
+                />
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search members or invitations by name or email..."
+                  aria-label="Search team"
+                  className="w-full h-10 pl-10 pr-9 rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-input)] text-sm text-[var(--dashboard-text-primary)] placeholder:text-[var(--dashboard-text-muted)] focus:outline-none focus:border-[var(--dashboard-cyan)] focus:ring-2 focus:ring-[var(--dashboard-focus-ring)]"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery("")}
+                    aria-label="Clear search"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[var(--dashboard-text-muted)] hover:text-[var(--dashboard-text-primary)] cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                )}
               </div>
 
-              <div className="bg-white dark:bg-[#111C2E] p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex items-center justify-between">
-                <div className="space-y-1">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-400">
-                    Access Distribution
-                  </span>
-                  <p className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2 pt-1">
-                    <span className="text-purple-700 dark:text-purple-400">{adminCount} Admins</span> &bull;
-                    <span className="text-sky-700 dark:text-sky-400">{memberCount} Members</span>
-                  </p>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
-                    {viewerCount} Read-Only {viewerCount === 1 ? "Viewer" : "Viewers"}
-                  </p>
-                </div>
-                <div className="w-12 h-12 rounded-2xl bg-purple-50 dark:bg-purple-950/40 text-purple-600 dark:text-purple-400 flex items-center justify-center border border-purple-100 dark:border-purple-900/40">
-                  <Shield className="w-6 h-6" />
-                </div>
+              <div className="md:col-span-2">
+                <select
+                  value={roleFilter}
+                  onChange={(e) => setRoleFilter(e.target.value)}
+                  aria-label="Filter members by role"
+                  className="w-full h-10 px-3 rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-input)] text-sm text-[var(--dashboard-text-primary)] focus:outline-none focus:border-[var(--dashboard-cyan)]"
+                >
+                  <option value="all">All Roles</option>
+                  <option value="owner">Owner</option>
+                  <option value="admin">Admin</option>
+                  <option value="member">Member</option>
+                  <option value="viewer">Viewer</option>
+                </select>
               </div>
 
-              <div className="bg-white dark:bg-[#111C2E] p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex items-center justify-between">
-                <div className="space-y-1">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-400">
-                    Workspace Plan
-                  </span>
-                  <p className="text-2xl font-extrabold text-slate-900 dark:text-white capitalize tracking-tight">{plan}</p>
-                  <p className="text-[11px] text-emerald-700 dark:text-emerald-400 font-semibold flex items-center gap-1">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                    Multi-user access enabled
-                  </p>
-                </div>
-                <div className="w-12 h-12 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center border border-emerald-100 dark:border-emerald-900/40">
-                  <UserCheck className="w-6 h-6" />
-                </div>
+              <div className="md:col-span-3">
+                <select
+                  value={inviteStatusFilter}
+                  onChange={(e) => setInviteStatusFilter(e.target.value)}
+                  aria-label="Filter invitations by status"
+                  className="w-full h-10 px-3 rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-input)] text-sm text-[var(--dashboard-text-primary)] focus:outline-none focus:border-[var(--dashboard-cyan)]"
+                >
+                  <option value="all">All Invitation Statuses</option>
+                  <option value="pending">Pending</option>
+                  <option value="accepted">Accepted</option>
+                  <option value="revoked">Revoked</option>
+                  <option value="expired">Expired</option>
+                </select>
               </div>
-            </div>
 
-            {/* Team Members Table */}
-            <div className="bg-white dark:bg-[#111C2E] rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
-              <div className="p-5 bg-slate-50/70 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+              <div className="md:col-span-2">
+                <select
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value as "newest" | "name" | "role")}
+                  aria-label="Sort members"
+                  className="w-full h-10 px-3 rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-input)] text-sm text-[var(--dashboard-text-primary)] focus:outline-none focus:border-[var(--dashboard-cyan)]"
+                >
+                  <option value="newest">Newest Joined</option>
+                  <option value="name">Name (A–Z)</option>
+                  <option value="role">Role Hierarchy</option>
+                </select>
+              </div>
+            </section>
+
+            {/* Members Section */}
+            <section
+              aria-labelledby="team-members-heading"
+              className="rounded-2xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card)] shadow-[var(--dashboard-shadow-sm)] overflow-hidden"
+            >
+              <div className="px-4 sm:px-5 py-3.5 border-b border-[var(--dashboard-border)] flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">Workspace Members</h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">Users with access to audits, alerts, and settings</p>
+                  <h2 id="team-members-heading" className="text-sm font-semibold text-[var(--dashboard-text-primary)]">
+                    Workspace Members
+                  </h2>
+                  <p className="text-xs text-[var(--dashboard-text-muted)]">
+                    Showing {filteredMembers.length} of {members.length} collaborators
+                  </p>
                 </div>
-                <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                  Showing {members.length} {members.length === 1 ? "member" : "members"}
-                </span>
               </div>
 
               {loading ? (
-                <div className="p-8 space-y-3">
-                  {[1, 2, 3].map((i) => (
-                    <div key={i} className="flex items-center justify-between p-3 bg-slate-50/60 dark:bg-slate-800/40 rounded-xl animate-pulse">
-                      <div className="flex items-center gap-3">
-                        <div className="w-9 h-9 rounded-full bg-slate-200 dark:bg-slate-700" />
-                        <div className="space-y-1">
-                          <div className="w-32 h-4 bg-slate-200 dark:bg-slate-700 rounded" />
-                          <div className="w-24 h-3 bg-slate-200 dark:bg-slate-700 rounded" />
-                        </div>
-                      </div>
-                      <div className="w-20 h-6 bg-slate-200 dark:bg-slate-700 rounded-full" />
-                    </div>
+                <div className="p-5 space-y-3">
+                  {Array.from({ length: 3 }).map((_, idx) => (
+                    <div
+                      key={idx}
+                      className="h-14 rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)] animate-pulse"
+                    />
                   ))}
                 </div>
-              ) : members.length === 0 ? (
-                <div className="p-8 text-center text-slate-500 dark:text-slate-400 text-xs">
-                  No collaborators found. Use the &quot;Invite Member&quot; button to add your team.
+              ) : filteredMembers.length === 0 ? (
+                <div className="p-8 text-center text-xs text-[var(--dashboard-text-secondary)]">
+                  No workspace members match your current filters.
                 </div>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-slate-50/50 dark:bg-slate-800/40 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-wider">
-                      <tr>
-                        <th className="py-3 px-6">Member</th>
-                        <th className="py-3 px-6">Role</th>
-                        <th className="py-3 px-6">Permissions</th>
-                        <th className="py-3 px-6">Joined Date</th>
-                        <th className="py-3 px-6 text-right">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-medium text-slate-700 dark:text-slate-300">
-                      {members.map((m) => {
-                        const isSelf = profile?.id === m.user_id;
-                        const isOwner = m.role === "owner" || (org?.owner_id && org.owner_id === m.user_id);
-                        const roleColor =
-                          isOwner
-                            ? "bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800"
-                            : m.role === "admin"
-                            ? "bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800"
-                            : m.role === "member"
-                            ? "bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800"
-                            : "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700";
+                <>
+                  {/* Desktop Table */}
+                  <div className="hidden lg:block overflow-x-auto">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="border-b border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)] text-[11px] font-semibold uppercase tracking-wider text-[var(--dashboard-text-muted)]">
+                          <th className="py-3 pl-5 pr-4">Member</th>
+                          <th className="py-3 px-4">Role</th>
+                          <th className="py-3 px-4">Permissions</th>
+                          <th className="py-3 px-4">Joined</th>
+                          <th className="py-3 pr-5 pl-4 text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[var(--dashboard-border-subtle)] text-xs">
+                        {filteredMembers.map((m) => {
+                          const isSelf = profile?.id === m.user_id;
+                          const rowIsOwner =
+                            m.role === "owner" || Boolean(org?.owner_id && org.owner_id === m.user_id);
+                          const canEditThisRow = canManageTeam && !rowIsOwner && !isSelf;
 
-                        const roleDescription =
-                          isOwner
-                            ? "Workspace Owner & Primary Account"
-                            : m.role === "admin"
-                            ? "Full workspace management & billing"
-                            : m.role === "member"
-                            ? "Can register websites & run scans"
-                            : "Read-only access to audit reports";
-
-                        const avatarColor =
-                          isOwner
-                            ? "from-amber-500 to-amber-700"
-                            : m.role === "admin"
-                            ? "from-purple-500 to-purple-700"
-                            : "from-sky-500 to-sky-700";
-
-                        return (
-                          <tr key={m.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
-                            <td className="py-4 px-6">
-                              <div className="flex items-center gap-3">
-                                <div className={`w-9 h-9 rounded-full bg-gradient-to-br ${avatarColor} text-white flex items-center justify-center font-bold text-xs uppercase shadow-xs shrink-0`}>
-                                  {(m.name || m.email || "U")[0].toUpperCase()}
-                                </div>
-                                <div className="min-w-0">
-                                  <div className="flex items-center gap-2">
-                                    <span className="font-bold text-slate-900 dark:text-white text-sm truncate">
-                                      {m.name || m.email.split("@")[0]}
-                                    </span>
-                                    {isSelf && (
-                                      <span className="text-[10px] font-bold px-1.5 py-0.2 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 rounded">
-                                        You
-                                      </span>
-                                    )}
+                          return (
+                            <tr key={m.id} className="hover:bg-[var(--dashboard-card-hover)] transition-colors">
+                              <td className="py-3.5 pl-5 pr-4">
+                                <div className="flex items-center gap-3">
+                                  <div className="w-9 h-9 rounded-full bg-[var(--dashboard-info-bg)] border border-[var(--dashboard-info-border)] text-[var(--dashboard-cyan)] font-bold flex items-center justify-center shrink-0">
+                                    {(m.name || m.email || "U")[0].toUpperCase()}
                                   </div>
-                                  <p className="text-[11px] text-slate-400 dark:text-slate-400 truncate">{m.email}</p>
+                                  <div className="min-w-0">
+                                    <div className="flex items-center gap-2">
+                                      <span className="font-semibold text-[var(--dashboard-text-primary)] truncate">
+                                        {m.name || m.email.split("@")[0]}
+                                      </span>
+                                      {isSelf && (
+                                        <span className="px-1.5 py-0.5 rounded-md border border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)] text-[10px] font-semibold text-[var(--dashboard-text-muted)]">
+                                          You
+                                        </span>
+                                      )}
+                                    </div>
+                                    <div className="text-[11px] text-[var(--dashboard-text-muted)] truncate">
+                                      {m.email}
+                                    </div>
+                                  </div>
                                 </div>
-                              </div>
-                            </td>
+                              </td>
 
-                            <td className="py-4 px-6">
-                              <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold border capitalize ${roleColor}`}>
-                                {isOwner ? "Owner" : m.role}
+                              <td className="py-3.5 px-4 whitespace-nowrap">
+                                <span
+                                  className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-xs font-semibold capitalize ${getRoleBadgeStyle(m.role, rowIsOwner)}`}
+                                >
+                                  {rowIsOwner ? "Owner" : m.role}
+                                </span>
+                              </td>
+
+                              <td className="py-3.5 px-4 text-[var(--dashboard-text-secondary)]">
+                                {getRoleDescription(m.role, rowIsOwner)}
+                              </td>
+
+                              <td className="py-3.5 px-4 text-[var(--dashboard-text-secondary)] tabular-nums whitespace-nowrap">
+                                {m.created_at ? new Date(m.created_at).toLocaleDateString() : "Not recorded"}
+                              </td>
+
+                              <td className="py-3.5 pr-5 pl-4 text-right whitespace-nowrap">
+                                <div className="inline-flex items-center justify-end gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => setDetailMember(m)}
+                                    className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)] hover:bg-[var(--dashboard-card-hover)] text-xs font-semibold text-[var(--dashboard-text-primary)] cursor-pointer"
+                                  >
+                                    <Eye className="w-3.5 h-3.5 text-[var(--dashboard-cyan)]" aria-hidden="true" />
+                                    <span>Details</span>
+                                  </button>
+
+                                  {canEditThisRow && (
+                                    <>
+                                      <select
+                                        disabled={actionLoadingId === m.id}
+                                        value={m.role}
+                                        aria-label={`Change role for ${m.email}`}
+                                        onChange={(e) => void handleRoleChange(m.id, e.target.value)}
+                                        className="h-8 px-2 rounded-lg border border-[var(--dashboard-border)] bg-[var(--dashboard-input)] text-xs text-[var(--dashboard-text-primary)] cursor-pointer disabled:opacity-50"
+                                      >
+                                        {isOwner && <option value="admin">Admin</option>}
+                                        <option value="member">Member</option>
+                                        <option value="viewer">Viewer</option>
+                                      </select>
+
+                                      <button
+                                        type="button"
+                                        disabled={actionLoadingId === m.id}
+                                        onClick={() =>
+                                          setConfirmAction({
+                                            kind: "remove_member",
+                                            id: m.id,
+                                            label: m.email,
+                                          })
+                                        }
+                                        aria-label={`Remove ${m.email}`}
+                                        className="p-2 rounded-lg border border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)] hover:bg-[var(--dashboard-critical-bg)] text-[var(--dashboard-text-muted)] hover:text-[var(--dashboard-critical)] transition-colors disabled:opacity-50 cursor-pointer"
+                                      >
+                                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                                      </button>
+                                    </>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* Mobile Cards */}
+                  <div className="lg:hidden divide-y divide-[var(--dashboard-border-subtle)]">
+                    {filteredMembers.map((m) => {
+                      const isSelf = profile?.id === m.user_id;
+                      const rowIsOwner =
+                        m.role === "owner" || Boolean(org?.owner_id && org.owner_id === m.user_id);
+                      const canEditThisRow = canManageTeam && !rowIsOwner && !isSelf;
+
+                      return (
+                        <article key={m.id} className="p-4 space-y-2.5 text-xs">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="font-bold text-[var(--dashboard-text-primary)] truncate">
+                                {m.name || m.email.split("@")[0]} {isSelf ? "(You)" : ""}
+                              </div>
+                              <div className="text-[11px] text-[var(--dashboard-text-muted)] truncate">
+                                {m.email}
+                              </div>
+                            </div>
+                            <span
+                              className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-[11px] font-semibold capitalize shrink-0 ${getRoleBadgeStyle(m.role, rowIsOwner)}`}
+                            >
+                              {rowIsOwner ? "Owner" : m.role}
+                            </span>
+                          </div>
+
+                          <div className="text-[11px] text-[var(--dashboard-text-secondary)]">
+                            {getRoleDescription(m.role, rowIsOwner)}
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2 pt-1">
+                            <button
+                              type="button"
+                              onClick={() => setDetailMember(m)}
+                              className="inline-flex items-center gap-1 h-9 px-3 rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)] text-xs font-semibold text-[var(--dashboard-text-primary)] cursor-pointer"
+                            >
+                              <Eye className="w-3.5 h-3.5 text-[var(--dashboard-cyan)]" aria-hidden="true" />
+                              <span>Details</span>
+                            </button>
+
+                            {canEditThisRow && (
+                              <>
+                                <select
+                                  disabled={actionLoadingId === m.id}
+                                  value={m.role}
+                                  aria-label={`Change role for ${m.email}`}
+                                  onChange={(e) => void handleRoleChange(m.id, e.target.value)}
+                                  className="h-9 px-2.5 rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-input)] text-xs text-[var(--dashboard-text-primary)]"
+                                >
+                                  {isOwner && <option value="admin">Admin</option>}
+                                  <option value="member">Member</option>
+                                  <option value="viewer">Viewer</option>
+                                </select>
+                                <button
+                                  type="button"
+                                  disabled={actionLoadingId === m.id}
+                                  onClick={() =>
+                                    setConfirmAction({
+                                      kind: "remove_member",
+                                      id: m.id,
+                                      label: m.email,
+                                    })
+                                  }
+                                  className="inline-flex items-center gap-1 h-9 px-3 rounded-xl border border-[var(--dashboard-critical-border)] bg-[var(--dashboard-critical-bg)] text-xs font-semibold text-[var(--dashboard-critical)] cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                                  <span>Remove</span>
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+            </section>
+
+            {/* Invitations Section */}
+            <section
+              aria-labelledby="team-invites-heading"
+              className="rounded-2xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card)] shadow-[var(--dashboard-shadow-sm)] overflow-hidden"
+            >
+              <div className="px-4 sm:px-5 py-3.5 border-b border-[var(--dashboard-border)] flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 id="team-invites-heading" className="text-sm font-semibold text-[var(--dashboard-text-primary)]">
+                    Team Invitations
+                  </h2>
+                  <p className="text-xs text-[var(--dashboard-text-muted)]">
+                    Showing {filteredInvites.length} of {invitations.length} invitations
+                  </p>
+                </div>
+              </div>
+
+              {filteredInvites.length === 0 ? (
+                <div className="p-8 text-center text-xs text-[var(--dashboard-text-secondary)]">
+                  No invitations match the active status or search filters.
+                </div>
+              ) : (
+                <>
+                  <div className="hidden lg:block overflow-x-auto">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="border-b border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)] text-[11px] font-semibold uppercase tracking-wider text-[var(--dashboard-text-muted)]">
+                          <th className="py-3 pl-5 pr-4">Invited Email</th>
+                          <th className="py-3 px-4">Role</th>
+                          <th className="py-3 px-4">Status</th>
+                          <th className="py-3 px-4">Expires</th>
+                          <th className="py-3 pr-5 pl-4 text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[var(--dashboard-border-subtle)] text-xs">
+                        {filteredInvites.map((inv) => (
+                          <tr key={inv.id} className="hover:bg-[var(--dashboard-card-hover)] transition-colors">
+                            <td className="py-3.5 pl-5 pr-4 font-semibold text-[var(--dashboard-text-primary)]">
+                              {inv.invited_email}
+                              {inv.resend_count > 0 && (
+                                <span className="ml-2 text-[11px] text-[var(--dashboard-text-muted)]">
+                                  ({inv.resend_count} resent)
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-3.5 px-4 capitalize text-[var(--dashboard-text-secondary)]">
+                              {inv.role}
+                            </td>
+                            <td className="py-3.5 px-4">
+                              <span
+                                className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-[11px] font-semibold uppercase ${
+                                  inv.status === "pending"
+                                    ? "bg-[var(--dashboard-warning-bg)] text-[var(--dashboard-warning)] border-[var(--dashboard-warning-border)]"
+                                    : inv.status === "accepted"
+                                      ? "bg-[var(--dashboard-success-bg)] text-[var(--dashboard-success)] border-[var(--dashboard-success-border)]"
+                                      : "bg-[var(--dashboard-card-elevated)] text-[var(--dashboard-text-muted)] border-[var(--dashboard-border)]"
+                                }`}
+                              >
+                                {inv.status}
                               </span>
                             </td>
-
-                            <td className="py-4 px-6 text-slate-500 dark:text-slate-400 text-[11px]">
-                              {roleDescription}
+                            <td className="py-3.5 px-4 text-[var(--dashboard-text-secondary)] tabular-nums">
+                              {new Date(inv.expires_at).toLocaleString()}
                             </td>
-
-                            <td className="py-4 px-6 text-slate-500 dark:text-slate-400 text-[11px]">
-                              {m.created_at ? new Date(m.created_at).toLocaleDateString() : "—"}
-                            </td>
-
-                            <td className="py-4 px-6 text-right">
-                              {!isOwner && (
-                                <div className="flex items-center justify-end gap-2">
-                                  <select
-                                    disabled={actionLoadingId === m.id}
-                                    value={m.role}
-                                    onChange={(e) => handleRoleChange(m.id, e.target.value)}
-                                    className="px-2 py-1 border border-slate-200 dark:border-slate-700 rounded-lg text-xs bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:border-sky-500 cursor-pointer disabled:opacity-50"
-                                  >
-                                    <option value="admin">Admin</option>
-                                    <option value="member">Member</option>
-                                    <option value="viewer">Viewer</option>
-                                  </select>
-
+                            <td className="py-3.5 pr-5 pl-4 text-right whitespace-nowrap">
+                              {canManageTeam && inv.status === "pending" ? (
+                                <div className="inline-flex items-center gap-1.5">
                                   <button
-                                    disabled={actionLoadingId === m.id}
-                                    onClick={() => handleRemoveMember(m.id, m.email)}
-                                    title={`Remove ${m.email}`}
-                                    className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors cursor-pointer disabled:opacity-50"
+                                    type="button"
+                                    disabled={actionLoadingId === inv.id}
+                                    onClick={() => void handleResendInvite(inv.id, inv.invited_email)}
+                                    className="h-8 px-2.5 rounded-lg border border-[var(--dashboard-info-border)] bg-[var(--dashboard-info-bg)] text-xs font-semibold text-[var(--dashboard-cyan)] hover:opacity-90 disabled:opacity-50 cursor-pointer"
                                   >
-                                    <Trash2 className="w-3.5 h-3.5" />
+                                    Resend
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={actionLoadingId === inv.id}
+                                    onClick={() =>
+                                      setConfirmAction({
+                                        kind: "revoke_invite",
+                                        id: inv.id,
+                                        label: inv.invited_email,
+                                      })
+                                    }
+                                    className="h-8 px-2.5 rounded-lg border border-[var(--dashboard-critical-border)] bg-[var(--dashboard-critical-bg)] text-xs font-semibold text-[var(--dashboard-critical)] hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                                  >
+                                    Revoke
                                   </button>
                                 </div>
+                              ) : (
+                                <span className="text-[var(--dashboard-text-muted)]">—</span>
                               )}
                             </td>
                           </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <div className="lg:hidden divide-y divide-[var(--dashboard-border-subtle)]">
+                    {filteredInvites.map((inv) => (
+                      <article key={inv.id} className="p-4 space-y-2.5 text-xs">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="font-semibold text-[var(--dashboard-text-primary)] break-all">
+                            {inv.invited_email}
+                          </div>
+                          <span className="px-2 py-0.5 rounded-full border border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)] text-[10px] font-semibold uppercase shrink-0">
+                            {inv.status}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-[var(--dashboard-text-secondary)] capitalize">
+                          Role: {inv.role} · Expires: {new Date(inv.expires_at).toLocaleDateString()}
+                        </div>
+                        {canManageTeam && inv.status === "pending" && (
+                          <div className="flex items-center gap-2 pt-1">
+                            <button
+                              type="button"
+                              disabled={actionLoadingId === inv.id}
+                              onClick={() => void handleResendInvite(inv.id, inv.invited_email)}
+                              className="h-9 px-3 rounded-xl border border-[var(--dashboard-info-border)] bg-[var(--dashboard-info-bg)] text-xs font-semibold text-[var(--dashboard-cyan)] cursor-pointer"
+                            >
+                              Resend
+                            </button>
+                            <button
+                              type="button"
+                              disabled={actionLoadingId === inv.id}
+                              onClick={() =>
+                                setConfirmAction({
+                                  kind: "revoke_invite",
+                                  id: inv.id,
+                                  label: inv.invited_email,
+                                })
+                              }
+                              className="h-9 px-3 rounded-xl border border-[var(--dashboard-critical-border)] bg-[var(--dashboard-critical-bg)] text-xs font-semibold text-[var(--dashboard-critical)] cursor-pointer"
+                            >
+                              Revoke
+                            </button>
+                          </div>
+                        )}
+                      </article>
+                    ))}
+                  </div>
+                </>
               )}
-            </div>
+            </section>
           </>
         )}
       </div>
 
-      {/* Invite Member Modal */}
+      {/* Invite Collaborator Modal */}
       {isInviteModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 dark:bg-slate-950/80 backdrop-blur-xs">
-          <div className="bg-white dark:bg-[#111C2E] w-full max-w-md rounded-2xl shadow-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
-            <div className="p-6 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="invite-member-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+        >
+          <div
+            className="fixed inset-0 bg-[var(--dashboard-overlay)] backdrop-blur-xs"
+            onClick={() => {
+              if (!submittingInvite) setIsInviteModalOpen(false);
+            }}
+            aria-hidden="true"
+          />
+          <div className="relative z-10 w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl border border-[var(--dashboard-border)] bg-[var(--dashboard-modal)] shadow-[var(--dashboard-shadow)]">
+            <div className="p-5 border-b border-[var(--dashboard-border)] flex items-center justify-between gap-3">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-sky-50 dark:bg-sky-950/40 text-sky-600 dark:text-sky-400 flex items-center justify-center border border-sky-100 dark:border-sky-900/40">
-                  <Mail className="w-5 h-5" />
+                <div className="w-10 h-10 rounded-xl bg-[var(--dashboard-info-bg)] border border-[var(--dashboard-info-border)] text-[var(--dashboard-cyan)] flex items-center justify-center">
+                  <Mail className="w-5 h-5" aria-hidden="true" />
                 </div>
                 <div>
-                  <h3 className="text-base font-bold text-slate-900 dark:text-white">Invite Collaborator</h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">Grant security workspace permissions</p>
+                  <h2 id="invite-member-modal-title" className="text-base font-bold text-[var(--dashboard-text-primary)]">
+                    Invite Team Member
+                  </h2>
+                  <p className="text-xs text-[var(--dashboard-text-muted)]">
+                    Send an encrypted workspace invitation
+                  </p>
                 </div>
               </div>
               <button
+                type="button"
                 onClick={() => setIsInviteModalOpen(false)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer transition-colors"
+                disabled={submittingInvite}
+                aria-label="Close modal"
+                className="p-1.5 rounded-lg text-[var(--dashboard-text-muted)] hover:text-[var(--dashboard-text-primary)] hover:bg-[var(--dashboard-card-hover)] cursor-pointer"
               >
-                <X className="w-4 h-4" />
+                <X className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
 
-            <form onSubmit={handleInvite} className="p-6 space-y-4 text-xs">
+            <form onSubmit={handleInvite} className="p-5 space-y-4 text-xs">
               {inviteError && (
-                <div className="p-3 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-300 rounded-xl flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 shrink-0" />
+                <div className="p-3 rounded-xl border border-[var(--dashboard-critical-border)] bg-[var(--dashboard-critical-bg)] text-[var(--dashboard-critical)] flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
                   <span>{inviteError}</span>
                 </div>
               )}
 
               {inviteSuccess && (
-                <div className="p-3 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 rounded-xl flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <div className="p-3 rounded-xl border border-[var(--dashboard-success-border)] bg-[var(--dashboard-success-bg)] text-[var(--dashboard-success)] flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
                   <span>{inviteSuccess}</span>
                 </div>
               )}
 
               <div>
-                <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                <label htmlFor="invite-email-input" className="block font-semibold text-[var(--dashboard-text-primary)] mb-1.5">
                   Email Address
                 </label>
                 <input
+                  id="invite-email-input"
                   type="email"
                   required
                   value={inviteEmail}
                   onChange={(e) => setInviteEmail(e.target.value)}
                   placeholder="collaborator@company.com"
-                  className="w-full px-3.5 py-2.5 border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 rounded-xl text-xs focus:outline-none focus:border-sky-500 text-slate-900 dark:text-white"
+                  className="w-full h-10 px-3.5 rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-input)] text-sm text-[var(--dashboard-text-primary)] focus:outline-none focus:border-[var(--dashboard-cyan)]"
                 />
               </div>
 
-              <div>
-                <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                  Workspace Role
-                </label>
-                <div className="space-y-2">
-                  <label
-                    onClick={() => setInviteRole("member")}
-                    className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-all ${
-                      inviteRole === "member"
-                        ? "border-sky-500 bg-sky-50/50 dark:bg-sky-950/30"
-                        : "border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600"
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name="role"
-                      checked={inviteRole === "member"}
-                      onChange={() => setInviteRole("member")}
-                      className="mt-0.5 text-sky-600"
-                    />
-                    <div>
-                      <span className="font-bold text-slate-900 dark:text-white block">Member</span>
-                      <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                        Can register new websites, trigger manual scans, and download reports.
-                      </span>
-                    </div>
-                  </label>
+              <div className="space-y-2">
+                <span className="block font-semibold text-[var(--dashboard-text-primary)]">
+                  Assigned Role
+                </span>
 
+                {(
+                  [
+                    {
+                      value: "member" as const,
+                      label: "Member",
+                      desc: "Can add websites, trigger scans, acknowledge alerts, and export reports.",
+                    },
+                    ...(isOwner
+                      ? [
+                          {
+                            value: "admin" as const,
+                            label: "Admin",
+                            desc: "Full workspace access including team invitations, branding, and billing.",
+                          },
+                        ]
+                      : []),
+                    {
+                      value: "viewer" as const,
+                      label: "Viewer",
+                      desc: "Read-only access to security posture, alerts, and existing reports.",
+                    },
+                  ] as const
+                ).map((opt) => (
                   <label
-                    onClick={() => setInviteRole("admin")}
-                    className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-all ${
-                      inviteRole === "admin"
-                        ? "border-purple-500 bg-purple-50/50 dark:bg-purple-950/30"
-                        : "border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600"
+                    key={opt.value}
+                    className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-colors ${
+                      inviteRole === opt.value
+                        ? "border-[var(--dashboard-cyan)] bg-[var(--dashboard-info-bg)]"
+                        : "border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)] hover:bg-[var(--dashboard-card-hover)]"
                     }`}
                   >
                     <input
                       type="radio"
-                      name="role"
-                      checked={inviteRole === "admin"}
-                      onChange={() => setInviteRole("admin")}
-                      className="mt-0.5 text-purple-600"
+                      name="inviteRole"
+                      checked={inviteRole === opt.value}
+                      onChange={() => setInviteRole(opt.value)}
+                      className="mt-0.5 accent-[var(--dashboard-primary)]"
                     />
                     <div>
-                      <span className="font-bold text-slate-900 dark:text-white block">Admin</span>
-                      <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                        Full workspace privileges: manage team members, billing, and all domains.
+                      <span className="font-bold text-[var(--dashboard-text-primary)] block">
+                        {opt.label}
+                      </span>
+                      <span className="text-[11px] text-[var(--dashboard-text-secondary)]">
+                        {opt.desc}
                       </span>
                     </div>
                   </label>
-
-                  <label
-                    onClick={() => setInviteRole("viewer")}
-                    className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-all ${
-                      inviteRole === "viewer"
-                        ? "border-slate-500 bg-slate-50 dark:bg-slate-800/60"
-                        : "border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600"
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name="role"
-                      checked={inviteRole === "viewer"}
-                      onChange={() => setInviteRole("viewer")}
-                      className="mt-0.5 text-slate-600"
-                    />
-                    <div>
-                      <span className="font-bold text-slate-900 dark:text-white block">Viewer</span>
-                      <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                        Read-only access to view scan scores, finding details, and PDF reports.
-                      </span>
-                    </div>
-                  </label>
-                </div>
+                ))}
               </div>
 
-              <div className="pt-2 flex items-center justify-end gap-2 border-t border-slate-100 dark:border-slate-800">
+              <div className="pt-2 flex items-center justify-end gap-2 border-t border-[var(--dashboard-border-subtle)]">
                 <button
                   type="button"
                   onClick={() => setIsInviteModalOpen(false)}
-                  className="px-4 py-2 text-slate-600 dark:text-slate-300 hover:text-slate-800 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 font-semibold text-xs rounded-xl cursor-pointer transition-colors"
+                  disabled={submittingInvite}
+                  className="h-9 px-4 rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)] text-xs font-semibold text-[var(--dashboard-text-primary)] cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  disabled={submitting}
-                  className="px-4 py-2 bg-sky-600 hover:bg-sky-700 text-white font-semibold text-xs rounded-xl shadow-sm transition-colors disabled:opacity-50 cursor-pointer"
+                  disabled={submittingInvite || !inviteEmail.trim()}
+                  className="h-9 px-4 rounded-xl bg-[var(--dashboard-primary)] hover:bg-[var(--dashboard-primary-hover)] text-xs font-semibold text-white disabled:opacity-50 cursor-pointer"
                 >
-                  {submitting ? "Sending..." : "Send Invitation"}
+                  {submittingInvite ? "Sending Invite..." : "Send Invitation"}
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Member Details Modal */}
+      {detailMember && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="member-detail-title"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+        >
+          <div
+            className="fixed inset-0 bg-[var(--dashboard-overlay)] backdrop-blur-xs"
+            onClick={() => setDetailMember(null)}
+            aria-hidden="true"
+          />
+          <div className="relative z-10 w-full max-w-md rounded-2xl border border-[var(--dashboard-border)] bg-[var(--dashboard-modal)] p-6 shadow-[var(--dashboard-shadow)] space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 id="member-detail-title" className="text-base font-bold text-[var(--dashboard-text-primary)]">
+                  {detailMember.name || detailMember.email.split("@")[0]}
+                </h2>
+                <p className="text-xs text-[var(--dashboard-text-muted)]">{detailMember.email}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDetailMember(null)}
+                aria-label="Close details"
+                className="p-1.5 rounded-lg text-[var(--dashboard-text-muted)] hover:text-[var(--dashboard-text-primary)] cursor-pointer"
+              >
+                <X className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+            <div className="rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)] p-4 space-y-2 text-xs">
+              <div className="flex justify-between">
+                <span className="text-[var(--dashboard-text-muted)]">Workspace Role</span>
+                <span className="font-semibold capitalize text-[var(--dashboard-text-primary)]">
+                  {detailMember.role === "owner" || (org?.owner_id && org.owner_id === detailMember.user_id)
+                    ? "Owner"
+                    : detailMember.role}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[var(--dashboard-text-muted)]">Joined Date</span>
+                <span className="font-semibold text-[var(--dashboard-text-primary)]">
+                  {detailMember.created_at ? new Date(detailMember.created_at).toLocaleString() : "Not recorded"}
+                </span>
+              </div>
+              <div className="pt-2 border-t border-[var(--dashboard-border-subtle)] text-[var(--dashboard-text-secondary)]">
+                {getRoleDescription(
+                  detailMember.role,
+                  detailMember.role === "owner" || Boolean(org?.owner_id && org.owner_id === detailMember.user_id)
+                )}
+              </div>
+            </div>
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => setDetailMember(null)}
+                className="h-9 px-4 rounded-xl bg-[var(--dashboard-primary)] text-xs font-semibold text-white cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Confirmation Modal (Remove Member / Revoke Invitation) */}
+      {confirmAction && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="team-confirm-title"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+        >
+          <div
+            className="fixed inset-0 bg-[var(--dashboard-overlay)] backdrop-blur-xs"
+            onClick={() => {
+              if (!confirmSubmitting) setConfirmAction(null);
+            }}
+            aria-hidden="true"
+          />
+          <div className="relative z-10 w-full max-w-md rounded-2xl border border-[var(--dashboard-border)] bg-[var(--dashboard-modal)] p-6 shadow-[var(--dashboard-shadow)] space-y-4">
+            <h2 id="team-confirm-title" className="text-base font-bold text-[var(--dashboard-text-primary)]">
+              {confirmAction.kind === "remove_member" ? "Remove Team Member?" : "Revoke Invitation?"}
+            </h2>
+            <p className="text-xs text-[var(--dashboard-text-secondary)] leading-relaxed">
+              {confirmAction.kind === "remove_member"
+                ? `Removing ${confirmAction.label} immediately revokes their access to websites, alerts, and reports in this workspace.`
+                : `Revoking the pending invitation invalidates the email invite link previously sent to ${confirmAction.label}.`}
+            </p>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={confirmSubmitting}
+                onClick={() => setConfirmAction(null)}
+                className="h-9 px-4 rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)] text-xs font-semibold text-[var(--dashboard-text-primary)] cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={confirmSubmitting}
+                onClick={() => void handleExecuteConfirm()}
+                className="h-9 px-4 rounded-xl bg-[var(--dashboard-critical)] text-xs font-semibold text-white disabled:opacity-50 cursor-pointer"
+              >
+                {confirmSubmitting
+                  ? "Processing..."
+                  : confirmAction.kind === "remove_member"
+                    ? "Remove Member"
+                    : "Revoke Invitation"}
+              </button>
+            </div>
           </div>
         </div>
       )}
