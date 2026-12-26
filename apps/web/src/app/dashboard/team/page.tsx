@@ -24,7 +24,8 @@ import {
   extractDashboardLoadError,
 } from "@/components/dashboard/DashboardLoadErrorBanner";
 import { UpgradeModal } from "@/components/UpgradeModal";
-import { LockedFeaturePreview } from "@/components/LockedFeaturePreview";
+import { FeatureUpgradePage } from "@/components/dashboard/FeatureUpgradePage";
+import { TeamLockedPreview } from "@/components/dashboard/previews/LockedFeaturePreviews";
 import { api } from "@/lib/api";
 import {
   computeTeamSeatMetrics,
@@ -33,6 +34,7 @@ import {
   type TeamMemberRecord,
 } from "@/lib/team";
 import { canAccessTeam } from "@/lib/entitlements";
+import { getMembershipRole } from "@/lib/permissions";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { useToast } from "@/components/ui/Toast";
 import type { Organization, TeamInvitation, UserProfile } from "@/types";
@@ -58,7 +60,7 @@ function getRoleDescription(role: string, isOwner: boolean): string {
 }
 
 export default function TeamPage() {
-  const { isAuthenticated, loading: authLoading, plan } = useAuth();
+  const { isAuthenticated, loading: authLoading, plan, membershipRole } = useAuth();
   const { toast } = useToast();
 
   const [members, setMembers] = useState<TeamMemberRecord[]>([]);
@@ -104,7 +106,10 @@ export default function TeamPage() {
 
       try {
         const userRes = await api.getCurrentUser();
-        setProfile(userRes.user);
+        setProfile({
+          ...userRes.user,
+          membership_role: userRes.membership_role ?? userRes.user.membership_role ?? null,
+        });
         setOrg(userRes.organization);
 
         if (canAccessTeam(userRes.plan || plan)) {
@@ -151,14 +156,16 @@ export default function TeamPage() {
     () => members.find((m) => m.user_id === profile?.id),
     [members, profile?.id]
   );
-  const effectiveRole = useMemo(() => {
-    if (org?.owner_id && profile?.id && org.owner_id === profile.id) return "owner";
-    return (selfMember?.role || profile?.role || "member").toLowerCase();
-  }, [org?.owner_id, profile?.id, profile?.role, selfMember?.role]);
-
-  const isGlobalAdmin = (profile?.role || "").toLowerCase() === "admin";
-  const isOwner = effectiveRole === "owner" || isGlobalAdmin;
-  const canManageTeam = effectiveRole === "owner" || effectiveRole === "admin" || isGlobalAdmin;
+  const resolvedMembershipRole = useMemo(
+    () =>
+      getMembershipRole(profile, selfMember?.role) ??
+      getMembershipRole(profile, membershipRole),
+    [profile, selfMember?.role, membershipRole]
+  );
+  const effectiveRole = resolvedMembershipRole ?? "unavailable";
+  const isOwner = resolvedMembershipRole === "owner";
+  const canManageTeam =
+    resolvedMembershipRole === "owner" || resolvedMembershipRole === "admin";
 
   const seatMetrics = useMemo(
     () => computeTeamSeatMetrics(plan, members, invitations),
@@ -268,94 +275,101 @@ export default function TeamPage() {
   return (
     <DashboardLayout>
       <div className="space-y-6 pb-8">
-        {/* Header */}
-        <section
-          aria-labelledby="team-page-title"
-          className="flex flex-col xl:flex-row xl:items-center justify-between gap-4"
-        >
-          <div className="space-y-1.5 min-w-0">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h1
-                id="team-page-title"
-                className="text-2xl sm:text-[30px] font-bold tracking-tight text-[var(--dashboard-text-primary)] leading-tight"
-              >
-                Team Management
-              </h1>
-
-              {!isRestricted && (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-[var(--dashboard-info-border)] bg-[var(--dashboard-info-bg)] text-xs font-semibold text-[var(--dashboard-cyan)] tabular-nums">
-                  <Users className="w-3.5 h-3.5" aria-hidden="true" />
-                  {seatMetrics.isUnlimited
-                    ? `${seatMetrics.totalMembers} active · Unlimited seats`
-                    : `${seatMetrics.usedSeats} of ${seatMetrics.totalSeatCapacity} seats reserved`}
-                </span>
-              )}
-            </div>
-
-            <p className="text-sm text-[var(--dashboard-text-secondary)] max-w-2xl">
-              Manage workspace collaborators, role-based access permissions, and pending team invitations.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => void loadTeam(true)}
-              disabled={refreshing || loading}
-              aria-label="Refresh team members"
-              className="inline-flex items-center justify-center gap-1.5 h-10 px-3.5 rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)] hover:bg-[var(--dashboard-card-hover)] text-xs font-semibold text-[var(--dashboard-text-secondary)] hover:text-[var(--dashboard-text-primary)] transition-colors disabled:opacity-50 cursor-pointer"
-            >
-              <RefreshCw
-                className={`w-3.5 h-3.5 ${refreshing ? "animate-spin text-[var(--dashboard-cyan)]" : ""}`}
-                aria-hidden="true"
-              />
-              <span>Refresh</span>
-            </button>
-
-            {!isRestricted && canManageTeam && (
-              <button
-                type="button"
-                onClick={() => {
-                  setInviteError(null);
-                  setInviteSuccess(null);
-                  setInviteRole("member");
-                  setIsInviteModalOpen(true);
-                }}
-                disabled={!seatMetrics.isUnlimited && seatMetrics.availableSeats <= 0}
-                data-testid="invite-member-btn"
-                className="inline-flex items-center justify-center gap-1.5 h-10 px-4 rounded-xl bg-[var(--dashboard-primary)] hover:bg-[var(--dashboard-primary-hover)] text-xs font-semibold text-white transition-colors disabled:opacity-45 cursor-pointer"
-              >
-                <Plus className="w-4 h-4" aria-hidden="true" />
-                <span>Invite Member</span>
-              </button>
-            )}
-          </div>
-        </section>
-
         {isRestricted ? (
-          <LockedFeaturePreview
+          <FeatureUpgradePage
             icon={Users}
-            badgeText="Pro & Agency Feature"
-            title="Multi-User Team Collaboration"
-            description="Invite security analysts, developers, and viewers to collaborate under shared organization isolation. Available on Pro (up to 3 invited seats) and Agency (up to 15 invited seats)."
-            ctaText="Upgrade to Unlock Team Access"
-            onUpgrade={() => setUpgradeModalOpen(true)}
+            badgeText="Available on Pro & Agency Plans"
+            title="Team Collaboration"
+            description="Manage your workspace with teammates, assign access levels, and collaborate on website security operations."
+            requiredPlanLabel="Pro (3 seats) · Agency (15 seats)"
+            benefits={[
+              "Invite team members via email with secure token onboarding",
+              "Assign workspace roles: Owner, Admin, Member, and Viewer",
+              "Collaborate within one shared organization portfolio",
+              "Manage active member roles or revoke pending invitations",
+              "Centralized workspace management with organization isolation",
+            ]}
+            primaryCtaLabel="Upgrade to Pro"
+            onPrimaryCta={() => setUpgradeModalOpen(true)}
+            secondaryCtaLabel="View Plans"
+            previewTitle="Illustrative Preview · Team Roster & Role Access"
+            previewBadge="Sample Preview"
+            footnote="Sample preview using example.com collaborators. Actual workspace member data stays restricted to entitled Pro & Agency plans."
           >
-            <div className="p-6 text-xs text-[var(--dashboard-text-secondary)] space-y-3">
-              <div className="rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)] p-4 flex items-center justify-between">
-                <span>Role-based access controls (Owner, Admin, Member, Viewer)</span>
-                <span className="font-semibold text-[var(--dashboard-text-primary)]">Pro &amp; Agency</span>
-              </div>
-            </div>
-          </LockedFeaturePreview>
-        ) : loadError ? (
-          <DashboardLoadErrorBanner
-            title="Could not load team workspace"
-            error={loadError}
-            onRetry={() => void loadTeam(false)}
-          />
+            <TeamLockedPreview />
+          </FeatureUpgradePage>
         ) : (
           <>
+            {/* Header */}
+            <section
+              aria-labelledby="team-page-title"
+              className="flex flex-col xl:flex-row xl:items-center justify-between gap-4"
+            >
+              <div className="space-y-1.5 min-w-0">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <h1
+                    id="team-page-title"
+                    className="text-2xl sm:text-[30px] font-bold tracking-tight text-[var(--dashboard-text-primary)] leading-tight"
+                  >
+                    Team Management
+                  </h1>
+
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-[var(--dashboard-info-border)] bg-[var(--dashboard-info-bg)] text-xs font-semibold text-[var(--dashboard-cyan)] tabular-nums">
+                    <Users className="w-3.5 h-3.5" aria-hidden="true" />
+                    {seatMetrics.isUnlimited
+                      ? `${seatMetrics.totalMembers} active · Unlimited seats`
+                      : `${seatMetrics.usedSeats} of ${seatMetrics.totalSeatCapacity} seats reserved`}
+                  </span>
+                </div>
+
+                <p className="text-sm text-[var(--dashboard-text-secondary)] max-w-2xl">
+                  Manage workspace collaborators, role-based access permissions, and pending team invitations.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => void loadTeam(true)}
+                  disabled={refreshing || loading}
+                  aria-label="Refresh team members"
+                  className="inline-flex items-center justify-center gap-1.5 h-10 px-3.5 rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)] hover:bg-[var(--dashboard-card-hover)] text-xs font-semibold text-[var(--dashboard-text-secondary)] hover:text-[var(--dashboard-text-primary)] transition-colors disabled:opacity-50 cursor-pointer"
+                >
+                  <RefreshCw
+                    className={`w-3.5 h-3.5 ${refreshing ? "animate-spin text-[var(--dashboard-cyan)]" : ""}`}
+                    aria-hidden="true"
+                  />
+                  <span>Refresh</span>
+                </button>
+
+                {canManageTeam && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setInviteError(null);
+                      setInviteSuccess(null);
+                      setInviteRole("member");
+                      setIsInviteModalOpen(true);
+                    }}
+                    disabled={!seatMetrics.isUnlimited && seatMetrics.availableSeats <= 0}
+                    data-testid="invite-member-btn"
+                    className="inline-flex items-center justify-center gap-1.5 h-10 px-4 rounded-xl bg-[var(--dashboard-primary)] hover:bg-[var(--dashboard-primary-hover)] text-xs font-semibold text-white transition-colors disabled:opacity-45 cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" aria-hidden="true" />
+                    <span>Invite Member</span>
+                  </button>
+                )}
+              </div>
+            </section>
+
+            {loadError ? (
+              <DashboardLoadErrorBanner
+                title="Could not load team workspace"
+                error={loadError}
+                onRetry={() => void loadTeam(false)}
+              />
+            ) : (
+              <>
             {!canManageTeam && (
               <div className="rounded-xl border border-[var(--dashboard-info-border)] bg-[var(--dashboard-info-bg)] px-4 py-3 text-xs text-[var(--dashboard-text-secondary)]">
                 Your role is <span className="font-semibold text-[var(--dashboard-text-primary)] capitalize">{effectiveRole}</span>. You can inspect collaborators and invitations, while workspace Owners and Admins manage invites and role changes.
@@ -857,6 +871,8 @@ export default function TeamPage() {
                 </>
               )}
             </section>
+          </>
+            )}
           </>
         )}
       </div>

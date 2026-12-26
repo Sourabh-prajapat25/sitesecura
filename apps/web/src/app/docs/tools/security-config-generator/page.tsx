@@ -22,19 +22,18 @@ import { JsonLd } from "@/components/JsonLd";
 import { SecurityConfigGenerator } from "@/components/docs/SecurityConfigGenerator";
 
 export const metadata: Metadata = buildSocialMetadata({
-  title: "Security Configuration Snippet Generator | Nginx, Apache, Caddy & Cloudflare | SiteSecura Docs",
+  title: "Security Header Snippet Generator | SiteSecura Docs",
   description:
-    "Interactive security header configuration generator for Nginx, Apache, Caddy, and Cloudflare. Generate copy-ready HSTS, CSP, X-Frame-Options, X-Content-Type-Options, Referrer-Policy, and Permissions-Policy snippets with safe defaults and cautionary alerts.",
+    "Generate production-ready HSTS, CSP, X-Frame-Options, Referrer-Policy, and Permissions-Policy snippets for Nginx, Apache, Caddy, and Cloudflare.",
   path: "/docs/tools/security-config-generator",
   preset: "docs",
   type: "article",
   absoluteTitle: true,
   ogDescription:
-    "Generate production-ready defensive security header directives for Nginx, Apache, Caddy, and Cloudflare with safe defaults, CSP templates, and HSTS preload warnings.",
-  twitterTitle:
-    "Security Configuration Snippet Generator | Nginx, Apache, Caddy & Cloudflare",
+    "Generate production-ready defensive security header directives for Nginx, Apache, Caddy, and Cloudflare with safe defaults and CSP templates.",
+  twitterTitle: "Security Header Snippet Generator | SiteSecura Docs",
   twitterDescription:
-    "Generate production-hardened web server security header configurations with interactive controls and instant copy.",
+    "Generate hardened web server security header snippets for Nginx, Apache, Caddy, and Cloudflare with safe defaults.",
 });
 
 export default function SecurityConfigGeneratorPage() {
@@ -83,7 +82,9 @@ export default function SecurityConfigGeneratorPage() {
       url: siteUrl,
       logo: {
         "@type": "ImageObject",
-        url: `${siteUrl}/logo.png`,
+        url: `${siteUrl}/brand/sitesecura-logo.png`,
+        width: 168,
+        height: 180,
       },
     },
   };
@@ -197,6 +198,13 @@ export default function SecurityConfigGeneratorPage() {
               >
                 <BookOpen className="w-3.5 h-3.5 text-slate-400 group-hover:text-sky-600" />
                 <span>CSP Directives Guide</span>
+              </Link>
+              <Link
+                href="/tools/csp-policy-analyzer"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-sky-50 text-slate-700 hover:text-sky-700 border border-slate-200 transition-colors"
+              >
+                <BookOpen className="w-3.5 h-3.5 text-slate-500" />
+                <span>CSP Policy Analyzer</span>
               </Link>
               <Link
                 href="/tools/security-headers-checker"

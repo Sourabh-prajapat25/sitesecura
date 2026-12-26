@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import {
   Search,
   X,
@@ -27,7 +28,11 @@ import {
 } from "./docsData";
 import { getAllArticles } from "./docsArticles";
 import { searchDocumentation, SearchResultItem } from "@/lib/docs/docsSearchIndex";
-import { DocsCommandPalette } from "./DocsCommandPalette";
+
+const DocsCommandPalette = dynamic(
+  () => import("./DocsCommandPalette").then((mod) => mod.DocsCommandPalette),
+  { ssr: false }
+);
 
 export function DocsClient() {
   const [searchQuery, setSearchQuery] = useState("");
@@ -258,11 +263,13 @@ export function DocsClient() {
         </section>
       )}
 
-      {/* Keyboard Command Palette Dialog */}
-      <DocsCommandPalette
-        isOpen={isPaletteOpen}
-        onClose={() => setIsPaletteOpen(false)}
-      />
+      {/* Keyboard Command Palette Dialog (lazy-loaded on open or Ctrl+K) */}
+      {isPaletteOpen && (
+        <DocsCommandPalette
+          isOpen={isPaletteOpen}
+          onClose={() => setIsPaletteOpen(false)}
+        />
+      )}
 
       {/* DEFAULT HOMEPAGE CONTENT VIEW */}
       {!isSearching && (

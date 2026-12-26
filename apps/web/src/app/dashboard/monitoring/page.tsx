@@ -4,7 +4,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Activity, Calendar, CheckCircle2, PauseCircle } from "lucide-react";
 import { DashboardLayout } from "@/components/DashboardLayout";
 import { UpgradeModal } from "@/components/UpgradeModal";
-import { LockedFeaturePreview } from "@/components/LockedFeaturePreview";
+import { FeatureUpgradePage } from "@/components/dashboard/FeatureUpgradePage";
+import { MonitoringLockedPreview } from "@/components/dashboard/previews/LockedFeaturePreviews";
 import { DashboardMetricCard } from "@/components/dashboard/DashboardMetricCard";
 import { RecentSecurityAlerts } from "@/components/dashboard/RecentSecurityAlerts";
 import {
@@ -25,30 +26,34 @@ import { useAuth } from "@/components/auth/AuthProvider";
 import { useToast } from "@/components/ui/Toast";
 import { api } from "@/lib/api";
 import { canAccessMonitoring } from "@/lib/entitlements";
+import { canMutateWorkspaceResources } from "@/lib/permissions";
 import { paginateWebsites } from "@/lib/websites";
 import {
   filterAndSortMonitoredWebsites,
   getMonitoringFilterCounts,
+  getMonitoringPollIntervalMs,
   type MonitoringFilterKey,
   type MonitoringSortKey,
 } from "@/lib/monitoring";
-import type { MonitoringOverviewResponse, Website } from "@/types";
+import type { MonitoringOverviewResponse, MonitoringOverviewSummary, Website } from "@/types";
 
 const PAGE_SIZE = 10;
 
-const EMPTY_SUMMARY = {
+const EMPTY_SUMMARY: MonitoringOverviewSummary = {
   total_registered_websites: 0,
   total_monitored_configured: 0,
   monitoring_active: 0,
   monitoring_paused: 0,
   monitoring_failing: 0,
+  monitoring_running: 0,
+  monitoring_overdue: 0,
   not_enrolled: 0,
   upcoming_scheduled_scans: 0,
   coverage_percent: 0,
 };
 
 export default function MonitoringPage() {
-  const { isAuthenticated, loading: authLoading, plan, profile } = useAuth();
+  const { isAuthenticated, loading: authLoading, plan, profile, membershipRole } = useAuth();
   const { toast } = useToast();
 
   const [overview, setOverview] = useState<MonitoringOverviewResponse | null>(null);
@@ -71,14 +76,17 @@ export default function MonitoringPage() {
 
   const abortRef = useRef<AbortController | null>(null);
   const requestSeqRef = useRef(0);
+  const inFlightRef = useRef(false);
 
   const loadOverview = useCallback(
-    async (options?: { background?: boolean }) => {
+    async (options?: { background?: boolean; skipIfInFlight?: boolean }) => {
       if (!isAuthenticated) return;
+      if (options?.skipIfInFlight && inFlightRef.current) return;
       abortRef.current?.abort();
       const controller = new AbortController();
       abortRef.current = controller;
       const seq = ++requestSeqRef.current;
+      inFlightRef.current = true;
 
       if (options?.background) {
         setRefreshing(true);
@@ -105,6 +113,9 @@ export default function MonitoringPage() {
           extractDashboardLoadError(err, "Failed to load continuous monitoring workspace.")
         );
       } finally {
+        if (requestSeqRef.current === seq) {
+          inFlightRef.current = false;
+        }
         if (!controller.signal.aborted && requestSeqRef.current === seq) {
           setLoading(false);
           setRefreshing(false);
@@ -123,9 +134,61 @@ export default function MonitoringPage() {
     };
   }, [authLoading, isAuthenticated, loadOverview]);
 
+  // Visibility-aware controlled background polling while monitoring schedules or scans are active
+  useEffect(() => {
+    if (authLoading || !isAuthenticated) return;
+
+    let timerId: number | null = null;
+    let disposed = false;
+
+    const clearTimer = () => {
+      if (timerId !== null) {
+        window.clearTimeout(timerId);
+        timerId = null;
+      }
+    };
+
+    const scheduleNextPoll = () => {
+      clearTimer();
+      if (disposed) return;
+      const visible =
+        typeof document === "undefined" || document.visibilityState !== "hidden";
+      const intervalMs = getMonitoringPollIntervalMs(overview, visible);
+      if (intervalMs === null) return;
+      timerId = window.setTimeout(() => {
+        if (disposed) return;
+        loadOverview({ background: true, skipIfInFlight: true });
+      }, intervalMs);
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        if (overview?.monitoring_allowed && (overview.summary?.monitoring_active ?? 0) > 0) {
+          loadOverview({ background: true, skipIfInFlight: true });
+        }
+        scheduleNextPoll();
+      } else {
+        clearTimer();
+      }
+    };
+
+    scheduleNextPoll();
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", handleVisibilityChange);
+    }
+
+    return () => {
+      disposed = true;
+      clearTimer();
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", handleVisibilityChange);
+      }
+    };
+  }, [authLoading, isAuthenticated, overview, loadOverview]);
+
   const effectivePlan = overview?.plan || plan;
   const monitoringAllowed = overview ? overview.monitoring_allowed : canAccessMonitoring(plan);
-  const canMutate = (profile?.role || "").toLowerCase() !== "viewer";
+  const canMutate = canMutateWorkspaceResources(profile, membershipRole);
   const websites = useMemo(() => overview?.websites ?? [], [overview]);
   const summary = overview?.summary ?? EMPTY_SUMMARY;
   const recentActivity = overview?.recent_activity ?? [];
@@ -240,22 +303,24 @@ export default function MonitoringPage() {
   return (
     <DashboardLayout>
       <div className="space-y-6">
-        <MonitoringHeader
-          plan={effectivePlan}
-          monitoringAllowed={monitoringAllowed}
-          maxFrequency={overview?.max_frequency}
-          usedWebsites={overview?.used_websites ?? websites.length}
-          maxWebsites={overview?.max_websites ?? 1}
-          hasWebsites={websites.length > 0}
-          canMutate={canMutate}
-          refreshing={refreshing}
-          onRefresh={() => loadOverview({ background: Boolean(overview) })}
-          onOpenConfigure={() => {
-            setConfigureSite(null);
-            setConfigureOpen(true);
-          }}
-          onOpenUpgrade={() => setUpgradeModalOpen(true)}
-        />
+        {(monitoringAllowed || loading) && (
+          <MonitoringHeader
+            plan={effectivePlan}
+            monitoringAllowed={monitoringAllowed}
+            maxFrequency={overview?.max_frequency}
+            usedWebsites={overview?.used_websites ?? websites.length}
+            maxWebsites={overview?.max_websites ?? 1}
+            hasWebsites={websites.length > 0}
+            canMutate={canMutate}
+            refreshing={refreshing}
+            onRefresh={() => loadOverview({ background: Boolean(overview) })}
+            onOpenConfigure={() => {
+              setConfigureSite(null);
+              setConfigureOpen(true);
+            }}
+            onOpenUpgrade={() => setUpgradeModalOpen(true)}
+          />
+        )}
 
         {loadError && !loading && (
           <DashboardLoadErrorBanner
@@ -266,51 +331,29 @@ export default function MonitoringPage() {
         )}
 
         {!monitoringAllowed && !loading ? (
-          <LockedFeaturePreview
+          <FeatureUpgradePage
             icon={Activity}
-            badgeText="Basic+ Feature"
-            title="Continuous Automated Monitoring"
-            description="Schedule weekly or daily automated posture scans, track SSL certificate expiration thresholds, and receive change-detection alerts."
-            ctaText="Upgrade Plan"
-            onUpgrade={() => setUpgradeModalOpen(true)}
+            badgeText="Available on Basic (Weekly) & Pro (Daily)"
+            title="Continuous Security Monitoring"
+            description="Automatically monitor your website security posture with scheduled scans, track SSL certificate changes, and identify security issues without manually starting every scan."
+            requiredPlanLabel="Basic (Weekly) · Pro (Daily)"
+            benefits={[
+              "Automated scheduled security scans",
+              "Daily (Pro/Agency) or weekly (Basic) monitoring schedules",
+              "SSL certificate expiry tracking & notifications",
+              "Security score drift & header change detection",
+              "Dedicated monitoring history & availability tracking",
+              "Email alerting for newly detected security issues",
+            ]}
+            primaryCtaLabel="Upgrade to Pro"
+            onPrimaryCta={() => setUpgradeModalOpen(true)}
+            secondaryCtaLabel="Compare Plans"
+            previewTitle="Illustrative Preview · Continuous Monitoring Workspace"
+            previewBadge="Sample Preview"
+            footnote="Illustrative sample using example domains only. Continuous monitoring runs automatically on Basic (weekly), Pro (daily), and Agency plans."
           >
-            <div className="p-6 space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <div className="rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)] p-4">
-                  <span className="text-[11px] font-semibold uppercase text-[var(--dashboard-text-muted)]">
-                    Registered Websites
-                  </span>
-                  <p className="text-xl font-bold text-[var(--dashboard-text-primary)] mt-1">
-                    {summary.total_registered_websites}
-                  </p>
-                </div>
-                <div className="rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)] p-4">
-                  <span className="text-[11px] font-semibold uppercase text-[var(--dashboard-text-muted)]">
-                    Active Schedules
-                  </span>
-                  <p className="text-xl font-bold text-[var(--dashboard-text-primary)] mt-1">
-                    Requires Basic+
-                  </p>
-                </div>
-                <div className="rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)] p-4">
-                  <span className="text-[11px] font-semibold uppercase text-[var(--dashboard-text-muted)]">
-                    Cadence
-                  </span>
-                  <p className="text-xl font-bold text-[var(--dashboard-text-primary)] mt-1">
-                    Weekly / Daily
-                  </p>
-                </div>
-                <div className="rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)] p-4">
-                  <span className="text-[11px] font-semibold uppercase text-[var(--dashboard-text-muted)]">
-                    Alerts
-                  </span>
-                  <p className="text-xl font-bold text-[var(--dashboard-text-primary)] mt-1">
-                    SSL &amp; Score Drift
-                  </p>
-                </div>
-              </div>
-            </div>
-          </LockedFeaturePreview>
+            <MonitoringLockedPreview />
+          </FeatureUpgradePage>
         ) : (
           <>
             {/* 4 Authoritative Summary Metric Cards */}
@@ -380,8 +423,26 @@ export default function MonitoringPage() {
                 testId="monitoring-metric-upcoming"
                 title="Upcoming Scheduled Scans"
                 value={summary.upcoming_scheduled_scans}
-                statusLabel={summary.upcoming_scheduled_scans > 0 ? "Scheduled" : "None queued"}
-                statusTone={summary.upcoming_scheduled_scans > 0 ? "info" : "neutral"}
+                statusLabel={
+                  (summary.monitoring_running ?? 0) > 0
+                    ? `${summary.monitoring_running} running`
+                    : (summary.monitoring_overdue ?? 0) > 0
+                    ? `${summary.monitoring_overdue} overdue`
+                    : summary.upcoming_scheduled_scans > 0
+                    ? "Scheduled"
+                    : summary.monitoring_active > 0
+                    ? "Due soon"
+                    : "None queued"
+                }
+                statusTone={
+                  (summary.monitoring_running ?? 0) > 0
+                    ? "info"
+                    : (summary.monitoring_overdue ?? 0) > 0
+                    ? "warning"
+                    : summary.upcoming_scheduled_scans > 0 || summary.monitoring_active > 0
+                    ? "info"
+                    : "neutral"
+                }
                 subtitle="Active sites with future run timestamp"
                 icon={Calendar}
                 iconTone="purple"
@@ -514,6 +575,7 @@ export default function MonitoringPage() {
         isOpen={upgradeModalOpen}
         onClose={() => setUpgradeModalOpen(false)}
         contextType="monitoring"
+        recommendedPlan="pro"
         featureName="Continuous Automated Monitoring"
         currentPlan={effectivePlan}
       />

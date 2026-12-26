@@ -150,6 +150,12 @@ async def verify_website_badge(
     """
     await check_rate_limit(f"ratelimit:badge_verify:{auth.user.id}", max_requests=10, window_seconds=60)
 
+    if auth.role == "viewer":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"error": {"code": "INSUFFICIENT_PERMISSIONS", "message": "Viewers cannot verify or issue security badges."}},
+        )
+
     website = await get_tenant_website(website_id=website_id, auth=auth, db=db)
 
     verification_resp = await BadgeVerificationService.issue_verification(
@@ -202,6 +208,12 @@ async def revoke_website_badge(
     Rate limited to 10 requests per minute per user.
     """
     await check_rate_limit(f"ratelimit:badge_revoke:{auth.user.id}", max_requests=10, window_seconds=60)
+
+    if auth.role == "viewer":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"error": {"code": "INSUFFICIENT_PERMISSIONS", "message": "Viewers cannot revoke security badges."}},
+        )
 
     website = await get_tenant_website(website_id=website_id, auth=auth, db=db)
 

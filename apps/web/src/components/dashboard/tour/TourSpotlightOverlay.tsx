@@ -5,6 +5,7 @@ import { ArrowLeft, ArrowRight, CheckCircle2, Compass, Sparkles, X } from "lucid
 import {
   calculateTourPopoverPosition,
   DASHBOARD_TOUR_STEPS,
+  DashboardTourStep,
   mergeRectBoxes,
   PopoverLayout,
   RectBox,
@@ -12,6 +13,7 @@ import {
 
 export interface TourSpotlightOverlayProps {
   active: boolean;
+  steps?: readonly DashboardTourStep[];
   stepIndex: number;
   onNext: () => void;
   onPrevious: () => void;
@@ -49,14 +51,15 @@ function toRectBox(r: DOMRect): RectBox {
 
 export function TourSpotlightOverlay({
   active,
+  steps = DASHBOARD_TOUR_STEPS,
   stepIndex,
   onNext,
   onPrevious,
   onSkip,
   onFinish,
 }: TourSpotlightOverlayProps) {
-  const totalSteps = DASHBOARD_TOUR_STEPS.length;
-  const step = DASHBOARD_TOUR_STEPS[stepIndex] ?? DASHBOARD_TOUR_STEPS[0];
+  const totalSteps = steps.length;
+  const step = steps[stepIndex] ?? steps[0];
   const isFirstStep = stepIndex === 0;
   const isLastStep = stepIndex === totalSteps - 1;
 
@@ -118,8 +121,8 @@ export function TourSpotlightOverlay({
 
     const popRect = popoverRef.current?.getBoundingClientRect();
     const popWidth =
-      popRect?.width && popRect.width > 0 ? popRect.width : Math.min(392, window.innerWidth - 24);
-    const popHeight = popRect?.height && popRect.height > 0 ? popRect.height : 310;
+      popRect?.width && popRect.width > 0 ? popRect.width : Math.min(372, window.innerWidth - 24);
+    const popHeight = popRect?.height && popRect.height > 0 ? popRect.height : 250;
 
     const layout = calculateTourPopoverPosition({
       targetRect: measuredRect,
@@ -173,6 +176,8 @@ export function TourSpotlightOverlay({
 
     const handleUpdate = () => recomputePositions();
     window.addEventListener("resize", handleUpdate);
+    window.addEventListener("orientationchange", handleUpdate);
+    window.visualViewport?.addEventListener("resize", handleUpdate);
     window.addEventListener("scroll", handleUpdate, true);
 
     let observer: ResizeObserver | null = null;
@@ -197,6 +202,8 @@ export function TourSpotlightOverlay({
 
     return () => {
       window.removeEventListener("resize", handleUpdate);
+      window.removeEventListener("orientationchange", handleUpdate);
+      window.visualViewport?.removeEventListener("resize", handleUpdate);
       window.removeEventListener("scroll", handleUpdate, true);
       window.removeEventListener("keydown", onKeyDown);
       observer?.disconnect();
@@ -261,7 +268,7 @@ export function TourSpotlightOverlay({
           top: `${popoverLayout.top}px`,
           left: `${popoverLayout.left}px`,
         }}
-        className="fixed z-[72] pointer-events-auto w-[min(392px,calc(100vw-1.5rem))] rounded-2xl border border-[var(--dashboard-border-strong)] bg-[var(--dashboard-modal)] text-[var(--dashboard-text-primary)] shadow-[var(--dashboard-shadow)] overflow-hidden transition-all duration-150 motion-reduce:transition-none"
+        className="fixed z-[72] pointer-events-auto w-[min(372px,calc(100vw-1.5rem))] max-h-[calc(100dvh-24px)] overflow-y-auto rounded-2xl border border-[var(--dashboard-border-strong)] bg-[var(--dashboard-modal)] text-[var(--dashboard-text-primary)] shadow-[var(--dashboard-shadow)] transition-all duration-150 motion-reduce:transition-none"
       >
         {/* Accent hairline */}
         <div
@@ -269,7 +276,7 @@ export function TourSpotlightOverlay({
           className="h-1 w-full bg-gradient-to-r from-[#0969F5] to-[#19B9E8]"
         />
 
-        <div className="p-5 space-y-4">
+        <div className="p-4 sm:p-5 space-y-3.5">
           {/* Header Row: Category Pill + Zero-padded Counter + Close */}
           <div className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border border-[#0969F5]/25 dark:border-[#19B9E8]/30 bg-[#0969F5]/10 dark:bg-[#0969F5]/18 text-[10px] font-extrabold uppercase tracking-[0.08em] text-[#0969F5] dark:text-[#5DD8F5]">
@@ -288,7 +295,7 @@ export function TourSpotlightOverlay({
                 type="button"
                 onClick={onSkip}
                 aria-label="Close dashboard tour"
-                className="w-7 h-7 rounded-lg inline-flex items-center justify-center text-[var(--dashboard-text-muted)] hover:text-[var(--dashboard-text-primary)] hover:bg-[var(--dashboard-card-hover)] transition-colors motion-reduce:transition-none cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--dashboard-focus-ring)]"
+                className="min-w-[36px] min-h-[36px] w-9 h-9 rounded-lg inline-flex items-center justify-center text-[var(--dashboard-text-muted)] hover:text-[var(--dashboard-text-primary)] hover:bg-[var(--dashboard-card-hover)] transition-colors motion-reduce:transition-none cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--dashboard-focus-ring)]"
               >
                 <X className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
@@ -367,7 +374,7 @@ export function TourSpotlightOverlay({
               />
             </div>
             <div className="flex items-center gap-1.5 pt-0.5" aria-hidden="true">
-              {DASHBOARD_TOUR_STEPS.map((item, idx) => (
+              {steps.map((item, idx) => (
                 <span
                   key={item.id}
                   className={`h-1.5 rounded-full transition-all duration-150 motion-reduce:transition-none ${
@@ -388,7 +395,7 @@ export function TourSpotlightOverlay({
               <button
                 type="button"
                 onClick={onFinish}
-                className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[var(--dashboard-text-muted)] hover:text-[var(--dashboard-text-primary)] hover:bg-[var(--dashboard-card-hover)] transition-colors motion-reduce:transition-none cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--dashboard-focus-ring)]"
+                className="min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-semibold text-[var(--dashboard-text-muted)] hover:text-[var(--dashboard-text-primary)] hover:bg-[var(--dashboard-card-hover)] transition-colors motion-reduce:transition-none cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--dashboard-focus-ring)]"
               >
                 Explore Dashboard
               </button>
@@ -396,7 +403,7 @@ export function TourSpotlightOverlay({
               <button
                 type="button"
                 onClick={onSkip}
-                className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[var(--dashboard-text-muted)] hover:text-[var(--dashboard-text-primary)] hover:bg-[var(--dashboard-card-hover)] transition-colors motion-reduce:transition-none cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--dashboard-focus-ring)]"
+                className="min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-semibold text-[var(--dashboard-text-muted)] hover:text-[var(--dashboard-text-primary)] hover:bg-[var(--dashboard-card-hover)] transition-colors motion-reduce:transition-none cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--dashboard-focus-ring)]"
               >
                 Skip Tour
               </button>
@@ -407,7 +414,7 @@ export function TourSpotlightOverlay({
                 <button
                   type="button"
                   onClick={onPrevious}
-                  className="inline-flex items-center gap-1 min-h-[36px] px-3 py-1.5 rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)] hover:bg-[var(--dashboard-card-hover)] text-xs font-semibold text-[var(--dashboard-text-secondary)] hover:text-[var(--dashboard-text-primary)] transition-colors motion-reduce:transition-none cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--dashboard-focus-ring)]"
+                  className="inline-flex items-center gap-1 min-h-[40px] px-3 py-1.5 rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)] hover:bg-[var(--dashboard-card-hover)] text-xs font-semibold text-[var(--dashboard-text-secondary)] hover:text-[var(--dashboard-text-primary)] transition-colors motion-reduce:transition-none cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--dashboard-focus-ring)]"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Previous</span>
@@ -418,7 +425,7 @@ export function TourSpotlightOverlay({
                 ref={primaryButtonRef}
                 type="button"
                 onClick={isLastStep ? onFinish : onNext}
-                className="inline-flex items-center gap-1.5 min-h-[36px] px-4 py-1.5 rounded-xl bg-[var(--dashboard-primary)] hover:bg-[var(--dashboard-primary-hover)] text-white text-xs font-semibold shadow-xs transition-colors motion-reduce:transition-none cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--dashboard-focus-ring)]"
+                className="inline-flex items-center gap-1.5 min-h-[40px] px-4 py-1.5 rounded-xl bg-[var(--dashboard-primary)] hover:bg-[var(--dashboard-primary-hover)] text-white text-xs font-semibold shadow-xs transition-colors motion-reduce:transition-none cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--dashboard-focus-ring)]"
               >
                 {isLastStep ? (
                   <>

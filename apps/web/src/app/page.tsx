@@ -6,10 +6,8 @@ import { Footer } from "@/components/Footer";
 import { JsonLd } from "@/components/JsonLd";
 import { PRICING_PLANS, FAQ_ITEMS } from "@/lib/constants";
 import {
+  buildSocialMetadata,
   getSiteUrl,
-  PRODUCTION_SITE_URL,
-  SOCIAL_IMAGE_HEIGHT,
-  SOCIAL_IMAGE_WIDTH,
   SOCIAL_OG_IMAGES,
 } from "@/lib/seo";
 
@@ -27,43 +25,29 @@ import { HomePricingSection } from "@/components/home/HomePricingSection";
 import { HomeFaqAccordion } from "@/components/home/HomeFaqAccordion";
 import { FinalCTASection } from "@/components/home/FinalCTASection";
 import { ScrollRevealInit } from "@/components/home/ScrollRevealInit";
+import { FeaturedOnSection } from "@/components/FeaturedOnSection";
+import { getHomepageFeaturedBadges } from "@/lib/featured-badges";
 
-export const metadata: Metadata = {
-  title: "Website Security Checker & Scanner | SiteSecura",
-  description:
-    "Check your website's SSL/TLS, HTTPS, security headers, DNS, email authentication and cookie configuration with SiteSecura. Get a clear security score and practical recommendations in 60 seconds.",
-  alternates: {
-    canonical: "https://sitesecura.com",
-  },
-  openGraph: {
+export const revalidate = 300;
+
+export function generateMetadata(): Metadata {
+  return buildSocialMetadata({
     title: "Website Security Checker & Scanner | SiteSecura",
     description:
-      "Check your website's SSL/TLS, HTTPS, security headers, DNS, email authentication and cookie configuration with SiteSecura. Get a clear security score and practical recommendations in 60 seconds.",
-    url: "https://sitesecura.com",
-    siteName: "SiteSecura",
-    locale: "en_US",
-    type: "website",
-    images: [
-      {
-        url: `${PRODUCTION_SITE_URL}${SOCIAL_OG_IMAGES.default.path}`,
-        width: SOCIAL_IMAGE_WIDTH,
-        height: SOCIAL_IMAGE_HEIGHT,
-        alt: SOCIAL_OG_IMAGES.default.alt,
-        type: "image/png",
-      },
-    ],
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "Website Security Checker & Scanner | SiteSecura",
-    description:
+      "Check your website's SSL/TLS, HTTPS, security headers, DNS, SPF/DMARC, and cookie security with SiteSecura. Get a clear security score and fixes in 60s.",
+    path: "/",
+    preset: "home",
+    image: SOCIAL_OG_IMAGES.default.path,
+    imageAlt: SOCIAL_OG_IMAGES.default.alt,
+    absoluteTitle: true,
+    twitterDescription:
       "Check your website's SSL/TLS, HTTPS, security headers, DNS, email authentication and cookie configuration with SiteSecura. Get a clear security score and actionable fixes.",
-    images: [`${PRODUCTION_SITE_URL}${SOCIAL_OG_IMAGES.default.path}`],
-  },
-};
+  });
+}
 
-export default function HomePage() {
+export default async function HomePage() {
   const siteUrl = getSiteUrl();
+  const featuredBadges = await getHomepageFeaturedBadges();
 
   // Structured Data Schemas
   const organizationSchema = {
@@ -154,6 +138,11 @@ export default function HomePage() {
         {/* 01. HERO SECTION & COMPACT SCANNER */}
         {/* ============================================================== */}
         <HeroSection />
+
+        {/* ============================================================== */}
+        {/* FEATURED ON DIRECTORY RECOGNITION STRIP (ADMIN-MANAGED, ISR) */}
+        {/* ============================================================== */}
+        <FeaturedOnSection badges={featuredBadges} />
 
         {/* ============================================================== */}
         {/* 02. PROMINENT DASHBOARD SHOWCASE (PRODUCT PREVIEW) */}

@@ -1,6 +1,17 @@
-import type { Website } from "@/types";
+import type { MonitoringOverviewResponse, Website } from "@/types";
 
 export type MonitoringStateKey = "active" | "paused" | "failing" | "not_enrolled";
+export type MonitoringExecutionStateKey =
+  | "idle"
+  | "queued"
+  | "running"
+  | "completed"
+  | "failed"
+  | "retry_pending";
+
+export const MONITORING_OVERDUE_GRACE_MS = 120_000;
+export const MONITORING_ACTIVE_POLL_INTERVAL_MS = 10_000;
+export const MONITORING_IDLE_POLL_INTERVAL_MS = 25_000;
 
 export type MonitoringFilterKey =
   | "all"
@@ -173,7 +184,8 @@ export function filterAndSortMonitoredWebsites(
 }
 
 export function formatScheduledTimestamp(
-  site: Pick<Website, "monitoring_enabled" | "monitoring">
+  site: Pick<Website, "monitoring_enabled" | "monitoring">,
+  nowMs: number = Date.now()
 ): string {
   const state = getWebsiteMonitoringState(site);
   if ((state !== "active" && state !== "failing") || !site.monitoring?.next_run_at) {
@@ -181,6 +193,18 @@ export function formatScheduledTimestamp(
   }
   const parsed = new Date(site.monitoring.next_run_at);
   if (Number.isNaN(parsed.getTime())) return "Not scheduled";
+  const execState = getWebsiteExecutionState(site);
+  if ((execState === "idle" || execState === "completed") && parsed.getTime() <= nowMs) {
+    if (isMonitoringSiteOverdue(site, nowMs)) {
+      return `Overdue (${parsed.toLocaleString("en-US", {
+        month: "short",
+        day: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      })})`;
+    }
+    return "Due now";
+  }
   return parsed.toLocaleString("en-US", {
     month: "short",
     day: "numeric",
@@ -192,7 +216,7 @@ export function formatScheduledTimestamp(
 export function formatMonitoringLastScan(
   site: Pick<Website, "last_scan_at" | "monitoring">
 ): string {
-  const iso = site.last_scan_at || site.monitoring?.last_run_at;
+  const iso = site.monitoring?.last_success_at || site.last_scan_at || site.monitoring?.last_run_at;
   if (!iso) return "Never scanned";
   const parsed = new Date(iso);
   if (Number.isNaN(parsed.getTime())) return "Never scanned";
@@ -200,7 +224,125 @@ export function formatMonitoringLastScan(
     month: "short",
     day: "numeric",
     year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
   });
+}
+
+export function formatMonitoringTimestamp(
+  iso?: string | null,
+  fallback: string = "Not available"
+): string {
+  if (!iso) return fallback;
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return fallback;
+  return parsed.toLocaleString("en-US", {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+export function getWebsiteExecutionState(
+  site: Pick<Website, "monitoring">
+): MonitoringExecutionStateKey {
+  const raw = site.monitoring?.execution_state;
+  if (
+    raw === "idle" ||
+    raw === "queued" ||
+    raw === "running" ||
+    raw === "completed" ||
+    raw === "failed" ||
+    raw === "retry_pending"
+  ) {
+    return raw;
+  }
+  return "idle";
+}
+
+export function isMonitoringSiteOverdue(
+  site: Pick<Website, "monitoring_enabled" | "monitoring">,
+  nowMs: number = Date.now()
+): boolean {
+  const state = getWebsiteMonitoringState(site);
+  if (state !== "active" && state !== "failing") return false;
+  const execState = getWebsiteExecutionState(site);
+  if (execState === "queued" || execState === "running") return false;
+  if (site.monitoring?.is_overdue === true) return true;
+  const nextIso = site.monitoring?.next_run_at;
+  if (!nextIso) return false;
+  const nextMs = new Date(nextIso).getTime();
+  if (Number.isNaN(nextMs)) return false;
+  return nextMs <= nowMs - MONITORING_OVERDUE_GRACE_MS;
+}
+
+export function isMonitoringSiteDueSoon(
+  site: Pick<Website, "monitoring_enabled" | "monitoring">,
+  nowMs: number = Date.now()
+): boolean {
+  const state = getWebsiteMonitoringState(site);
+  if (state !== "active" && state !== "failing") return false;
+  const execState = getWebsiteExecutionState(site);
+  if (execState === "queued" || execState === "running") return false;
+  const nextIso = site.monitoring?.next_run_at;
+  if (!nextIso) return false;
+  const nextMs = new Date(nextIso).getTime();
+  if (Number.isNaN(nextMs)) return false;
+  return nextMs <= nowMs && nextMs > nowMs - MONITORING_OVERDUE_GRACE_MS;
+}
+
+export function getExecutionStateLabel(
+  site: Pick<Website, "monitoring_enabled" | "monitoring">,
+  nowMs: number = Date.now()
+): { label: string; tone: "neutral" | "info" | "success" | "warning" | "critical" } {
+  const state = getWebsiteMonitoringState(site);
+  if (state === "not_enrolled") return { label: "Not enrolled", tone: "neutral" };
+  if (state === "paused") return { label: "Paused", tone: "neutral" };
+
+  const execState = getWebsiteExecutionState(site);
+  if (execState === "running") return { label: "Running", tone: "info" };
+  if (execState === "queued") return { label: "Queued", tone: "info" };
+  if (execState === "retry_pending") {
+    const retryCount = site.monitoring?.retry_count ?? 0;
+    return {
+      label: retryCount > 0 ? `Retry pending (#${retryCount})` : "Retry pending",
+      tone: "warning",
+    };
+  }
+  if (execState === "failed") return { label: "Last run failed", tone: "critical" };
+  if (isMonitoringSiteOverdue(site, nowMs)) return { label: "Overdue", tone: "warning" };
+  if (isMonitoringSiteDueSoon(site, nowMs)) return { label: "Due now", tone: "info" };
+  if (execState === "completed") return { label: "Completed", tone: "success" };
+  return { label: "Idle", tone: "neutral" };
+}
+
+export function getMonitoringPollIntervalMs(
+  overview: MonitoringOverviewResponse | null,
+  isVisible: boolean = true,
+  nowMs: number = Date.now()
+): number | null {
+  if (!isVisible || !overview || !overview.monitoring_allowed) return null;
+  const sites = overview.websites ?? [];
+  const hasActiveConfig =
+    (overview.summary?.monitoring_active ?? 0) > 0 ||
+    sites.some((s) => {
+      const st = getWebsiteMonitoringState(s);
+      return st === "active" || st === "failing";
+    });
+  if (!hasActiveConfig) return null;
+
+  const hasFastActivity = sites.some((s) => {
+    const exec = getWebsiteExecutionState(s);
+    return (
+      exec === "queued" ||
+      exec === "running" ||
+      isMonitoringSiteDueSoon(s, nowMs) ||
+      isMonitoringSiteOverdue(s, nowMs)
+    );
+  });
+
+  return hasFastActivity ? MONITORING_ACTIVE_POLL_INTERVAL_MS : MONITORING_IDLE_POLL_INTERVAL_MS;
 }
 
 export function formatMonitoringScoreText(

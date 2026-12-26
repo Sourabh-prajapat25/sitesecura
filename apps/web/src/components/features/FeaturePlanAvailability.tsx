@@ -85,7 +85,7 @@ export function FeaturePlanAvailability({
                 <p className="text-xs text-slate-400">{p.description}</p>
 
                 <div className="pt-3 border-t border-slate-800/80">
-                  <span className="text-[10px] font-mono uppercase text-slate-500 block mb-1">
+                  <span className="text-[10px] font-mono uppercase text-slate-400 block mb-1">
                     Entitlement
                   </span>
                   {typeof p.value === "boolean" ? (
@@ -95,7 +95,7 @@ export function FeaturePlanAvailability({
                         <span>Included</span>
                       </div>
                     ) : (
-                      <div className="flex items-center gap-2 text-slate-500 text-sm font-medium">
+                      <div className="flex items-center gap-2 text-slate-400 text-sm font-medium">
                         <X className="w-4 h-4 shrink-0" />
                         <span>Not Included</span>
                       </div>
@@ -114,7 +114,7 @@ export function FeaturePlanAvailability({
                   href="/pricing"
                   className={`w-full py-2.5 px-4 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${
                     p.isRecommended
-                      ? "bg-sky-500 hover:bg-sky-400 text-white shadow"
+                      ? "bg-sky-700 hover:bg-sky-600 text-white shadow"
                       : "bg-slate-800 hover:bg-slate-700 text-slate-200"
                   }`}
                 >

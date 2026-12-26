@@ -34,7 +34,7 @@ export const metadata: Metadata = buildSocialMetadata({
   description:
     "Free online CSP analyzer and W3C Level 3 validator. Audit directives, resolve fallback hierarchies, detect unsafe-inline bypasses, and score policy resistance.",
   path: "/tools/csp-policy-analyzer",
-  preset: "scanner",
+  preset: "tools",
   absoluteTitle: true,
   twitterDescription:
     "Audit Content Security Policy syntax, resolve default-src fallback inheritance, evaluate script-src injection protection, and score CSP security resistance.",
@@ -608,7 +608,7 @@ export default function CspPolicyAnalyzerPage() {
                     {idx + 1}
                   </div>
                   <div>
-                    <h4 className="text-xs sm:text-sm font-bold text-slate-900">{s.step}</h4>
+                    <h3 className="text-xs sm:text-sm font-bold text-slate-900">{s.step}</h3>
                     <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">{s.desc}</p>
                   </div>
                 </div>
@@ -865,7 +865,7 @@ export default function CspPolicyAnalyzerPage() {
                 Complete Perimeter Website Security Audit
               </h2>
               <p className="text-base text-slate-400 max-w-xl mx-auto leading-relaxed">
-                Scan your website across SSL/TLS certificates, DNSSEC, email security (SPF, DKIM, DMARC), security headers, and open ports in under 60 seconds.
+                Scan your website passively across SSL/TLS certificates, DNSSEC, SPF and DMARC email authentication, HTTP security headers, and cookie flags in under 60 seconds.
               </p>
             </div>
 
@@ -878,7 +878,7 @@ export default function CspPolicyAnalyzerPage() {
                 <ArrowRight className="w-4 h-4" />
               </Link>
               <Link
-                href="/resources"
+                href="/tools"
                 className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-sm transition-colors"
               >
                 Browse All Free Tools

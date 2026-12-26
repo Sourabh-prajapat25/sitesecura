@@ -23,6 +23,7 @@ import {
 } from "@/components/websites/WebsiteModals";
 import { api } from "@/lib/api";
 import { canAccessMonitoring } from "@/lib/entitlements";
+import { canManageWorkspace, canMutateWorkspaceResources } from "@/lib/permissions";
 import {
   computeWebsitePortfolioStats,
   filterAndSortWebsites,
@@ -37,7 +38,7 @@ import type { SubscriptionInfo, Website } from "@/types";
 const PAGE_SIZE = 10;
 
 export default function WebsitesPage() {
-  const { isAuthenticated, loading: authLoading, plan, profile } = useAuth();
+  const { isAuthenticated, loading: authLoading, plan, profile, membershipRole } = useAuth();
   const { toast } = useToast();
 
   const [websites, setWebsites] = useState<Website[]>([]);
@@ -68,12 +69,10 @@ export default function WebsitesPage() {
     effectivePlan === "pro" || effectivePlan === "agency" || effectivePlan === "admin";
   const monitoringEntitled = canAccessMonitoring(effectivePlan);
 
-  const normalizedRole = (profile?.role || "").toLowerCase();
-  const canCreate = normalizedRole !== "viewer";
-  const canScan = normalizedRole !== "viewer";
-  const canEdit = normalizedRole !== "viewer";
-  const canDelete =
-    normalizedRole === "owner" || normalizedRole === "admin" || !normalizedRole;
+  const canCreate = canMutateWorkspaceResources(profile, membershipRole);
+  const canScan = canMutateWorkspaceResources(profile, membershipRole);
+  const canEdit = canMutateWorkspaceResources(profile, membershipRole);
+  const canDelete = canManageWorkspace(profile, membershipRole);
 
   const loadPortfolio = useCallback(async () => {
     setLoading(true);

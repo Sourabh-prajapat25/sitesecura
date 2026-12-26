@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 export const metadata: Metadata = {
-  title: "Page Not Found | SiteSecura",
+  title: { absolute: "Page Not Found | SiteSecura" },
   description: "The requested page could not be found on SiteSecura.",
   robots: {
     index: false,

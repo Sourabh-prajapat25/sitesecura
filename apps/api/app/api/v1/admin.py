@@ -617,11 +617,23 @@ async def cancel_admin_subscription(
 async def get_admin_coupons(
     auth: AuthContext = Depends(require_admin),
 ):
-    """Returns promotional/coupon system status."""
+    """Returns promotional/coupon system status aligned with active payment providers."""
+    from app.core.config import settings
+
+    active_providers: List[str] = []
+    if getattr(settings, "ENABLE_RAZORPAY", False):
+        active_providers.append("razorpay")
+    if getattr(settings, "ENABLE_DODO", False):
+        active_providers.append("dodo")
+
     return {
-        "provider": "stripe",
+        "provider": getattr(settings, "DEFAULT_PAYMENT_PROVIDER", "razorpay"),
+        "active_providers": active_providers,
         "configured": False,
-        "message": "Coupons and promotional discounts are managed directly via Stripe Dashboard.",
+        "message": (
+            "Promotional discounts and coupons are managed directly through "
+            "Razorpay (INR) and Dodo Payments (USD). Legacy Stripe checkout is disabled."
+        ),
         "coupons": [],
     }
 
@@ -1030,7 +1042,10 @@ async def send_admin_test_email(
             idempotency_key=correlation_id,
         )
 
-    # 4. Record sanitized security audit log
+    # 4. Record sanitized security audit log (never persist plaintext recipient PII in AuditLog)
+    from app.repositories.email_ledger import compute_email_hmac_hash
+    from app.services.email_providers.base import redact_email_address
+
     await record_audit_event(
         db=db,
         action="ADMIN_EMAIL_TEST",
@@ -1039,7 +1054,8 @@ async def send_admin_test_email(
         user_id=auth.user.id,
         entity_id=correlation_id,
         metadata={
-            "recipient": recipient,
+            "recipient_redacted": redact_email_address(recipient),
+            "recipient_hash": compute_email_hmac_hash(recipient),
             "template_id": tid,
             "success": deliv_res.success,
             "status": deliv_res.status,

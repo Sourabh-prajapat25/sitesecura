@@ -116,7 +116,7 @@ export function BadgePreviewCard({
           <button
             type="button"
             onClick={() => setStyle("standard")}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+            className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
               style === "standard"
                 ? "bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-2xs"
                 : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
@@ -127,7 +127,7 @@ export function BadgePreviewCard({
           <button
             type="button"
             onClick={() => setStyle("compact")}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+            className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
               style === "compact"
                 ? "bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-2xs"
                 : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"

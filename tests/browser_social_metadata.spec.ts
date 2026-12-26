@@ -33,37 +33,87 @@ function extractMetaMap(html: string): {
 }
 
 const PUBLIC_PAGES_EXPECTING_IMAGES = [
-  { path: "/", expectedPath: "", expectedImageSuffix: "/og/sitesecura-og.png" },
-  { path: "/pricing", expectedPath: "/pricing", expectedImageSuffix: "/og/sitesecura-pricing-og.png" },
-  { path: "/about", expectedPath: "/about", expectedImageSuffix: "/og/sitesecura-og.png" },
-  { path: "/features", expectedPath: "/features", expectedImageSuffix: "/og/sitesecura-pricing-og.png" },
+  { path: "/", expectedPath: "", expectedImageSuffix: "/og/sitesecura-home-v2.png" },
+  { path: "/pricing", expectedPath: "/pricing", expectedImageSuffix: "/og/sitesecura-pricing-v2.png" },
+  { path: "/about", expectedPath: "/about", expectedImageSuffix: "/og/sitesecura-company-v2.png" },
+  { path: "/features", expectedPath: "/features", expectedImageSuffix: "/og/sitesecura-features-v2.png" },
+  {
+    path: "/features/ai-security-advisor",
+    expectedPath: "/features/ai-security-advisor",
+    expectedImageSuffix: "/og/sitesecura-ai-advisor-v2.png",
+  },
+  {
+    path: "/features/pdf-security-reports",
+    expectedPath: "/features/pdf-security-reports",
+    expectedImageSuffix: "/og/sitesecura-reports-v2.png",
+  },
+  {
+    path: "/features/scan-comparison",
+    expectedPath: "/features/scan-comparison",
+    expectedImageSuffix: "/og/sitesecura-reports-v2.png",
+  },
+  {
+    path: "/features/agency-support",
+    expectedPath: "/features/agency-support",
+    expectedImageSuffix: "/og/sitesecura-agency-v2.png",
+  },
   {
     path: "/features/automated-monitoring",
     expectedPath: "/features/automated-monitoring",
-    expectedImageSuffix: "/og/sitesecura-monitoring-og.png",
+    expectedImageSuffix: "/og/sitesecura-monitoring-v2.png",
   },
-  { path: "/tools", expectedPath: "/tools", expectedImageSuffix: "/og/sitesecura-scanner-og.png" },
+  { path: "/partners", expectedPath: "/partners", expectedImageSuffix: "/og/sitesecura-partners-v2.png" },
+  { path: "/partners/apply", expectedPath: "/partners/apply", expectedImageSuffix: "/og/sitesecura-partners-v2.png" },
+  { path: "/tools", expectedPath: "/tools", expectedImageSuffix: "/og/sitesecura-tools-v2.png" },
+  { path: "/tools/ssl-checker", expectedPath: "/tools/ssl-checker", expectedImageSuffix: "/og/sitesecura-tools-v2.png" },
   {
     path: "/tools/website-security-checker",
     expectedPath: "/tools/website-security-checker",
-    expectedImageSuffix: "/og/sitesecura-scanner-og.png",
+    expectedImageSuffix: "/og/sitesecura-scanner-v2.png",
   },
-  { path: "/blog", expectedPath: "/blog", expectedImageSuffix: "/og/sitesecura-blog-og.png" },
-  { path: "/docs", expectedPath: "/docs", expectedImageSuffix: "/og/sitesecura-docs-og.png" },
+  { path: "/blog", expectedPath: "/blog", expectedImageSuffix: "/og/sitesecura-blog-v2.png" },
+  { path: "/docs", expectedPath: "/docs", expectedImageSuffix: "/og/sitesecura-docs-v2.png" },
   {
     path: "/docs/getting-started/first-security-scan",
     expectedPath: "/docs/getting-started/first-security-scan",
-    expectedImageSuffix: "/og/sitesecura-docs-og.png",
+    expectedImageSuffix: "/og/docs/getting-started/first-security-scan",
+  },
+  {
+    path: "/docs/security-checks/http-security-headers",
+    expectedPath: "/docs/security-checks/http-security-headers",
+    expectedImageSuffix: "/og/docs/security-checks/http-security-headers",
   },
   {
     path: "/solutions/agencies",
     expectedPath: "/solutions/agencies",
-    expectedImageSuffix: "/og/sitesecura-pricing-og.png",
+    expectedImageSuffix: "/og/sitesecura-agency-v2.png",
   },
-  { path: "/resources", expectedPath: "/resources", expectedImageSuffix: "/og/sitesecura-docs-og.png" },
-  { path: "/glossary", expectedPath: "/glossary", expectedImageSuffix: "/og/sitesecura-docs-og.png" },
-  { path: "/contact", expectedPath: "/contact", expectedImageSuffix: "/og/sitesecura-og.png" },
-  { path: "/status", expectedPath: "/status", expectedImageSuffix: "/og/sitesecura-monitoring-og.png" },
+  { path: "/resources", expectedPath: "/resources", expectedImageSuffix: "/og/sitesecura-docs-v2.png" },
+  { path: "/glossary", expectedPath: "/glossary", expectedImageSuffix: "/og/sitesecura-docs-v2.png" },
+  { path: "/contact", expectedPath: "/contact", expectedImageSuffix: "/og/sitesecura-company-v2.png" },
+  { path: "/status", expectedPath: "/status", expectedImageSuffix: "/og/sitesecura-status-v2.png" },
+  { path: "/privacy", expectedPath: "/privacy", expectedImageSuffix: "/og/sitesecura-trust-v2.png" },
+  { path: "/terms", expectedPath: "/terms", expectedImageSuffix: "/og/sitesecura-trust-v2.png" },
+  { path: "/cookies", expectedPath: "/cookies", expectedImageSuffix: "/og/sitesecura-trust-v2.png" },
+  { path: "/refunds", expectedPath: "/refunds", expectedImageSuffix: "/og/sitesecura-trust-v2.png" },
+  { path: "/fair-usage", expectedPath: "/fair-usage", expectedImageSuffix: "/og/sitesecura-trust-v2.png" },
+  {
+    path: "/authorized-scanning",
+    expectedPath: "/authorized-scanning",
+    expectedImageSuffix: "/og/sitesecura-trust-v2.png",
+  },
+  {
+    path: "/responsible-disclosure",
+    expectedPath: "/responsible-disclosure",
+    expectedImageSuffix: "/og/sitesecura-trust-v2.png",
+  },
+  { path: "/security", expectedPath: "/security", expectedImageSuffix: "/og/sitesecura-trust-v2.png" },
+  {
+    path: "/service-availability",
+    expectedPath: "/service-availability",
+    expectedImageSuffix: "/og/sitesecura-trust-v2.png",
+  },
+  { path: "/subprocessors", expectedPath: "/subprocessors", expectedImageSuffix: "/og/sitesecura-trust-v2.png" },
 ];
 
 test.describe("SOCIAL-A1 SSR Social Metadata & Crawler Verification", () => {
@@ -81,6 +131,11 @@ test.describe("SOCIAL-A1 SSR Social Metadata & Crawler Verification", () => {
       expect(canonicals[0]).toBe(`https://sitesecura.com${route.expectedPath}`);
 
       expect(metaByKey["og:title"]?.length).toBe(1);
+      if (route.path !== "/") {
+        expect(metaByKey["og:title"][0]).not.toBe(
+          "SiteSecura — Website Security Should Be Simple"
+        );
+      }
       expect(metaByKey["og:description"]?.length).toBe(1);
       expect(metaByKey["og:url"]?.length).toBe(1);
       expect(metaByKey["og:url"][0]).toBe(`https://sitesecura.com${route.expectedPath}`);
@@ -127,11 +182,40 @@ test.describe("SOCIAL-A1 SSR Social Metadata & Crawler Verification", () => {
     const fallbackMeta = extractMetaMap(await fallbackResp.text());
     expect(fallbackMeta.metaByKey["og:type"]?.[0]).toBe("article");
     expect(fallbackMeta.metaByKey["og:image"]?.[0]).toBe(
-      "https://sitesecura.com/og/sitesecura-blog-og.png"
+      "https://sitesecura.com/og/blog/no-image-security-guide"
     );
     expect(fallbackMeta.metaByKey["twitter:image"]?.[0]).toBe(
-      "https://sitesecura.com/og/sitesecura-blog-og.png"
+      "https://sitesecura.com/og/blog/no-image-security-guide"
     );
+  });
+
+  test("OG4 dynamic docs image endpoints return public 1200x630 PNGs and 404 on invalid/missing slugs", async ({
+    request,
+  }) => {
+    for (const docOgPath of [
+      "/og/docs/getting-started/first-security-scan",
+      "/og/docs/security-checks/http-security-headers",
+      "/og/docs/monitoring/scheduled-scans-and-alerts",
+      "/og/docs/agency/team-roles-and-whitelabeling",
+    ]) {
+      const resp = await request.get(`${WEB_URL}${docOgPath}`);
+      expect(resp.status(), `${docOgPath} failed`).toBe(200);
+      expect(resp.headers()["content-type"]).toContain("image/png");
+      const body = await resp.body();
+      expect(body.subarray(0, 8)).toEqual(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+      expect(body.readUInt32BE(16)).toBe(1200);
+      expect(body.readUInt32BE(20)).toBe(630);
+    }
+
+    for (const badPath of [
+      "/og/docs/getting-started/does-not-exist",
+      "/og/docs/invalid-section/first-security-scan",
+      "/og/blog/INVALID_SLUG!",
+      "/og/resources/INVALID_SLUG!",
+    ]) {
+      const badResp = await request.get(`${WEB_URL}${badPath}`);
+      expect(badResp.status(), `Expected 404 for ${badPath}`).toBe(404);
+    }
   });
 
   test("Private and auth routes remain noindex in SSR HTML", async ({ request }) => {
@@ -154,6 +238,21 @@ test.describe("SOCIAL-A1 SSR Social Metadata & Crawler Verification", () => {
       "/og/sitesecura-pricing-og.png",
       "/og/sitesecura-blog-og.png",
       "/og/sitesecura-docs-og.png",
+      "/og/sitesecura-home-v2.png",
+      "/og/sitesecura-pricing-v2.png",
+      "/og/sitesecura-features-v2.png",
+      "/og/sitesecura-scanner-v2.png",
+      "/og/sitesecura-monitoring-v2.png",
+      "/og/sitesecura-ai-advisor-v2.png",
+      "/og/sitesecura-reports-v2.png",
+      "/og/sitesecura-agency-v2.png",
+      "/og/sitesecura-partners-v2.png",
+      "/og/sitesecura-tools-v2.png",
+      "/og/sitesecura-blog-v2.png",
+      "/og/sitesecura-docs-v2.png",
+      "/og/sitesecura-company-v2.png",
+      "/og/sitesecura-trust-v2.png",
+      "/og/sitesecura-status-v2.png",
     ];
     for (const assetPath of assets) {
       const resp = await request.get(`${WEB_URL}${assetPath}`);
@@ -184,12 +283,26 @@ test.describe("SOCIAL-A1 SSR Social Metadata & Crawler Verification", () => {
     await page.goto(`${WEB_URL}/`, { waitUntil: "domcontentloaded" });
     const homeOgImage = await page.locator('meta[property="og:image"]').getAttribute("content");
     const homeTwitterCard = await page.locator('meta[name="twitter:card"]').getAttribute("content");
-    expect(homeOgImage).toBe("https://sitesecura.com/og/sitesecura-og.png");
+    expect(homeOgImage).toBe("https://sitesecura.com/og/sitesecura-home-v2.png");
     expect(homeTwitterCard).toBe("summary_large_image");
 
     await page.goto(`${WEB_URL}/pricing`, { waitUntil: "domcontentloaded" });
     const pricingOgImage = await page.locator('meta[property="og:image"]').getAttribute("content");
-    expect(pricingOgImage).toBe("https://sitesecura.com/og/sitesecura-pricing-og.png");
+    expect(pricingOgImage).toBe("https://sitesecura.com/og/sitesecura-pricing-v2.png");
     expect(errors).toEqual([]);
+  });
+
+  test("Partner Terms keeps noindex,follow while avoiding homepage Open Graph inheritance", async ({
+    request,
+  }) => {
+    const resp = await request.get(`${WEB_URL}/partners/terms`);
+    expect(resp.status()).toBe(200);
+    const { canonicals, metaByKey } = extractMetaMap(await resp.text());
+    expect(canonicals).toEqual(["https://sitesecura.com/partners/terms"]);
+    expect(metaByKey["robots"]?.join(",")).toContain("noindex");
+    expect(metaByKey["og:url"]?.[0]).toBe("https://sitesecura.com/partners/terms");
+    expect(metaByKey["og:title"]?.[0]).toContain("Agency Partner Program Terms");
+    expect(metaByKey["twitter:title"]?.[0]).toContain("Agency Partner Program Terms");
+    expect(metaByKey["og:image"]?.[0]).toBe("https://sitesecura.com/og/sitesecura-trust-v2.png");
   });
 });

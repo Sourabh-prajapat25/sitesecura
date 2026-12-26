@@ -38,7 +38,7 @@ export function RelatedFeaturesSection({ relatedSlugs, currentSlug }: RelatedFea
                   className="bg-slate-900/60 border border-slate-800 hover:border-sky-500/40 rounded-2xl p-6 transition-all hover:-translate-y-1 group flex flex-col justify-between space-y-4"
                 >
                   <div className="space-y-3">
-                    <span className="text-[10px] font-mono uppercase tracking-wider text-slate-500 block">
+                    <span className="text-[10px] font-mono uppercase tracking-wider text-slate-400 block">
                       {feat.category}
                     </span>
                     <h3 className="text-base font-bold text-white group-hover:text-sky-300 transition-colors">

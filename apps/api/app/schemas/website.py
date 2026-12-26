@@ -2,9 +2,9 @@
 Scanly API - Website & Monitoring Schemas
 """
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from typing import Optional, List
-from pydantic import BaseModel, Field, ConfigDict, field_validator
+from pydantic import BaseModel, Field, ConfigDict, field_validator, model_validator
 from app.schemas.shared import DashboardAlertItem
 
 
@@ -74,6 +74,7 @@ class MonitoringResponse(BaseModel):
     retry_count: int = 0
     availability_status: str = "unknown"
     consecutive_down_count: int = 0
+    is_overdue: bool = False
     created_at: datetime
     updated_at: datetime
 
@@ -84,6 +85,22 @@ class MonitoringResponse(BaseModel):
         if value == "error":
             return "failing"
         return value or "active"
+
+    @model_validator(mode="after")
+    def _compute_is_overdue(self) -> "MonitoringResponse":
+        """Mark active non-running configs overdue when next_run_at passed by >120s."""
+        if (
+            self.enabled
+            and self.status != "paused"
+            and self.execution_state not in ("queued", "running")
+            and self.next_run_at is not None
+        ):
+            next_dt = self.next_run_at
+            if next_dt.tzinfo is None:
+                next_dt = next_dt.replace(tzinfo=timezone.utc)
+            if next_dt <= datetime.now(timezone.utc) - timedelta(seconds=120):
+                self.is_overdue = True
+        return self
 
 
 class WebsiteResponse(BaseModel):
@@ -130,6 +147,8 @@ class MonitoringOverviewSummary(BaseModel):
     monitoring_active: int = 0
     monitoring_paused: int = 0
     monitoring_failing: int = 0
+    monitoring_running: int = 0
+    monitoring_overdue: int = 0
     not_enrolled: int = 0
     upcoming_scheduled_scans: int = 0
     coverage_percent: int = 0

@@ -32,6 +32,7 @@
   --home-body: #475569;
   --home-card: #FFFFFF;
   --home-border: #DCE7F5;
+  --home-border-hover: #93BDF8;
   --home-success: #16A34A;
   --home-warning: #F59E0B;
 }
@@ -147,7 +148,56 @@ body {
   background: var(--home-card);
   border: 1px solid var(--home-border);
   border-radius: 20px;
-  box-shadow: 0 22px 54px -18px rgba(11, 23, 51, 0.16);
+  box-shadow:
+    0 24px 56px -18px rgba(11, 23, 51, 0.16),
+    0 0 0 1px rgba(8, 102, 233, 0.04);
+}
+
+/* Selected technical section surface textures (subtle, GPU-safe) */
+.home-subtle-grid {
+  background-image:
+    linear-gradient(to right, rgba(8, 102, 233, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(8, 102, 233, 0.05) 1px, transparent 1px);
+  background-size: 36px 36px;
+  -webkit-mask-image: radial-gradient(ellipse 85% 75% at 50% 45%, #000 35%, transparent 100%);
+  mask-image: radial-gradient(ellipse 85% 75% at 50% 45%, #000 35%, transparent 100%);
+}
+
+.home-dot-matrix {
+  background-image: radial-gradient(rgba(8, 102, 233, 0.12) 1px, transparent 1px);
+  background-size: 24px 24px;
+  -webkit-mask-image: radial-gradient(ellipse 80% 70% at 50% 45%, #000 30%, transparent 100%);
+  mask-image: radial-gradient(ellipse 80% 70% at 50% 45%, #000 30%, transparent 100%);
+}
+
+.home-card-interactive {
+  transition:
+    transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 200ms ease;
+}
+
+.home-card-interactive:hover {
+  transform: translateY(-3px);
+}
+
+.home-card-interactive:focus-within {
+  border-color: var(--home-border-hover);
+}
+
+/* Viewport-triggered flow connector reveal (single pass, non-looping) */
+.home-flow-connector-bar {
+  transform-origin: left center;
+  transform: scaleX(1);
+}
+
+.js-reveal-ready .home-flow-connector-bar {
+  transform: scaleX(0);
+  transition: transform 520ms cubic-bezier(0.16, 1, 0.3, 1) 180ms;
+}
+
+.js-reveal-ready .revealed .home-flow-connector-bar {
+  transform: scaleX(1);
 }
 
 /* Scoped dark cybersecurity palette for Homepage Dashboard Showcase illustration */
@@ -353,6 +403,53 @@ html {
   scrollbar-width: none;
 }
 
+/* Homepage "Featured On" Marquee (pure CSS GPU transform, pause on hover/focus, desktop-static for <= 4 badges) */
+@keyframes featured-marquee-scroll {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.featured-marquee-viewport {
+  touch-action: pan-y;
+}
+
+.featured-marquee-track {
+  animation: featured-marquee-scroll var(--featured-marquee-duration, 30s) linear infinite;
+  will-change: transform;
+}
+
+.featured-marquee-viewport:hover .featured-marquee-track,
+.featured-marquee-viewport:focus-within .featured-marquee-track {
+  animation-play-state: paused;
+}
+
+@media (min-width: 1024px) {
+  .featured-marquee-desktop-static {
+    overflow-x: visible;
+  }
+  .featured-marquee-desktop-static .featured-marquee-fade {
+    display: none;
+  }
+  .featured-marquee-desktop-static .featured-marquee-track {
+    animation: none;
+    transform: none;
+    will-change: auto;
+    width: 100%;
+  }
+  .featured-marquee-desktop-static .featured-marquee-group {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    padding-right: 0;
+  }
+  .featured-marquee-desktop-static .featured-marquee-clone {
+    display: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto !important;
@@ -370,6 +467,9 @@ html {
   .home-hero-enter,
   .home-hero-float,
   .home-accordion-panel,
+  .home-card-interactive,
+  .home-card-interactive:hover,
+  .home-flow-connector-bar,
   .reveal-on-scroll,
   .reveal-card {
     animation: none !important;
@@ -377,5 +477,25 @@ html {
     transform: none !important;
     transition: none !important;
     transition-delay: 0ms !important;
+  }
+  .featured-marquee-viewport {
+    overflow-x: auto !important;
+  }
+  .featured-marquee-fade {
+    display: none !important;
+  }
+  .featured-marquee-track {
+    animation: none !important;
+    transform: none !important;
+    will-change: auto !important;
+    width: 100% !important;
+  }
+  .featured-marquee-group {
+    flex-wrap: wrap !important;
+    justify-content: center;
+    padding-right: 0 !important;
+  }
+  .featured-marquee-clone {
+    display: none !important;
   }
 }

@@ -2,7 +2,7 @@
 Scanly API - Authentication & Profile Endpoints
 """
 
-from typing import Dict, Any
+from typing import Dict, Any, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
@@ -11,7 +11,7 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from app.db.session import get_db
 from app.core.security import get_current_user_token
-from app.models.user import OrganizationMember, User
+from app.models.user import Organization, OrganizationMember, User
 from app.services.audit_service import record_audit_event
 from app.services.auth_service import get_or_create_user
 from app.services.entitlement_service import get_effective_plan
@@ -25,6 +25,47 @@ from app.schemas.shared import (
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
+_VALID_WORKSPACE_ROLES = frozenset({"owner", "admin", "member", "viewer"})
+
+
+async def _resolve_user_membership_role(
+    db: AsyncSession,
+    *,
+    user: User,
+    organization: Organization,
+) -> Optional[str]:
+    """
+    Resolves the authenticated user's authoritative workspace membership role
+    from OrganizationMember scoped to (organization.id, user.id).
+    Never derives workspace role from User.role (subscription tier) or client input,
+    and returns None when no valid membership record exists.
+    """
+    if user.organization_id is not None and user.organization_id != organization.id:
+        return None
+
+    raw_role = (
+        await db.execute(
+            select(OrganizationMember.role).where(
+                OrganizationMember.organization_id == organization.id,
+                OrganizationMember.user_id == user.id,
+            )
+        )
+    ).scalar_one_or_none()
+    normalized = (raw_role or "").strip().lower()
+    if normalized in _VALID_WORKSPACE_ROLES:
+        return normalized
+    return None
+
+
+def _build_auth_user_response(
+    user: User,
+    membership_role: Optional[str],
+) -> UserResponse:
+    """Serializes UserResponse preserving subscription tier in role while exposing membership_role."""
+    return UserResponse.model_validate(user).model_copy(
+        update={"membership_role": membership_role}
+    )
+
 
 @router.get("/me")
 async def get_current_user_profile(
@@ -33,14 +74,16 @@ async def get_current_user_profile(
 ):
     """
     Returns the authenticated user's profile, active organization,
-    authoritative subscription plan, and onboarding status.
+    authoritative workspace membership role, subscription plan, and onboarding status.
 
     Important:
-    - user.role remains the application/RBAC role.
+    - user.role remains the subscription/account tier (free, basic, pro, agency, admin).
+    - membership_role comes from OrganizationMember.role (owner, admin, member, viewer) or None.
     - plan comes from the organization's active subscription.
     - onboarding_status determines plan selection eligibility.
     """
     user, org = await get_or_create_user(db, token_data)
+    membership_role = await _resolve_user_membership_role(db, user=user, organization=org)
 
     plan = await get_effective_plan(
         db,
@@ -55,9 +98,10 @@ async def get_current_user_profile(
     )
 
     return {
-        "user": UserResponse.model_validate(user),
+        "user": _build_auth_user_response(user, membership_role),
         "organization": OrganizationResponse.model_validate(org),
         "plan": plan,
+        "membership_role": membership_role,
         "onboarding_status": onboarding_info["status"],
     }
 
@@ -70,10 +114,11 @@ async def sync_firebase_user(
     """
     Syncs Firebase authenticated user with PostgreSQL database on login/register.
 
-    Returns the authoritative organization subscription plan and onboarding status
-    separately from the user's RBAC role.
+    Returns the authoritative organization subscription plan, workspace membership role,
+    and onboarding status separately from User.role.
     """
     user, org = await get_or_create_user(db, token_data)
+    membership_role = await _resolve_user_membership_role(db, user=user, organization=org)
 
     plan = await get_effective_plan(
         db,
@@ -89,9 +134,10 @@ async def sync_firebase_user(
 
     return {
         "status": "synced",
-        "user": UserResponse.model_validate(user),
+        "user": _build_auth_user_response(user, membership_role),
         "organization": OrganizationResponse.model_validate(org),
         "plan": plan,
+        "membership_role": membership_role,
         "onboarding_status": onboarding_info["status"],
     }
 
@@ -183,16 +229,8 @@ async def update_user_profile(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail={"error": {"code": "INVALID_ORG_NAME", "message": "Workspace name cannot be empty."}},
             )
-        member_role_row = (
-            await db.execute(
-                select(OrganizationMember.role).where(
-                    OrganizationMember.organization_id == org.id,
-                    OrganizationMember.user_id == user.id,
-                )
-            )
-        ).first()
-        eff_role = (member_role_row[0] if member_role_row else user.role or "").lower()
-        is_org_admin = eff_role in ("owner", "admin") or org.owner_id == user.id or (user.role or "").lower() == "admin"
+        resolved_role = await _resolve_user_membership_role(db, user=user, organization=org)
+        is_org_admin = (resolved_role in ("owner", "admin")) or org.owner_id == user.id or (user.role or "").lower() == "admin"
         if not is_org_admin:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
@@ -215,10 +253,12 @@ async def update_user_profile(
         await db.refresh(user)
         await db.refresh(org)
 
+    membership_role = await _resolve_user_membership_role(db, user=user, organization=org)
     plan = await get_effective_plan(db, org.id, fallback_role=user.role)
     return {
         "status": "updated",
-        "user": UserResponse.model_validate(user),
+        "user": _build_auth_user_response(user, membership_role),
         "organization": OrganizationResponse.model_validate(org),
         "plan": plan,
+        "membership_role": membership_role,
     }

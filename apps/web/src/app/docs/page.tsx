@@ -328,42 +328,36 @@ export default function DocsPage() {
               <table className="w-full text-left text-xs border border-slate-200 rounded-xl overflow-hidden">
                 <thead className="bg-slate-50 border-b border-slate-200 font-bold text-slate-700">
                   <tr>
-                    <th className="p-3.5">Severity Level</th>
+                    <th className="p-3.5">Category / Severity</th>
                     <th className="p-3.5">Point Deduction</th>
-                    <th className="p-3.5">Typical Security Finding</th>
+                    <th className="p-3.5">Actual Scanner Finding</th>
                     <th className="p-3.5">Remediation Priority</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-slate-600">
                   <tr>
-                    <td className="p-3.5 font-bold text-rose-600">Critical</td>
-                    <td className="p-3.5 font-bold">-30 points</td>
-                    <td className="p-3.5">Expired SSL certificate, cleartext HTTP on port 80 without HTTPS redirect, self-signed certificate.</td>
+                    <td className="p-3.5 font-bold text-rose-700">High / Transport &amp; TLS</td>
+                    <td className="p-3.5 font-bold">-10 to -25 points</td>
+                    <td className="p-3.5">Invalid or self-signed SSL cert (-25), TLS handshake failure (-20), cert expiring within 14 days (-10), missing/incomplete HTTP→HTTPS redirect.</td>
                     <td className="p-3.5">Immediate (within 24 hours)</td>
                   </tr>
                   <tr>
-                    <td className="p-3.5 font-bold text-amber-600">High</td>
-                    <td className="p-3.5 font-bold">-15 points</td>
-                    <td className="p-3.5">Missing HSTS header, missing Content-Security-Policy (CSP), absent DMARC record, legacy TLS 1.0/1.1 enabled.</td>
+                    <td className="p-3.5 font-bold text-amber-700">Medium / Headers &amp; Email</td>
+                    <td className="p-3.5 font-bold">-7 to -10 points</td>
+                    <td className="p-3.5">Missing HSTS (-8), missing Content-Security-Policy (-8), missing DMARC (-8), missing SPF (-7), unparsed Set-Cookie headers (-10).</td>
                     <td className="p-3.5">High priority (within 7 days)</td>
                   </tr>
                   <tr>
-                    <td className="p-3.5 font-bold text-yellow-600">Medium</td>
-                    <td className="p-3.5 font-bold">-5 points</td>
-                    <td className="p-3.5">Missing X-Frame-Options (clickjacking), missing X-Content-Type-Options (nosniff), permissive DMARC (p=none).</td>
-                    <td className="p-3.5">Sprint task (within 30 days)</td>
+                    <td className="p-3.5 font-bold text-sky-700">Low / Hardening &amp; Cookies</td>
+                    <td className="p-3.5 font-bold">-2 to -5 points</td>
+                    <td className="p-3.5">Missing Cookie Secure (-5), missing X-Frame-Options (-4), missing X-Content-Type-Options (-3), missing Cookie HttpOnly (-3), exposed Server banner (-3), missing Referrer-Policy (-2), missing Cookie SameSite (-2).</td>
+                    <td className="p-3.5">Standard engineering hardening</td>
                   </tr>
                   <tr>
-                    <td className="p-3.5 font-bold text-blue-600">Low</td>
-                    <td className="p-3.5 font-bold">-2 points</td>
-                    <td className="p-3.5">Suboptimal Referrer-Policy, missing CAA DNS record, certificate expiring within 30 days.</td>
-                    <td className="p-3.5">Hardening best practice</td>
-                  </tr>
-                  <tr>
-                    <td className="p-3.5 font-bold text-slate-500">Informational</td>
+                    <td className="p-3.5 font-bold text-slate-600">Informational / Advisory</td>
                     <td className="p-3.5 font-bold">0 points</td>
-                    <td className="p-3.5">Server software header disclosure, modern TLS 1.3 supported, valid SPF record detected.</td>
-                    <td className="p-3.5">Informational note</td>
+                    <td className="p-3.5">DMARC p=none recommendation, DKIM selector status (UNKNOWN — not guessed), Permissions-Policy check, detected tech stack.</td>
+                    <td className="p-3.5">Informational / Best practice</td>
                   </tr>
                 </tbody>
               </table>
@@ -371,7 +365,7 @@ export default function DocsPage() {
 
             <div className="pt-2 flex items-center justify-between">
               <span className="text-xs text-slate-500">
-                Minimum score floor is 0. Maximum possible score is 100 (Grade A+).
+                Scores are clamped between 0 and 100 (90–100 Excellent, 75–89 Good, 60–74 Medium, 40–59 High, 0–39 Critical).
               </span>
               <Link
                 href="/docs/getting-started/understanding-security-scores"

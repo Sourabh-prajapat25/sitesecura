@@ -7,7 +7,7 @@ const cspReportOnly = [
   "default-src 'self'",
   "base-uri 'self'",
   "object-src 'none'",
-  "frame-ancestors 'self'",
+  "frame-ancestors 'none'",
   "form-action 'self'",
 ].join("; ");
 
@@ -20,17 +20,9 @@ const nextConfig = {
   // Remove the X-Powered-By: Next.js response header.
   poweredByHeader: false,
 
+  // Disable server-side /_next/image optimization (mitigates GHSA-2xp9-vwfh-vxw4, GHSA-2464-fhr4-w9xw).
   images: {
-    formats: ["image/avif", "image/webp"],
-    deviceSizes: [640, 750, 828, 1080, 1200, 1920],
-    imageSizes: [16, 32, 48, 64, 96, 128, 256, 384],
-    remotePatterns: [
-      { protocol: "https", hostname: "sitesecura.com" },
-      { protocol: "https", hostname: "**.sitesecura.com" },
-      { protocol: "http", hostname: "localhost", port: "8000" },
-      { protocol: "http", hostname: "127.0.0.1", port: "8000" },
-      { protocol: "http", hostname: "api", port: "8000" },
-    ],
+    unoptimized: true,
   },
 
   env: {
@@ -170,7 +162,7 @@ const nextConfig = {
           },
           {
             key: "X-Frame-Options",
-            value: "SAMEORIGIN",
+            value: "DENY",
           },
           {
             key: "Referrer-Policy",

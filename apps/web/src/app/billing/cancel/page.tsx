@@ -6,28 +6,60 @@ import { Loader2 } from "lucide-react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { BillingFailureView } from "@/components/billing/BillingFailureView";
+import {
+  resolveBillingCancelRetryHref,
+  shouldRecordOnboardingCancel,
+} from "@/lib/billingCancel";
 import { extractSessionCorrelationCandidates } from "@/lib/checkout";
 import { readPreferredCurrency } from "@/lib/currency";
 
 function BillingCancelContent() {
   const searchParams = useSearchParams();
-  const { isAuthenticated, plan: activePlan } = useAuth();
+  const {
+    isAuthenticated,
+    loading: authLoading,
+    plan: activePlan,
+    profile,
+    membershipRole,
+    onboardingStatus,
+  } = useAuth();
   const providerParam = searchParams.get("provider");
   const candidates = extractSessionCorrelationCandidates(searchParams);
   const correlationId = candidates[0] || undefined;
 
   const [verifiedPlan, setVerifiedPlan] = useState<string | null>(null);
   const [hasPaidSub, setHasPaidSub] = useState(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
 
-  // Inform backend that checkout was canceled without logging sensitive tokens
+  // Inform backend of onboarding cancellation strictly for authenticated owners/admins
   useEffect(() => {
+    if (authLoading) return;
     let active = true;
+    setCancelError(null);
+
     const notifyCancel = async () => {
-      try {
-        await api.cancelCheckout(correlationId);
-      } catch {
-        // Non-critical tracking call
+      if (
+        shouldRecordOnboardingCancel({
+          authLoading,
+          isAuthenticated,
+          profile,
+          membershipRole,
+          onboardingStatus,
+          correlationId,
+        })
+      ) {
+        try {
+          await api.cancelCheckout(correlationId);
+        } catch (err: unknown) {
+          if (!active) return;
+          const msg =
+            err instanceof Error && err.message
+              ? err.message
+              : "Could not record checkout cancellation.";
+          setCancelError(msg);
+        }
       }
+
       if (!active || !isAuthenticated) return;
       try {
         const billing = await api.getBilling();
@@ -40,17 +72,30 @@ function BillingCancelContent() {
             billing.status !== "expired"
         );
       } catch {
-        // Ignore non-critical billing summary read error
+        // Non-blocking billing summary read
       }
     };
-    notifyCancel();
+    void notifyCancel();
     return () => {
       active = false;
     };
-  }, [correlationId, isAuthenticated, activePlan]);
+  }, [
+    authLoading,
+    isAuthenticated,
+    profile,
+    membershipRole,
+    onboardingStatus,
+    correlationId,
+    activePlan,
+  ]);
 
   const preferredCurr = readPreferredCurrency();
-  const retryHref = preferredCurr ? `/onboarding/plan?currency=${preferredCurr}` : "/onboarding/plan";
+  const retryHref = resolveBillingCancelRetryHref({
+    profile,
+    membershipRole,
+    onboardingStatus,
+    preferredCurrency: preferredCurr,
+  });
 
   return (
     <BillingFailureView
@@ -59,6 +104,7 @@ function BillingCancelContent() {
       verifiedPlan={verifiedPlan}
       hasActivePaidSubscription={hasPaidSub}
       retryHref={retryHref}
+      errorMessage={cancelError}
     />
   );
 }

@@ -134,7 +134,7 @@ def clean_state(monkeypatch, tmp_path):
     monkeypatch.setattr(session_module, "get_sync_db", override_get_sync_db)
     media_dir = str(tmp_path / "media")
     os.makedirs(media_dir, exist_ok=True)
-    monkeypatch.setattr(media_storage, "root_dir", media_dir)
+    monkeypatch.setattr(settings, "MEDIA_ROOT", media_dir)
     _memory_rate_limits.clear()
     yield
     app.dependency_overrides.clear()

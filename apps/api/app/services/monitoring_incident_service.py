@@ -288,6 +288,19 @@ def record_availability_probe_result(
     """
     now = _utc_now(simulated_now)
 
+    # Serialize availability state transitions per Monitoring row on PostgreSQL before reading or
+    # inserting MonitoringIncident rows to prevent lock-order deadlocks and lost failure increments.
+    if (
+        getattr(mon, "id", None) is not None
+        and sync_db.bind is not None
+        and sync_db.bind.dialect.name == "postgresql"
+    ):
+        locked_mon_id = sync_db.execute(
+            select(Monitoring.id).where(Monitoring.id == mon.id).with_for_update()
+        ).scalar_one_or_none()
+        if locked_mon_id is not None:
+            sync_db.refresh(mon)
+
     # Never mutate incident state for disabled, paused, or inactive websites
     if not mon.enabled or not website.monitoring_enabled or website.status != "active":
         logger.info(

@@ -9,7 +9,14 @@ import {
   reloadCurrentUser,
 } from "@/lib/auth";
 import { api } from "@/lib/api";
-import { UserProfile, Organization, SubscriptionPlan, OnboardingStatus } from "@/types";
+import { normalizeWorkspaceRole } from "@/lib/permissions";
+import {
+  UserProfile,
+  Organization,
+  SubscriptionPlan,
+  OnboardingStatus,
+  WorkspaceMembershipRole,
+} from "@/types";
 import { normalizePlan } from "@/lib/entitlements";
 import { captureUtmAttribution } from "@/lib/analytics";
 import { DashboardLoadError, extractDashboardLoadError } from "@/components/dashboard/DashboardLoadErrorBanner";
@@ -19,6 +26,7 @@ interface AuthContextType {
   profile: UserProfile | null;
   organization: Organization | null;
   plan: SubscriptionPlan;
+  membershipRole: WorkspaceMembershipRole | null;
   onboardingStatus: OnboardingStatus | null;
   authError: DashboardLoadError | null;
   loading: boolean;
@@ -35,6 +43,7 @@ const AuthContext = createContext<AuthContextType>({
   profile: null,
   organization: null,
   plan: "free",
+  membershipRole: null,
   onboardingStatus: null,
   authError: null,
   loading: true,
@@ -51,29 +60,42 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [organization, setOrganization] = useState<Organization | null>(null);
   const [plan, setPlan] = useState<SubscriptionPlan>("free");
+  const [membershipRole, setMembershipRole] = useState<WorkspaceMembershipRole | null>(null);
   const [onboardingStatus, setOnboardingStatus] = useState<OnboardingStatus | null>(null);
   const [authError, setAuthError] = useState<DashboardLoadError | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
 
   const fetchProfile = useCallback(async (_firebaseUser: User) => {
     setAuthError(null);
+    const applyAuthPayload = (payload: {
+      user: UserProfile;
+      organization: Organization;
+      plan: SubscriptionPlan;
+      membership_role?: string | null;
+      onboarding_status?: OnboardingStatus | null;
+    }) => {
+      const resolvedRole = normalizeWorkspaceRole(
+        payload.membership_role ?? payload.user?.membership_role
+      );
+      setProfile({ ...payload.user, membership_role: resolvedRole });
+      setOrganization(payload.organization);
+      setPlan(normalizePlan(payload.plan));
+      setMembershipRole(resolvedRole);
+      setOnboardingStatus(payload.onboarding_status || "completed");
+    };
+
     try {
       const syncRes = await api.syncUser();
-      setProfile(syncRes.user);
-      setOrganization(syncRes.organization);
-      setPlan(normalizePlan(syncRes.plan));
-      setOnboardingStatus(syncRes.onboarding_status || "completed");
+      applyAuthPayload(syncRes);
     } catch {
       try {
         const res = await api.getCurrentUser();
-        setProfile(res.user);
-        setOrganization(res.organization);
-        setPlan(normalizePlan(res.plan));
-        setOnboardingStatus((res as any).onboarding_status || "completed");
+        applyAuthPayload(res);
       } catch (e) {
         // Never mask API/Firebase token failures with a synthetic 'free' profile
         setProfile(null);
         setOrganization(null);
+        setMembershipRole(null);
         setOnboardingStatus(null);
         setAuthError(
           extractDashboardLoadError(
@@ -104,6 +126,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setProfile(null);
         setOrganization(null);
         setPlan("free");
+        setMembershipRole(null);
         setOnboardingStatus(null);
         setAuthError(null);
       }
@@ -128,6 +151,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setProfile(null);
     setOrganization(null);
     setPlan("free");
+    setMembershipRole(null);
     setOnboardingStatus(null);
     setAuthError(null);
   };
@@ -143,6 +167,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         profile,
         organization,
         plan,
+        membershipRole,
         onboardingStatus,
         authError,
         loading,

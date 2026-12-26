@@ -162,6 +162,7 @@ export async function signOutUser(): Promise<void> {
 }
 
 export function getCurrentUser(): User | null {
+  if (!auth) return null;
   return auth.currentUser;
 }
 
@@ -169,6 +170,9 @@ export function getCurrentUser(): User | null {
  * Waits for Firebase Auth to complete initial credential restoration from IndexedDB.
  */
 export async function waitForAuthInit(): Promise<User | null> {
+  if (!auth || typeof window === "undefined") {
+    return null;
+  }
   if (typeof (auth as any).authStateReady === "function") {
     await auth.authStateReady();
     return auth.currentUser;
@@ -182,6 +186,10 @@ export async function waitForAuthInit(): Promise<User | null> {
 }
 
 export function subscribeToAuthState(callback: (user: User | null) => void): () => void {
+  if (!auth || typeof window === "undefined") {
+    callback(null);
+    return () => {};
+  }
   return onAuthStateChanged(auth, callback);
 }
 
@@ -190,6 +198,9 @@ export function subscribeToAuthState(callback: (user: User | null) => void): () 
  * Waits for Firebase initialization if called before onAuthStateChanged resolves.
  */
 export async function getFirebaseIdToken(forceRefresh = false): Promise<string | null> {
+  if (!auth || typeof window === "undefined") {
+    return null;
+  }
   let user = auth.currentUser;
   if (!user) {
     user = await waitForAuthInit();

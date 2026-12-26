@@ -1,0 +1,138 @@
+{
+  "stage": "STAGE_6",
+  "release_candidate_workspace": "D:\\Sitesecura\\scanly-rc-2026-12",
+  "rc_branch": "release/sitesecura-consolidated-2026-12",
+  "rc_base_head": "b68fa8ac91c4991d75ac7d1abd4aac1d19211c6d",
+  "alembic_head": "031_featured_badges",
+  "source_workspace_readonly": "D:\\Sitesecura\\scanly",
+  "source_branch": "restore/original-homepage-design",
+  "source_head": "b68fa8ac91c4991d75ac7d1abd4aac1d19211c6d",
+  "source_modified_during_stage_6": false,
+  "verdict": "CONDITIONALLY READY",
+  "blk_001_status": "OUT OF SCOPE — EXCLUDED BY POLICY",
+  "stage_4_integration_status": "AWAITING OWNER APPROVAL",
+  "firebase_owner_verification_status": "PENDING OWNER VERIFICATION",
+  "stage_6_changed_files": [
+    {
+      "path": "tests/test_mr10_deploy_rollback_recovery.py",
+      "classification": "TEST_ONLY",
+      "change_type": "modified",
+      "reason": "BLK-006: Resolve current Alembic head dynamically (031_featured_badges) for backup/restore checks and verify restored alembic_version while preserving historical a10-rc (018) rollback test",
+      "before_sha256": "57b95138396d0f66b57851b2e0f598069f3112d3feb2903081baa028ef84a626",
+      "after_sha256": "44d92d285bec84d67b320dde15a504c0f53aa5578e6fcfe830f274a2827317d5"
+    },
+    {
+      "path": "tests/test_monitoring_mr21_integration.py",
+      "classification": "TEST_ONLY",
+      "change_type": "modified",
+      "reason": "BLK-007: Separate 016->017 historical migration compatibility (Core Table definitions) from current-schema integration tests (migrated to head 031_featured_badges)",
+      "before_sha256": "3e2e486ac5af39ed51ad4eaedbcf22b6ba4aa09955fe5093530c9de383bf7811",
+      "after_sha256": "c343a69e348de1afe5301a2b53fedbd651693344fbde58526ee41464027d0597"
+    },
+    {
+      "path": "apps/api/app/services/monitoring_incident_service.py",
+      "classification": "PRODUCTION_CODE",
+      "change_type": "modified",
+      "reason": "Fix PostgreSQL 16 DeadlockDetected in record_availability_probe_result under 6-process concurrency by serializing Monitoring row with FOR UPDATE + refresh before incident evaluation",
+      "before_sha256": "4b44a1b4013a0f51cc626acf3b3f544347e4a6afe11a4d146383e49f28b39667",
+      "after_sha256": "a9d099de200451bd547c856b532d209feacd613e9c596dbb883fca46bb8f9b91"
+    },
+    {
+      "path": "infra/Dockerfile.web",
+      "classification": "INFRASTRUCTURE",
+      "change_type": "modified",
+      "reason": "Remove build-time Next.js compiler caches (.next/cache/{webpack,swc,eslint,.tsbuildinfo}) after next build, reducing scanly-web image size from 1.72GB to 1.12GB",
+      "before_sha256": "9732613bdf6db1ac5db2a8931679b10183724d8d173d8457bed5dd8ad5f3d6c5",
+      "after_sha256": "b7bdb96be25d7f05108e2823c188a3f8f3b4b71f668d234820567237dd4cbf13"
+    }
+  ],
+  "stage_6_new_documentation_files": [
+    "docs/releases/STAGE_6_FINAL_REGRESSION_REPAIR_REPORT.md",
+    "docs/releases/STAGE_6_POSTGRESQL_REDIS_CELERY_VERIFICATION.md",
+    "docs/releases/STAGE_6_DOCKER_RUNTIME_HARDENING.md",
+    "docs/releases/STAGE_6_FRONTEND_BACKEND_REGRESSION.md",
+    "docs/releases/STAGE_6_SECURITY_AND_DEPENDENCY_REVIEW.md",
+    "docs/releases/STAGE_6_RC_SOURCE_INTEGRATION_REVIEW.md",
+    "docs/releases/STAGE_6_RELEASE_READINESS_REPORT.md",
+    "docs/releases/STAGE_6_CHANGED_FILES_AND_HASH_MANIFEST.json"
+  ],
+  "unchanged_protected_files": [
+    {
+      "path": "apps/api/app/core/config.py",
+      "note": "Dodo BLK-001 settings preserved unchanged"
+    },
+    {
+      "path": "apps/api/app/services/payment_providers/dodo_provider.py",
+      "note": "Dodo provider preserved unchanged (BLK-001 excluded)"
+    },
+    {
+      "path": "apps/web/package.json",
+      "note": "No Next.js 16 or Firebase 13 major upgrades applied"
+    },
+    {
+      "path": "apps/web/package-lock.json",
+      "note": "Lockfile preserved unchanged"
+    },
+    {
+      "path": "D:\\Sitesecura\\scanly\\* (all source workspace paths)",
+      "note": "Read-only source workspace preserved untouched (SRC_STATUS=1174)"
+    }
+  ],
+  "stage_4_allowlist_reverification": [
+    {
+      "path": "scripts/export_staging_release.py",
+      "rc_sha256": "0fb075d76cde7e16a16bcddc0baea66574208424408b65391b63eb3d0f4af784",
+      "source_sha256": "858084f8e558ca6a4be8ca3a6db825f11962e53d169e7b3bc0ebefe363638c3c",
+      "matches_stage4": true
+    },
+    {
+      "path": "tests/test_og6c_staging_release_gate.py",
+      "rc_sha256": "c0d98c814defc6b5db07e0580f753cf817cd4d637f908f84c6c583c656384b7c",
+      "source_sha256": "d5f4b87a9f3cae10b0f9627f1f3e532ecf7ed895475b519b481c8ca39fd41883",
+      "matches_stage4": true
+    },
+    {
+      "path": "apps/api/app/core/rate_limit.py",
+      "rc_sha256": "fcb0f7bb572c34e39f561959d3a6fc6d820bf92fd1d45f52f391a6b9417e2103",
+      "source_sha256": "9ebde8c96c80825a98f687e0bc89cbc18fe69c664fc0764b123696557c798a37",
+      "matches_stage4": true
+    },
+    {
+      "path": "tests/test_rate_limit_timeout.py",
+      "rc_sha256": "4ff64d00cdc4d29c3e2c34569d3351c43d69df85663a2db7c50b445a35cf2bf7",
+      "source_sha256": "ABSENT",
+      "matches_stage4": true
+    },
+    {
+      "path": "apps/api/alembic/env.py",
+      "rc_sha256": "c3ab47624494284ca75fc8759c3b31f3909e5b9e871e0f0c11608a237e7793ab",
+      "source_sha256": "72f3ef93146ca9cdbc8f9d5eb4dcccbdbf7f60fa162bccde7390463b9bb66195",
+      "matches_stage4": true
+    },
+    {
+      "path": "tests/frontend_featured_badges.test.ts",
+      "rc_sha256": "4ba2ae9dd523e80726c9ca0d31e58b5182bad8ae1d6ea089fd5461f0b078805b",
+      "source_sha256": "360aa2fb4f5ea56a0ddcebfdc9796092ab1909dffaa599c1543bae5153e2c0a9",
+      "matches_stage4": true
+    },
+    {
+      "path": "tests/test_pay6_admin_subscriptions_and_schema.py",
+      "rc_sha256": "b4b73715a6155b5d8805946f74af8dbbd7d4cbd0a4998618ca8347a0ca962b2d",
+      "source_sha256": "faa3df7858860c5e9a5e492a3b51256fc5dcfa2cf72b7466b1953b7fd314e6ca",
+      "matches_stage4": true
+    },
+    {
+      "path": "tests/test_docs_phase_d3.py",
+      "rc_sha256": "19d9589b3d7e585d9c231ef9edfef8a2fe4dfbc228f407c5fc9a19f10a8bf04c",
+      "source_sha256": "7704724fe473edd6c4c313aec896c18e6da9224f3660e298ca837859a3e7e704",
+      "matches_stage4": true
+    },
+    {
+      "path": "tests/test_docs_phase_d4.py",
+      "rc_sha256": "36b9d324a5695211aeb245b95f2b651a50faf55a7ad33d82318b8fda745fb687",
+      "source_sha256": "7e49f664b585fbfbbc258f0f2c7cd9f94ae43836f1a134c54a8ee024aa80e27c",
+      "matches_stage4": true
+    }
+  ],
+  "unhashed_or_excluded_notes": "Only runtime/local-only ignored artifacts (e.g., gitignored test_*.sqlite3, .pytest_cache, .next) are outside Git-tracked release scope; zero production secrets included."
+}

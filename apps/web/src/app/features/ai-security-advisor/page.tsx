@@ -15,7 +15,7 @@ export function generateMetadata(): Metadata {
     title: feature.seoTitle,
     description: feature.seoDescription,
     path: feature.route,
-    preset: "scanner",
+    preset: "aiAdvisor",
     absoluteTitle: true,
   });
 }

@@ -2,6 +2,7 @@ export type CheckStatus = "pass" | "info" | "warning" | "high" | "critical" | "u
 export type Severity = "info" | "low" | "medium" | "high" | "critical";
 export type RiskLevel = "Excellent" | "Good" | "Medium Risk" | "High Risk" | "Critical Risk";
 export type UserRole = "free" | "basic" | "pro" | "agency" | "admin" | "owner" | "member";
+export type WorkspaceMembershipRole = "owner" | "admin" | "member" | "viewer";
 export type SubscriptionPlan = "free" | "basic" | "pro" | "agency" | "admin";
 
 export type OnboardingStatus = "completed" | "pending_plan_selection" | "checkout_pending" | "requires_recovery";
@@ -10,6 +11,7 @@ export interface AuthResponse {
   user: UserProfile;
   organization: Organization;
   plan: SubscriptionPlan;
+  membership_role?: WorkspaceMembershipRole | null;
   status?: string;
   onboarding_status?: OnboardingStatus;
 }
@@ -1391,6 +1393,7 @@ export interface MonitoringConfig {
   retry_count?: number;
   availability_status?: "unknown" | "up" | "degraded" | "down" | string;
   consecutive_down_count?: number;
+  is_overdue?: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -1516,6 +1519,7 @@ export interface UserProfile {
   email: string;
   name?: string;
   role: UserRole;
+  membership_role?: WorkspaceMembershipRole | null;
   organization_id?: string;
   avatar_url?: string;
   is_active: boolean;
@@ -1694,6 +1698,8 @@ export interface MonitoringOverviewSummary {
   monitoring_active: number;
   monitoring_paused: number;
   monitoring_failing: number;
+  monitoring_running?: number;
+  monitoring_overdue?: number;
   not_enrolled: number;
   upcoming_scheduled_scans: number;
   coverage_percent: number;
@@ -4174,6 +4180,73 @@ export interface AdminSubscriptionActionResponse {
   subscription_status: string;
   cancel_at_period_end: boolean;
   changes: Record<string, unknown>;
+}
+
+export interface AdminDashboardStats {
+  total_users: number;
+  active_users: number;
+  new_users_30d: number;
+  users_by_plan: Record<string, number>;
+  total_organizations: number;
+  total_websites: number;
+  monitored_websites: number;
+  total_scans: number;
+  scans_today: number;
+  scans_this_month: number;
+  scan_success_rate: number;
+  scans_by_status: Record<string, number>;
+  active_subscriptions: number;
+  total_ai_generations: number;
+  open_support_tickets: number;
+  new_contact_messages: number;
+}
+
+export interface AdminSystemHealth {
+  database: {
+    status?: string;
+    engine?: string;
+    migration_head?: string;
+  };
+  redis: {
+    status?: string;
+    broker_reachable?: boolean;
+    queue_depth_celery?: number | "unknown";
+  };
+  celery: {
+    status?: string;
+    monitoring_status?: string;
+    beat_status?: string;
+    beat_heartbeat_age_seconds?: number | null;
+    watchdog_heartbeat_age_seconds?: number | null;
+    active_workers?: number;
+    queues?: string[];
+    consuming_expected_queue?: boolean;
+    redis_queue_depth?: number | "unknown";
+    last_scheduler_dispatch_at?: string | null;
+    last_scheduler_dispatched_count?: number | null;
+    last_watchdog_run_at?: string | null;
+    active_scans_queued_or_running?: number | "unknown";
+    stale_queued_scans?: number | "unknown";
+    stale_running_scans?: number | "unknown";
+    oldest_pending_task_age_seconds?: number | null | "unknown";
+    enabled_monitored_websites?: number | "unknown";
+    overdue_monitored_websites?: number | "unknown";
+    stuck_monitoring_records?: number | "unknown";
+    failing_monitoring_records?: number | "unknown";
+    recent_completed_monitoring_scans_24h?: number | "unknown";
+    recent_failed_monitoring_scans_24h?: number | "unknown";
+    failed_scans_24h?: number | "unknown";
+    last_successful_monitoring_scan_at?: string | null;
+    last_successful_monitoring_scan_age_seconds?: number | null;
+    last_successful_monitoring_scan_stale?: boolean;
+  };
+  ai_providers: Record<string, unknown>;
+  api: {
+    status?: string;
+    app_name?: string;
+    environment?: string;
+    version?: string;
+  };
 }
 
 export * from "./ai";

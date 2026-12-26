@@ -4,19 +4,20 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { LegalCallout, LegalPageLayout, TocItem } from "@/components/legal/LegalPageLayout";
 import { LEGAL_CONFIG } from "@/lib/legal-config";
+import { buildSocialMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildSocialMetadata({
   title: "Agency Partner Program Terms & Conditions | SiteSecura",
   description:
     "Terms and conditions governing participation, referrals, verified attribution, commission calculations, and manual payouts in the SiteSecura Agency Partner Program.",
+  path: "/partners/terms",
+  preset: "trust",
+  absoluteTitle: true,
   robots: {
     index: false,
     follow: true,
   },
-  alternates: {
-    canonical: "/partners/terms",
-  },
-};
+});
 
 const PARTNER_TERMS_VERSION = "1.0-draft";
 const PARTNER_TERMS_EFFECTIVE_DATE = "Pending Final Legal & Commercial Approval (Local Draft: December 14, 2026)";

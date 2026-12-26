@@ -111,7 +111,7 @@ export function SolutionHero({
           <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
             <Link
               href={primaryCtaHref}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl font-bold text-sm sm:text-base text-white bg-sky-600 hover:bg-sky-500 active:bg-sky-700 shadow-md shadow-sky-600/20 transition-all focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-2"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl font-bold text-sm sm:text-base text-white bg-sky-700 hover:bg-sky-600 active:bg-sky-800 shadow-md shadow-sky-600/20 transition-all focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-2"
             >
               <span>{primaryCtaLabel}</span>
               <ArrowRight className="w-4 h-4" />
@@ -171,7 +171,7 @@ export function SolutionProblemSection({
     <section className="py-14 sm:py-20 bg-white border-b border-slate-200/70">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="text-center max-w-2xl mx-auto space-y-3 mb-10 sm:mb-14">
-          <p className="text-xs font-bold uppercase tracking-wider text-rose-600 bg-rose-50 border border-rose-200/70 inline-block px-3 py-1 rounded-full">
+          <p className="text-xs font-bold uppercase tracking-wider text-rose-700 bg-rose-50 border border-rose-200/70 inline-block px-3 py-1 rounded-full">
             {eyebrow}
           </p>
           <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
@@ -450,7 +450,7 @@ export function SolutionRelatedResources({
                   {item.description}
                 </p>
               </div>
-              <div className="flex items-center gap-1.5 text-xs font-bold text-sky-600 group-hover:text-sky-700 pt-2 border-t border-slate-200/70">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-sky-700 group-hover:text-sky-800 pt-2 border-t border-slate-200/70">
                 <span>Explore {item.category.toLowerCase()}</span>
                 <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
               </div>
@@ -497,7 +497,7 @@ export function SolutionFinalCta({
         <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
           <Link
             href={buttonHref}
-            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-xl font-bold text-sm sm:text-base text-white bg-sky-600 hover:bg-sky-500 active:bg-sky-700 shadow-lg shadow-sky-600/30 transition-all focus:outline-none focus:ring-2 focus:ring-sky-400 focus:ring-offset-2 focus:ring-offset-slate-900"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-xl font-bold text-sm sm:text-base text-white bg-sky-700 hover:bg-sky-600 active:bg-sky-800 shadow-lg shadow-sky-600/30 transition-all focus:outline-none focus:ring-2 focus:ring-sky-400 focus:ring-offset-2 focus:ring-offset-slate-900"
           >
             <span>{buttonLabel}</span>
             <ArrowRight className="w-4 h-4" />

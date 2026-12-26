@@ -30,11 +30,11 @@ import { getSiteUrl, buildSocialMetadata } from "@/lib/seo";
 
 export function generateMetadata(): Metadata {
   return buildSocialMetadata({
-    title: "Free Website Security Tools | SSL, DNS & Header Checkers | SiteSecura",
+    title: "Free Website Security Tools & Checkers | SiteSecura",
     description:
       "Check your website's security configuration with practical tools for SSL/TLS, DNS, security headers, email authentication and more.",
     path: "/tools",
-    preset: "scanner",
+    preset: "tools",
     absoluteTitle: true,
   });
 }
@@ -239,7 +239,7 @@ export default function ToolsDirectoryPage() {
             <div className="pt-4 flex flex-col sm:flex-row items-center justify-center gap-4 max-w-md mx-auto">
               <Link
                 href="/#scan-hero"
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-xl font-bold text-sm text-white bg-sky-600 hover:bg-sky-500 shadow-lg shadow-sky-600/30 transition-all"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-xl font-bold text-sm text-white bg-sky-700 hover:bg-sky-600 shadow-lg shadow-sky-700/30 transition-all"
               >
                 <Shield className="w-4 h-4" />
                 <span>Run a Free Website Security Scan</span>
@@ -516,7 +516,7 @@ export default function ToolsDirectoryPage() {
             <div className="pt-2">
               <Link
                 href="/#scan-hero"
-                className="inline-flex items-center gap-2 px-8 py-4 rounded-xl font-bold text-sm text-white bg-sky-600 hover:bg-sky-500 shadow-lg shadow-sky-600/30 transition-all"
+                className="inline-flex items-center gap-2 px-8 py-4 rounded-xl font-bold text-sm text-white bg-sky-700 hover:bg-sky-600 shadow-lg shadow-sky-700/30 transition-all"
               >
                 <Shield className="w-4 h-4" />
                 <span>Run Free Website Scan</span>

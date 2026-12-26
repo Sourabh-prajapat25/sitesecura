@@ -23,9 +23,9 @@ export function generateMetadata(): Metadata {
   return buildSocialMetadata({
     title: "Website Security Scanner Features & Capabilities | SiteSecura",
     description:
-      "Explore SiteSecura website security features, including SSL/TLS checks, security headers, DNS and SPF/DMARC analysis, security scoring, scheduled monitoring, and PDF reports.",
+      "Explore SiteSecura security features: SSL/TLS checks, security headers, DNS and SPF/DMARC audits, deterministic scoring, automated monitoring, and PDF reports.",
     path: "/features",
-    preset: "pricing",
+    preset: "features",
     absoluteTitle: true,
     imageAlt: "SiteSecura Website Security Platform Features",
   });
@@ -65,7 +65,7 @@ export default function FeaturesPage() {
       "@type": "AggregateOffer",
       priceCurrency: "USD",
       lowPrice: "0",
-      highPrice: "990",
+      highPrice: "99",
       offerCount: PRICING_PLANS.length.toString(),
       offers: PRICING_PLANS.map((plan) => ({
         "@type": "Offer",

@@ -3,19 +3,20 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { LegalPageLayout, LegalCallout, TocItem } from "@/components/legal/LegalPageLayout";
 import { LEGAL_CONFIG } from "@/lib/legal-config";
+import { buildSocialMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildSocialMetadata({
   title: "Security & Data Protection | SiteSecura",
   description:
     "Information about SiteSecura's application, infrastructure and data-security practices.",
+  path: "/security",
+  preset: "trust",
+  absoluteTitle: true,
   robots: {
     index: true,
     follow: true,
   },
-  alternates: {
-    canonical: "/security",
-  },
-};
+});
 
 const TOC: TocItem[] = [
   { id: "security-approach", title: "1. Security Approach" },

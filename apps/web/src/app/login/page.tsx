@@ -169,11 +169,7 @@ function LoginForm() {
   };
 
   return (
-    <AuthSplitLayout
-      heading="Welcome back to SiteSecura"
-      subheading="Sign in to your defensive security workspace to monitor website health and view real-time risk scores."
-      badgeText="Secure Infrastructure Login"
-    >
+    <>
       {/* Social Google Login */}
       <AuthSocialButton
         onClick={handleGoogleLogin}
@@ -188,7 +184,7 @@ function LoginForm() {
           <div className="w-full border-t border-slate-200" />
         </div>
         <div className="relative flex justify-center text-xs uppercase">
-          <span className="bg-white px-3 text-slate-400 font-semibold tracking-wider">
+          <span className="bg-white px-3 text-slate-600 font-semibold tracking-wider">
             Or with email credentials
           </span>
         </div>
@@ -240,7 +236,7 @@ function LoginForm() {
             rightAction={
               <Link
                 href={forgotPasswordUrl}
-                className="text-xs font-semibold text-sky-600 hover:text-sky-700 hover:underline"
+                className="text-xs font-semibold text-sky-700 hover:text-sky-800 hover:underline"
               >
                 Forgot password?
               </Link>
@@ -252,7 +248,7 @@ function LoginForm() {
         <button
           type="submit"
           disabled={loading || socialLoading}
-          className="w-full py-2.5 px-4 bg-sky-600 hover:bg-sky-700 active:bg-sky-800 text-white font-semibold rounded-xl text-sm shadow-md shadow-sky-600/25 transition-all flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer focus:outline-none focus:ring-2 focus:ring-sky-500/40 mt-2"
+          className="w-full py-2.5 px-4 bg-sky-700 hover:bg-sky-800 active:bg-sky-900 text-white font-semibold rounded-xl text-sm shadow-md shadow-sky-700/25 transition-all flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer focus:outline-none focus:ring-2 focus:ring-sky-500/40 mt-2"
         >
           {loading ? (
             <>
@@ -279,20 +275,26 @@ function LoginForm() {
         plan={planParam}
         interval={intervalParam}
       />
-    </AuthSplitLayout>
+    </>
   );
 }
 
 export default function LoginPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen bg-slate-50 flex items-center justify-center">
-          <Loader2 className="w-8 h-8 animate-spin text-sky-600" />
-        </div>
-      }
+    <AuthSplitLayout
+      heading="Sign in to SiteSecura"
+      subheading="Sign in to your defensive security workspace to monitor website health and view real-time risk scores."
+      badgeText="Secure Infrastructure Login"
     >
-      <LoginForm />
-    </Suspense>
+      <Suspense
+        fallback={
+          <div className="py-12 flex items-center justify-center">
+            <Loader2 className="w-7 h-7 animate-spin text-sky-600" />
+          </div>
+        }
+      >
+        <LoginForm />
+      </Suspense>
+    </AuthSplitLayout>
   );
 }

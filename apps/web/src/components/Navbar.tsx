@@ -189,7 +189,8 @@ export function Navbar() {
   const desktopNavRef = useRef<HTMLElement | null>(null);
   const mobileMenuTriggerRef = useRef<HTMLButtonElement | null>(null);
   const firstMobileLinkRef = useRef<HTMLAnchorElement | null>(null);
-  const wasMobileOpenRef = useRef(false);
+  const drawerRef = useRef<HTMLDialogElement>(null);
+  const closeDrawerRef = useRef<HTMLButtonElement>(null);
   const { user } = useAuth();
 
   const isHomeActive = pathname === "/";
@@ -218,39 +219,60 @@ export function Navbar() {
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
-  // Lock body scroll and manage keyboard focus when mobile drawer opens/closes
+  // Native modal semantics keep the rest of the document inert while open.
   useEffect(() => {
-    if (mobileMenuOpen) {
-      document.body.style.overflow = "hidden";
-      wasMobileOpenRef.current = true;
-      const timer = setTimeout(() => {
-        firstMobileLinkRef.current?.focus();
-      }, 20);
-      return () => {
-        clearTimeout(timer);
-        document.body.style.overflow = "";
-      };
-    }
+    const drawer = drawerRef.current;
+    if (!mobileMenuOpen || !drawer) return;
 
-    document.body.style.overflow = "";
-    if (wasMobileOpenRef.current) {
-      wasMobileOpenRef.current = false;
-      mobileMenuTriggerRef.current?.focus();
-    }
+    const trigger = mobileMenuTriggerRef.current;
+    const previousOverflow = document.body.style.overflow;
+    const desktop = window.matchMedia("(min-width: 1280px)");
+    const closeOnDesktop = () => {
+      if (desktop.matches) setMobileMenuOpen(false);
+    };
+
+    drawer.showModal();
+    firstMobileLinkRef.current?.focus();
+    document.body.style.overflow = "hidden";
+    desktop.addEventListener("change", closeOnDesktop);
     return () => {
-      document.body.style.overflow = "";
+      desktop.removeEventListener("change", closeOnDesktop);
+      drawer.close();
+      document.body.style.overflow = previousOverflow;
+      trigger?.focus({ preventScroll: true });
     };
   }, [mobileMenuOpen]);
+
+  const cycleDrawerFocus = (event: React.KeyboardEvent<HTMLDialogElement>) => {
+    if (event.key !== "Tab") return;
+    const first = firstMobileLinkRef.current;
+    const last = closeDrawerRef.current;
+    if (event.target === (event.shiftKey ? first : last)) {
+      event.preventDefault();
+      (event.shiftKey ? last : first)?.focus();
+    }
+  };
+
+  // Each desktop dropdown is a disclosure with ordinary, tabbable links.
+  const closeOnFocusExit = (event: React.FocusEvent<HTMLDivElement>) => {
+    if (!event.currentTarget.contains(event.relatedTarget)) {
+      setActiveDropdown(null);
+      setPinnedDropdown(null);
+    }
+  };
 
   // Support Escape key and click-outside dismissal for open menus
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         if (activeDropdown || pinnedDropdown) {
+          const trigger = desktopNavRef.current?.querySelector<HTMLButtonElement>(
+            `[aria-controls="desktop-menu-${activeDropdown || pinnedDropdown}"]`
+          );
+          if (desktopNavRef.current?.contains(document.activeElement)) trigger?.focus();
           setActiveDropdown(null);
           setPinnedDropdown(null);
         }
-        if (mobileMenuOpen) setMobileMenuOpen(false);
       }
     };
     const handlePointerDown = (e: MouseEvent) => {
@@ -269,7 +291,7 @@ export function Navbar() {
       window.removeEventListener("keydown", handleKeyDown);
       document.removeEventListener("mousedown", handlePointerDown);
     };
-  }, [activeDropdown, pinnedDropdown, mobileMenuOpen]);
+  }, [activeDropdown, pinnedDropdown]);
 
   // Close mobile menu and dropdown on route transitions
   useEffect(() => {
@@ -324,18 +346,18 @@ export function Navbar() {
     <header
       className={`sticky top-0 z-50 w-full transition-colors duration-200 ${
         isScrolled
-          ? "bg-white/95 backdrop-blur-md shadow-xs border-b border-slate-200/90"
-          : "bg-white/90 backdrop-blur-sm border-b border-slate-200/60"
+          ? "bg-white/95 backdrop-blur-md shadow-[0_6px_24px_-16px_rgba(11,23,51,0.14)] border-b border-[#DCE7F5]"
+          : "bg-white/95 backdrop-blur-sm border-b border-[#DCE7F5]/75"
       }`}
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between h-16 sm:h-20">
         {/* Left: Brand Logo */}
         <Link
           href="/"
-          className="flex items-center group focus:outline-none focus:ring-2 focus:ring-sky-500 rounded-lg p-1 transition-transform"
+          className="flex items-center group focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0866E9] rounded-lg p-1 transition-transform"
           aria-label="SiteSecura Home"
         >
-          <BrandLogo variant="dark-text" size="md" />
+          <BrandLogo variant="dark-text" size="md" priority />
         </Link>
 
         {/* Center: Desktop Navigation (>=1280px prevents 1024px crowding/wrapping) */}
@@ -371,6 +393,7 @@ export function Navbar() {
           {/* Dropdown: Free Tools */}
           <div
             className="relative"
+            onBlur={closeOnFocusExit}
             onMouseEnter={() => handleDropdownEnter("tools")}
             onMouseLeave={() => handleDropdownLeave("tools")}
           >
@@ -383,7 +406,6 @@ export function Navbar() {
                   : "hover:text-sky-700 hover:bg-slate-50"
               }`}
               aria-expanded={activeDropdown === "tools"}
-              aria-haspopup="true"
               aria-controls="desktop-menu-tools"
             >
               <span>Free Tools</span>
@@ -398,18 +420,18 @@ export function Navbar() {
             {activeDropdown === "tools" && (
               <div
                 id="desktop-menu-tools"
-                className="absolute left-1/2 -translate-x-1/2 top-full mt-1.5 w-[580px] bg-white rounded-2xl border border-slate-200 shadow-xl p-4 grid grid-cols-2 gap-2 animate-in fade-in slide-in-from-top-1 duration-150"
-                role="menu"
+                className="absolute left-1/2 -translate-x-1/2 top-full mt-2 w-[580px] bg-white rounded-2xl border border-[#DCE7F5] shadow-[0_20px_48px_-18px_rgba(11,23,51,0.18)] p-4 grid grid-cols-2 gap-2 animate-in fade-in slide-in-from-top-1 duration-150"
+                role="group"
                 aria-label="Free Tools Menu"
               >
-                <div className="col-span-2 pb-2 mb-1 border-b border-slate-100 flex items-center justify-between">
+                <div className="col-span-2 pb-2 mb-1 border-b border-[#DCE7F5]/75 flex items-center justify-between">
                   <span className="text-xs font-bold uppercase tracking-wider text-slate-600">
                     Standalone Security Utilities
                   </span>
                   <Link
                     href="/tools"
                     onClick={() => setActiveDropdown(null)}
-                    className="text-xs font-semibold text-sky-600 hover:text-sky-700 flex items-center gap-1"
+                    className="text-xs font-semibold text-sky-700 hover:text-sky-800 flex items-center gap-1"
                   >
                     View All Tools <ArrowRight className="w-3 h-3" />
                   </Link>
@@ -421,7 +443,6 @@ export function Navbar() {
                     <Link
                       key={item.name}
                       href={item.href}
-                      role="menuitem"
                       onClick={() => setActiveDropdown(null)}
                       className="group flex items-start gap-3 p-2.5 rounded-xl hover:bg-slate-50 transition-colors"
                     >
@@ -430,7 +451,7 @@ export function Navbar() {
                       </div>
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-1.5">
-                          <span className="text-sm font-semibold text-slate-900 group-hover:text-sky-600 transition-colors">
+                          <span className="text-sm font-semibold text-slate-900 group-hover:text-sky-700 transition-colors">
                             {item.name}
                           </span>
                           {item.badge && (
@@ -453,6 +474,7 @@ export function Navbar() {
           {/* Dropdown: Solutions */}
           <div
             className="relative"
+            onBlur={closeOnFocusExit}
             onMouseEnter={() => handleDropdownEnter("solutions")}
             onMouseLeave={() => handleDropdownLeave("solutions")}
           >
@@ -465,7 +487,6 @@ export function Navbar() {
                   : "hover:text-sky-700 hover:bg-slate-50"
               }`}
               aria-expanded={activeDropdown === "solutions"}
-              aria-haspopup="true"
               aria-controls="desktop-menu-solutions"
             >
               <span>Solutions</span>
@@ -480,11 +501,11 @@ export function Navbar() {
             {activeDropdown === "solutions" && (
               <div
                 id="desktop-menu-solutions"
-                className="absolute left-1/2 -translate-x-1/2 top-full mt-1.5 w-80 bg-white rounded-2xl border border-slate-200 shadow-xl p-3 flex flex-col gap-1 animate-in fade-in slide-in-from-top-1 duration-150"
-                role="menu"
+                className="absolute left-1/2 -translate-x-1/2 top-full mt-2 w-80 bg-white rounded-2xl border border-[#DCE7F5] shadow-[0_20px_48px_-18px_rgba(11,23,51,0.18)] p-3 flex flex-col gap-1 animate-in fade-in slide-in-from-top-1 duration-150"
+                role="group"
                 aria-label="Solutions Menu"
               >
-                <div className="px-2 py-1.5 mb-1 border-b border-slate-100">
+                <div className="px-2 py-1.5 mb-1 border-b border-[#DCE7F5]/75">
                   <span className="text-xs font-bold uppercase tracking-wider text-slate-600">
                     Use Cases & Teams
                   </span>
@@ -496,7 +517,6 @@ export function Navbar() {
                     <Link
                       key={item.name}
                       href={item.href}
-                      role="menuitem"
                       onClick={() => setActiveDropdown(null)}
                       className="group flex items-start gap-3 p-2.5 rounded-xl hover:bg-slate-50 transition-colors"
                     >
@@ -505,7 +525,7 @@ export function Navbar() {
                       </div>
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-1.5">
-                          <span className="text-sm font-semibold text-slate-900 group-hover:text-sky-600 transition-colors">
+                          <span className="text-sm font-semibold text-slate-900 group-hover:text-sky-700 transition-colors">
                             {item.name}
                           </span>
                           {item.badge && (
@@ -528,6 +548,7 @@ export function Navbar() {
           {/* Dropdown: Resources */}
           <div
             className="relative"
+            onBlur={closeOnFocusExit}
             onMouseEnter={() => handleDropdownEnter("resources")}
             onMouseLeave={() => handleDropdownLeave("resources")}
           >
@@ -540,7 +561,6 @@ export function Navbar() {
                   : "hover:text-sky-700 hover:bg-slate-50"
               }`}
               aria-expanded={activeDropdown === "resources"}
-              aria-haspopup="true"
               aria-controls="desktop-menu-resources"
             >
               <span>Resources</span>
@@ -555,11 +575,11 @@ export function Navbar() {
             {activeDropdown === "resources" && (
               <div
                 id="desktop-menu-resources"
-                className="absolute left-1/2 -translate-x-1/2 top-full mt-1.5 w-80 bg-white rounded-2xl border border-slate-200 shadow-xl p-3 flex flex-col gap-1 animate-in fade-in slide-in-from-top-1 duration-150"
-                role="menu"
+                className="absolute left-1/2 -translate-x-1/2 top-full mt-2 w-80 bg-white rounded-2xl border border-[#DCE7F5] shadow-[0_20px_48px_-18px_rgba(11,23,51,0.18)] p-3 flex flex-col gap-1 animate-in fade-in slide-in-from-top-1 duration-150"
+                role="group"
                 aria-label="Resources Menu"
               >
-                <div className="px-2 py-1.5 mb-1 border-b border-slate-100">
+                <div className="px-2 py-1.5 mb-1 border-b border-[#DCE7F5]/75">
                   <span className="text-xs font-bold uppercase tracking-wider text-slate-600">
                     Knowledge & Trust
                   </span>
@@ -571,7 +591,6 @@ export function Navbar() {
                     <Link
                       key={item.name}
                       href={item.href}
-                      role="menuitem"
                       onClick={() => setActiveDropdown(null)}
                       className="group flex items-start gap-3 p-2.5 rounded-xl hover:bg-slate-50 transition-colors"
                     >
@@ -579,7 +598,7 @@ export function Navbar() {
                         <Icon className="w-4 h-4" />
                       </div>
                       <div className="flex-1 min-w-0">
-                        <span className="text-sm font-semibold text-slate-900 group-hover:text-sky-600 transition-colors">
+                        <span className="text-sm font-semibold text-slate-900 group-hover:text-sky-700 transition-colors">
                           {item.name}
                         </span>
                         <p className="text-xs text-slate-500 line-clamp-1 leading-snug">
@@ -650,7 +669,7 @@ export function Navbar() {
               </Link>
               <Link
                 href="/register"
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-bold bg-sky-700 hover:bg-sky-800 text-white shadow-sm shadow-sky-700/20 hover:-translate-y-0.5 active:translate-y-0 whitespace-nowrap transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-bold bg-[#0866E9] hover:bg-[#0652BD] active:bg-[#0544A1] text-white shadow-sm shadow-[#0866E9]/25 hover:-translate-y-0.5 active:translate-y-0 whitespace-nowrap transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0866E9] focus-visible:ring-offset-2"
               >
                 <span>Get Started</span>
                 <ArrowRight className="w-4 h-4" aria-hidden="true" />
@@ -664,11 +683,12 @@ export function Navbar() {
             type="button"
             onClick={() => setMobileMenuOpen((prev) => !prev)}
             className="xl:hidden min-h-[44px] min-w-[44px] p-2 rounded-lg text-slate-700 hover:text-slate-900 hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500 flex items-center justify-center transition-colors"
+            aria-haspopup="dialog"
             aria-expanded={mobileMenuOpen}
             aria-controls="mobile-nav-menu"
             aria-label={mobileMenuOpen ? "Close navigation menu" : "Toggle navigation menu"}
           >
-            {mobileMenuOpen ? <X className="w-6 h-6" aria-hidden="true" /> : <Menu className="w-6 h-6" aria-hidden="true" />}
+            {!mobileMenuOpen && <Menu className="w-6 h-6" aria-hidden="true" />}
           </button>
         </div>
       </div>
@@ -676,11 +696,12 @@ export function Navbar() {
 
       {/* Tablet & Mobile Drawer Menu */}
       {mobileMenuOpen && (
-        <div
+        <dialog
+          ref={drawerRef}
           id="mobile-nav-menu"
-          className="xl:hidden fixed inset-x-0 top-16 sm:top-20 bottom-0 z-50 bg-white overflow-y-auto px-4 sm:px-6 pt-4 pb-16 space-y-4 shadow-2xl border-t border-slate-200 animate-in fade-in duration-200"
-          role="dialog"
-          aria-modal="true"
+          onCancel={() => setMobileMenuOpen(false)}
+          onKeyDown={cycleDrawerFocus}
+          className="xl:hidden fixed inset-x-0 top-16 sm:top-20 bottom-0 m-0 w-full h-auto max-h-none max-w-none text-inherit backdrop:bg-transparent z-50 bg-white overflow-y-auto px-4 sm:px-6 pt-4 pb-16 space-y-4 shadow-2xl border-t border-[#DCE7F5] animate-in fade-in duration-200"
           aria-label="Mobile navigation menu"
         >
           {/* Primary Top Nav Links */}
@@ -704,7 +725,7 @@ export function Navbar() {
               className={`px-3 min-h-[44px] flex items-center rounded-xl text-base font-semibold transition-colors ${
                 isFeaturesActive
                   ? "text-sky-700 bg-sky-50"
-                  : "text-slate-800 hover:text-sky-600 hover:bg-slate-50"
+                  : "text-slate-800 hover:text-sky-700 hover:bg-slate-50"
               }`}
               onClick={() => setMobileMenuOpen(false)}
             >
@@ -716,7 +737,7 @@ export function Navbar() {
               className={`px-3 min-h-[44px] flex items-center rounded-xl text-base font-semibold transition-colors ${
                 isPricingActive
                   ? "text-sky-700 bg-sky-50"
-                  : "text-slate-800 hover:text-sky-600 hover:bg-slate-50"
+                  : "text-slate-800 hover:text-sky-700 hover:bg-slate-50"
               }`}
               onClick={() => setMobileMenuOpen(false)}
             >
@@ -728,7 +749,7 @@ export function Navbar() {
               className={`px-3 min-h-[44px] flex items-center rounded-xl text-base font-semibold transition-colors ${
                 isBlogActive
                   ? "text-sky-700 bg-sky-50"
-                  : "text-slate-800 hover:text-sky-600 hover:bg-slate-50"
+                  : "text-slate-800 hover:text-sky-700 hover:bg-slate-50"
               }`}
               onClick={() => setMobileMenuOpen(false)}
             >
@@ -740,7 +761,7 @@ export function Navbar() {
               className={`px-3 min-h-[44px] flex items-center rounded-xl text-base font-semibold transition-colors ${
                 isDocsActive
                   ? "text-sky-700 bg-sky-50"
-                  : "text-slate-800 hover:text-sky-600 hover:bg-slate-50"
+                  : "text-slate-800 hover:text-sky-700 hover:bg-slate-50"
               }`}
               onClick={() => setMobileMenuOpen(false)}
             >
@@ -781,7 +802,7 @@ export function Navbar() {
                       key={item.name}
                       href={item.href}
                       onClick={() => setMobileMenuOpen(false)}
-                      className="px-3 py-2.5 min-h-[44px] rounded-xl text-sm text-slate-700 hover:bg-slate-50 hover:text-sky-600 flex items-center justify-between transition-colors"
+                      className="px-3 py-2.5 min-h-[44px] rounded-xl text-sm text-slate-700 hover:bg-slate-50 hover:text-sky-700 flex items-center justify-between transition-colors"
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
                         <Icon className="w-4 h-4 text-sky-500 shrink-0" />
@@ -798,7 +819,7 @@ export function Navbar() {
                 <Link
                   href="/tools"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="px-3 py-2.5 min-h-[44px] text-xs font-bold text-sky-600 hover:text-sky-700 flex items-center gap-1.5"
+                  className="px-3 py-2.5 min-h-[44px] text-xs font-bold text-sky-700 hover:text-sky-800 flex items-center gap-1.5"
                 >
                   <span>View All Tools &amp; Checkers</span>
                   <ArrowRight className="w-3.5 h-3.5" />
@@ -840,7 +861,7 @@ export function Navbar() {
                       key={item.name}
                       href={item.href}
                       onClick={() => setMobileMenuOpen(false)}
-                      className="px-3 py-2.5 min-h-[44px] rounded-xl text-sm text-slate-700 hover:bg-slate-50 hover:text-sky-600 flex items-center justify-between transition-colors"
+                      className="px-3 py-2.5 min-h-[44px] rounded-xl text-sm text-slate-700 hover:bg-slate-50 hover:text-sky-700 flex items-center justify-between transition-colors"
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
                         <Icon className="w-4 h-4 text-sky-500 shrink-0" />
@@ -857,7 +878,7 @@ export function Navbar() {
                 <Link
                   href="/features/white-label-branding"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="px-3 py-2.5 min-h-[44px] text-xs font-bold text-sky-600 hover:text-sky-700 flex items-center gap-1.5"
+                  className="px-3 py-2.5 min-h-[44px] text-xs font-bold text-sky-700 hover:text-sky-800 flex items-center gap-1.5"
                 >
                   <span>White-Label Custom Branding</span>
                   <ArrowRight className="w-3.5 h-3.5" />
@@ -890,7 +911,7 @@ export function Navbar() {
                 <Link
                   href="/glossary"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="px-3 py-2.5 min-h-[44px] rounded-xl text-sm text-slate-700 hover:bg-slate-50 hover:text-sky-600 flex items-center justify-between transition-colors"
+                  className="px-3 py-2.5 min-h-[44px] rounded-xl text-sm text-slate-700 hover:bg-slate-50 hover:text-sky-700 flex items-center justify-between transition-colors"
                 >
                   <div className="flex items-center gap-2.5">
                     <BookOpen className="w-4 h-4 text-sky-500 shrink-0" />
@@ -903,7 +924,7 @@ export function Navbar() {
                 <Link
                   href="/resources"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="px-3 py-2.5 min-h-[44px] rounded-xl text-sm text-slate-700 hover:bg-slate-50 hover:text-sky-600 flex items-center gap-2.5 transition-colors"
+                  className="px-3 py-2.5 min-h-[44px] rounded-xl text-sm text-slate-700 hover:bg-slate-50 hover:text-sky-700 flex items-center gap-2.5 transition-colors"
                 >
                   <Sparkles className="w-4 h-4 text-sky-500 shrink-0" />
                   <span>Resource Hub &amp; Checklists</span>
@@ -911,7 +932,7 @@ export function Navbar() {
                 <Link
                   href="/about"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="px-3 py-2.5 min-h-[44px] rounded-xl text-sm text-slate-700 hover:bg-slate-50 hover:text-sky-600 flex items-center gap-2.5 transition-colors"
+                  className="px-3 py-2.5 min-h-[44px] rounded-xl text-sm text-slate-700 hover:bg-slate-50 hover:text-sky-700 flex items-center gap-2.5 transition-colors"
                 >
                   <Building2 className="w-4 h-4 text-sky-500 shrink-0" />
                   <span>About SiteSecura</span>
@@ -919,7 +940,7 @@ export function Navbar() {
                 <Link
                   href="/contact"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="px-3 py-2.5 min-h-[44px] rounded-xl text-sm text-slate-700 hover:bg-slate-50 hover:text-sky-600 flex items-center gap-2.5 transition-colors"
+                  className="px-3 py-2.5 min-h-[44px] rounded-xl text-sm text-slate-700 hover:bg-slate-50 hover:text-sky-700 flex items-center gap-2.5 transition-colors"
                 >
                   <Mail className="w-4 h-4 text-sky-500 shrink-0" />
                   <span>Contact Support</span>
@@ -927,7 +948,7 @@ export function Navbar() {
                 <Link
                   href="/security"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="px-3 py-2.5 min-h-[44px] rounded-xl text-sm text-slate-700 hover:bg-slate-50 hover:text-sky-600 flex items-center gap-2.5 transition-colors"
+                  className="px-3 py-2.5 min-h-[44px] rounded-xl text-sm text-slate-700 hover:bg-slate-50 hover:text-sky-700 flex items-center gap-2.5 transition-colors"
                 >
                   <Shield className="w-4 h-4 text-sky-500 shrink-0" />
                   <span>Security Methodology</span>
@@ -935,7 +956,7 @@ export function Navbar() {
                 <Link
                   href="/status"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="px-3 py-2.5 min-h-[44px] rounded-xl text-sm text-slate-700 hover:bg-slate-50 hover:text-sky-600 flex items-center gap-2.5 transition-colors"
+                  className="px-3 py-2.5 min-h-[44px] rounded-xl text-sm text-slate-700 hover:bg-slate-50 hover:text-sky-700 flex items-center gap-2.5 transition-colors"
                 >
                   <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
                   <span>Platform Status</span>
@@ -978,7 +999,7 @@ export function Navbar() {
                 <Link
                   href="/register"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="w-full inline-flex items-center justify-center gap-1.5 min-h-[44px] py-2.5 px-4 rounded-xl bg-sky-700 hover:bg-sky-800 text-white font-bold text-sm shadow-sm transition-colors"
+                  className="w-full inline-flex items-center justify-center gap-1.5 min-h-[44px] py-2.5 px-4 rounded-xl bg-[#0866E9] hover:bg-[#0652BD] text-white font-bold text-sm shadow-sm transition-colors"
                 >
                   <span>Get Started Free</span>
                   <ArrowRight className="w-4 h-4" />
@@ -986,7 +1007,16 @@ export function Navbar() {
               </>
             )}
           </div>
-        </div>
+          <button
+            ref={closeDrawerRef}
+            type="button"
+            aria-label="Close navigation menu"
+            onClick={() => setMobileMenuOpen(false)}
+            className="fixed !mt-0 top-2.5 sm:top-[18px] right-4 sm:right-6 lg:right-8 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-slate-700 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-sky-500"
+          >
+            <X className="w-6 h-6" aria-hidden="true" />
+          </button>
+        </dialog>
       )}
     </>
   );

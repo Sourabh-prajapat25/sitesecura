@@ -18,6 +18,8 @@ import {
   GlobalSearchResponse,
   DashboardOverviewResponse,
   MonitoringOverviewResponse,
+  AdminDashboardStats,
+  AdminSystemHealth,
   SubscriptionInfo,
   AuthResponse,
   SubscriptionPlan,
@@ -711,7 +713,13 @@ export const api = {
   updateProfile: async (payload: {
     name?: string;
     organization_name?: string;
-  }): Promise<{ status: string; user: UserProfile; organization: Organization; plan: SubscriptionPlan }> => {
+  }): Promise<{
+    status: string;
+    user: UserProfile;
+    organization: Organization;
+    plan: SubscriptionPlan;
+    membership_role?: import("@/types").WorkspaceMembershipRole | null;
+  }> => {
     return fetchWithAuth("/auth/profile", {
       method: "PATCH",
       body: JSON.stringify(payload),
@@ -1296,14 +1304,31 @@ export const api = {
     return fetchPublic(`/resources${qs ? `?${qs}` : ""}`);
   },
 
-  getResource: async (slug: string): Promise<Resource> => {
-    return fetchPublic(`/resources/${slug}`);
+  getResource: async (
+    slug: string,
+    fetchOptions?: FetchPublicCmsOptions
+  ): Promise<Resource> => {
+    return fetchPublicCms(
+      `/resources/${encodeURIComponent(slug)}`,
+      fetchOptions ?? {
+        next: { revalidate: 60, tags: ["resources", `resource:${slug}`] },
+      }
+    );
   },
 
-  getResourceSitemapItems: async (): Promise<ResourceSitemapItem[]> => {
+  getResourceSitemapItems: async (
+    fetchOptions?: FetchPublicCmsOptions,
+    strict: boolean = false
+  ): Promise<ResourceSitemapItem[]> => {
     try {
-      return await fetchPublic("/resources/sitemap/items");
-    } catch {
+      return await fetchPublicCms(
+        "/resources/sitemap/items",
+        fetchOptions ?? {
+          next: { revalidate: 300, tags: ["resources"] },
+        }
+      );
+    } catch (err) {
+      if (strict) throw err;
       return [];
     }
   },
@@ -1459,7 +1484,7 @@ export const api = {
     return fetchWithAuth("/admin/metrics");
   },
 
-  getAdminDashboard: async (): Promise<any> => {
+  getAdminDashboard: async (): Promise<AdminDashboardStats> => {
     return fetchWithAuth("/admin/dashboard");
   },
 
@@ -2524,7 +2549,7 @@ export const api = {
     return fetchWithAuth(`/admin/audit-logs${qs ? `?${qs}` : ""}`);
   },
 
-  getAdminSystemHealth: async (): Promise<any> => {
+  getAdminSystemHealth: async (): Promise<AdminSystemHealth> => {
     return fetchWithAuth("/admin/system/health");
   },
 
@@ -2803,5 +2828,223 @@ export const api = {
       clearTimeout(timeoutId);
     }
   },
+
+  // ==========================================
+  // Featured On Directory Badges (Public & Admin)
+  // ==========================================
+  getPublicFeaturedBadges: async (): Promise<FeaturedBadgePublicListResponse> => {
+    return fetchPublicCms("/featured-badges", {
+      next: { revalidate: 300, tags: ["featured-badges"] },
+    });
+  },
+
+  getAdminFeaturedBadges: async (): Promise<FeaturedBadgeAdminListResponse> => {
+    return fetchWithAuth("/admin/featured-badges");
+  },
+
+  createAdminFeaturedBadge: async (
+    data: FeaturedBadgeCreateInput
+  ): Promise<FeaturedBadgeAdminItem> => {
+    return fetchWithAuth("/admin/featured-badges", {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  },
+
+  updateAdminFeaturedBadge: async (
+    badgeId: string,
+    data: FeaturedBadgeUpdateInput
+  ): Promise<FeaturedBadgeAdminItem> => {
+    return fetchWithAuth(`/admin/featured-badges/${badgeId}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    });
+  },
+
+  deleteAdminFeaturedBadge: async (
+    badgeId: string
+  ): Promise<{ status: string; id: string; slug: string }> => {
+    return fetchWithAuth(`/admin/featured-badges/${badgeId}`, {
+      method: "DELETE",
+    });
+  },
+
+  reorderAdminFeaturedBadges: async (
+    badgeIds: string[]
+  ): Promise<FeaturedBadgeAdminListResponse> => {
+    return fetchWithAuth("/admin/featured-badges/reorder", {
+      method: "POST",
+      body: JSON.stringify({ badge_ids: badgeIds }),
+    });
+  },
+
+  verifyAdminFeaturedBadgeUrl: async (
+    badgeId: string
+  ): Promise<FeaturedBadgeVerifyResponse> => {
+    return fetchWithAuth(`/admin/featured-badges/${badgeId}/verify-url`, {
+      method: "POST",
+    });
+  },
+
+  uploadAdminFeaturedBadgeAsset: async (
+    file: File
+  ): Promise<FeaturedBadgeUploadAssetResponse> => {
+    const formData = new FormData();
+    formData.append("file", file);
+    return fetchWithAuth("/admin/featured-badges/upload-asset", {
+      method: "POST",
+      body: formData,
+    });
+  },
+
+  parseAdminFeaturedBadgeSnippet: async (
+    snippet: string
+  ): Promise<FeaturedBadgeSnippetParseResponse> => {
+    return fetchWithAuth("/admin/featured-badges/parse-snippet", {
+      method: "POST",
+      body: JSON.stringify({ snippet }),
+    });
+  },
+
+  revalidateAdminFeaturedBadges: async (): Promise<{
+    ok: boolean;
+    revalidated: boolean;
+  }> => {
+    return fetchWithAuth("/admin/featured-badges/revalidate", {
+      method: "POST",
+    });
+  },
 };
+
+export type FeaturedBadgeAssetType =
+  | "uploaded_asset"
+  | "custom_emblem_text"
+  | "text_pill"
+  | "external_url"
+  | "parsed_snippet";
+
+export type FeaturedBadgeVerificationStatus =
+  | "unverified"
+  | "pending_listing"
+  | "verified_live"
+  | "needs_review"
+  | "unavailable";
+
+export type FeaturedBadgeSurfaceTheme = "light" | "dark" | "auto";
+
+export interface FeaturedBadgePublicItem {
+  id: string;
+  platform_name: string;
+  slug: string;
+  eyebrow_text: string | null;
+  listing_url: string;
+  asset_type: FeaturedBadgeAssetType;
+  image_url: string | null;
+  alt_text: string;
+  surface_theme: FeaturedBadgeSurfaceTheme;
+  open_in_new_tab: boolean;
+  rel_policy: string;
+  display_order: number;
+  custom_emblem: Record<string, any> | null;
+}
+
+export interface FeaturedBadgePublicListResponse {
+  items: FeaturedBadgePublicItem[];
+  total: number;
+}
+
+export interface FeaturedBadgeAdminItem {
+  id: string;
+  platform_name: string;
+  slug: string;
+  eyebrow_text: string | null;
+  listing_url: string;
+  asset_type: FeaturedBadgeAssetType;
+  badge_image_path: string | null;
+  external_image_url: string | null;
+  image_url: string | null;
+  alt_text: string;
+  surface_theme: FeaturedBadgeSurfaceTheme;
+  open_in_new_tab: boolean;
+  rel_policy: string;
+  display_order: number;
+  is_active: boolean;
+  verification_status: FeaturedBadgeVerificationStatus;
+  last_verified_at: string | null;
+  last_http_status: number | null;
+  verification_notes: string | null;
+  embed_snippet_raw: string | null;
+  custom_emblem_json: Record<string, any> | null;
+  created_by_user_id: string | null;
+  updated_by_user_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface FeaturedBadgeSummaryCounts {
+  total: number;
+  active: number;
+  pending_verification: number;
+  needs_review_or_unavailable: number;
+}
+
+export interface FeaturedBadgeAdminListResponse {
+  items: FeaturedBadgeAdminItem[];
+  summary: FeaturedBadgeSummaryCounts;
+}
+
+export interface FeaturedBadgeCreateInput {
+  platform_name: string;
+  slug?: string;
+  eyebrow_text?: string | null;
+  listing_url: string;
+  asset_type: FeaturedBadgeAssetType;
+  badge_image_path?: string | null;
+  external_image_url?: string | null;
+  alt_text?: string | null;
+  surface_theme: FeaturedBadgeSurfaceTheme;
+  open_in_new_tab?: boolean;
+  rel_policy?: string;
+  display_order?: number;
+  is_active?: boolean;
+  verification_status?: FeaturedBadgeVerificationStatus;
+  verification_notes?: string | null;
+  embed_snippet_raw?: string | null;
+  custom_emblem_json?: Record<string, any> | null;
+}
+
+export type FeaturedBadgeUpdateInput = Partial<FeaturedBadgeCreateInput>;
+
+export interface FeaturedBadgeVerifyResponse {
+  badge: FeaturedBadgeAdminItem;
+  http_status: number | null;
+  final_url: string | null;
+  mentions_sitesecura: boolean | null;
+  has_noindex: boolean | null;
+  suggested_status: FeaturedBadgeVerificationStatus;
+  summary: string;
+}
+
+export interface FeaturedBadgeUploadAssetResponse {
+  storage_key: string;
+  public_url: string;
+  mime_type: string;
+  file_size: number;
+  width: number | null;
+  height: number | null;
+  checksum: string;
+}
+
+export interface FeaturedBadgeSnippetParseResponse {
+  is_valid: boolean;
+  listing_url: string;
+  image_url: string | null;
+  alt_text: string | null;
+  width: number | null;
+  height: number | null;
+  label_text: string | null;
+  has_image: boolean;
+  recommended_asset_type: FeaturedBadgeAssetType;
+  warnings: string[];
+}
 

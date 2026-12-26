@@ -25,9 +25,11 @@ import {
   extractDashboardLoadError,
 } from "@/components/dashboard/DashboardLoadErrorBanner";
 import { UpgradeModal } from "@/components/UpgradeModal";
-import { LockedFeaturePreview } from "@/components/LockedFeaturePreview";
+import { FeatureUpgradePage } from "@/components/dashboard/FeatureUpgradePage";
+import { WhiteLabelLockedPreview } from "@/components/dashboard/previews/LockedFeaturePreviews";
 import { api, resolveAssetUrl } from "@/lib/api";
 import { canAccessWhiteLabel } from "@/lib/entitlements";
+import { canManageWorkspace } from "@/lib/permissions";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { useToast } from "@/components/ui/Toast";
 import type { Organization, UserProfile } from "@/types";
@@ -46,7 +48,7 @@ const DEFAULT_PRIMARY_COLOR = "#0284c7";
 const DEFAULT_FOOTER_TEXT = "Website Security Should Be Simple.";
 
 export default function WhiteLabelPage() {
-  const { isAuthenticated, loading: authLoading, plan } = useAuth();
+  const { isAuthenticated, loading: authLoading, plan, membershipRole } = useAuth();
   const { toast } = useToast();
 
   const [profile, setProfile] = useState<UserProfile | null>(null);
@@ -72,16 +74,17 @@ export default function WhiteLabelPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const isRestricted = !canAccessWhiteLabel(plan);
-  const isOwnerOrAdmin =
-    !profile?.role ||
-    ["owner", "admin"].includes((profile.role || "").toLowerCase());
+  const isOwnerOrAdmin = canManageWorkspace(profile, membershipRole);
 
   const loadBranding = useCallback(async () => {
     setLoading(true);
     setLoadError(null);
     try {
       const res = await api.getCurrentUser();
-      setProfile(res.user);
+      setProfile({
+        ...res.user,
+        membership_role: res.membership_role ?? res.user.membership_role ?? null,
+      });
       setOrg(res.organization);
       setBrandName(res.organization.brand_name || "");
       setPrimaryColor(res.organization.primary_color || DEFAULT_PRIMARY_COLOR);
@@ -102,9 +105,13 @@ export default function WhiteLabelPage() {
 
   useEffect(() => {
     if (!authLoading && isAuthenticated) {
+      if (isRestricted) {
+        setLoading(false);
+        return;
+      }
       void loadBranding();
     }
-  }, [authLoading, isAuthenticated, loadBranding]);
+  }, [authLoading, isAuthenticated, isRestricted, loadBranding]);
 
   useEffect(() => {
     if (!deleteLogoConfirmOpen) return;
@@ -230,70 +237,76 @@ export default function WhiteLabelPage() {
   return (
     <DashboardLayout>
       <div className="space-y-6 pb-8">
-        {/* Header */}
-        <section
-          aria-labelledby="whitelabel-page-title"
-          className="flex flex-col xl:flex-row xl:items-center justify-between gap-4"
-        >
-          <div className="space-y-1.5 min-w-0">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h1
-                id="whitelabel-page-title"
-                className="text-2xl sm:text-[30px] font-bold tracking-tight text-[var(--dashboard-text-primary)] leading-tight"
-              >
-                White Label Branding
-              </h1>
-              <span
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-semibold ${
-                  isRestricted
-                    ? "bg-[var(--dashboard-warning-bg)] text-[var(--dashboard-warning)] border-[var(--dashboard-warning-border)]"
-                    : "bg-[var(--dashboard-info-bg)] text-[var(--dashboard-cyan)] border-[var(--dashboard-info-border)]"
-                }`}
-              >
-                <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-                {isRestricted ? "Agency Plan Exclusive" : "Active on PDF Exports"}
-              </span>
-            </div>
-            <p className="text-sm text-[var(--dashboard-text-secondary)] max-w-2xl">
-              Customize your agency logo, brand display name, primary accent color, and PDF footer across generated client security reports.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => void loadBranding()}
-              disabled={loading}
-              className="inline-flex items-center gap-1.5 h-10 px-3.5 rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)] hover:bg-[var(--dashboard-card-hover)] text-xs font-semibold text-[var(--dashboard-text-secondary)] hover:text-[var(--dashboard-text-primary)] cursor-pointer"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
-              <span>Refresh</span>
-            </button>
-
-            <Link
-              href="/dashboard/reports"
-              className="inline-flex items-center gap-1.5 h-10 px-3.5 rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)] hover:bg-[var(--dashboard-card-hover)] text-xs font-semibold text-[var(--dashboard-text-primary)]"
-            >
-              <span>Open Security Reports</span>
-              <ExternalLink className="w-3.5 h-3.5 text-[var(--dashboard-text-muted)]" aria-hidden="true" />
-            </Link>
-          </div>
-        </section>
-
         {isRestricted ? (
-          <LockedFeaturePreview
+          <FeatureUpgradePage
             icon={Palette}
-            badgeText="Agency Plan Exclusive"
-            title="Agency White-Label Client Reports"
-            description="Replace default SiteSecura headers and branding inside PDF reports with your agency logo, brand name, accent hex color, and custom footer."
-            ctaText="Upgrade to Agency Plan"
-            onUpgrade={() => setUpgradeModalOpen(true)}
+            badgeText="Available on Agency Plan"
+            title="White Label Branding"
+            description="Customize your agency's security reports with your own brand identity, helping you deliver a consistent experience to your clients."
+            requiredPlanLabel="Agency Plan Exclusive"
+            benefits={[
+              "Upload a custom agency logo (PNG, JPG, WebP, or SVG up to 2MB)",
+              "Set your custom agency display name across exported reports",
+              "Configure a primary brand accent hex color",
+              "Customize PDF report footer messaging for clients",
+              "Generate branded client security PDFs without default attribution",
+            ]}
+            primaryCtaLabel="Explore Agency Plan"
+            onPrimaryCta={() => setUpgradeModalOpen(true)}
+            secondaryCtaLabel="Compare Plans"
+            previewTitle="Illustrative Preview · Branded Client Security Report"
+            previewBadge="Sample Report"
+            footnote="Fictional agency sample (Northstar Security · client.example.org). Existing Agency workspaces retain full branding controls."
           >
-            <div className="p-6 text-xs text-[var(--dashboard-text-secondary)]">
-              Includes server-side branding cache invalidation so updated agency branding appears cleanly in regenerated PDF exports.
-            </div>
-          </LockedFeaturePreview>
-        ) : loadError ? (
+            <WhiteLabelLockedPreview />
+          </FeatureUpgradePage>
+        ) : (
+          <>
+            {/* Header */}
+            <section
+              aria-labelledby="whitelabel-page-title"
+              className="flex flex-col xl:flex-row xl:items-center justify-between gap-4"
+            >
+              <div className="space-y-1.5 min-w-0">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <h1
+                    id="whitelabel-page-title"
+                    className="text-2xl sm:text-[30px] font-bold tracking-tight text-[var(--dashboard-text-primary)] leading-tight"
+                  >
+                    White Label Branding
+                  </h1>
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-semibold bg-[var(--dashboard-info-bg)] text-[var(--dashboard-cyan)] border-[var(--dashboard-info-border)]">
+                    <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                    Active on PDF Exports
+                  </span>
+                </div>
+                <p className="text-sm text-[var(--dashboard-text-secondary)] max-w-2xl">
+                  Customize your agency logo, brand display name, primary accent color, and PDF footer across generated client security reports.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => void loadBranding()}
+                  disabled={loading}
+                  className="inline-flex items-center gap-1.5 h-10 px-3.5 rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)] hover:bg-[var(--dashboard-card-hover)] text-xs font-semibold text-[var(--dashboard-text-secondary)] hover:text-[var(--dashboard-text-primary)] cursor-pointer"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
+                  <span>Refresh</span>
+                </button>
+
+                <Link
+                  href="/dashboard/reports"
+                  className="inline-flex items-center gap-1.5 h-10 px-3.5 rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)] hover:bg-[var(--dashboard-card-hover)] text-xs font-semibold text-[var(--dashboard-text-primary)]"
+                >
+                  <span>Open Security Reports</span>
+                  <ExternalLink className="w-3.5 h-3.5 text-[var(--dashboard-text-muted)]" aria-hidden="true" />
+                </Link>
+              </div>
+            </section>
+
+            {loadError ? (
           <DashboardLoadErrorBanner
             title="Could not load white-label settings"
             error={loadError}
@@ -427,7 +440,7 @@ export default function WhiteLabelPage() {
                       type="button"
                       disabled={saving}
                       onClick={() => void handleResetDefaults()}
-                      className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)] hover:bg-[var(--dashboard-card-hover)] text-xs font-medium text-[var(--dashboard-text-secondary)] hover:text-[var(--dashboard-text-primary)] cursor-pointer"
+                      className="inline-flex items-center gap-1 min-h-[36px] h-9 px-3 rounded-lg border border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)] hover:bg-[var(--dashboard-card-hover)] text-xs font-medium text-[var(--dashboard-text-secondary)] hover:text-[var(--dashboard-text-primary)] cursor-pointer"
                     >
                       <RotateCcw className="w-3 h-3" aria-hidden="true" />
                       <span>Reset Defaults</span>
@@ -479,7 +492,7 @@ export default function WhiteLabelPage() {
                           onClick={() => setPrimaryColor(p.hex)}
                           aria-label={p.name}
                           title={p.name}
-                          className={`w-7 h-7 rounded-full border-2 transition-transform cursor-pointer disabled:opacity-50 ${
+                          className={`w-9 h-9 rounded-full border-2 transition-transform cursor-pointer disabled:opacity-50 ${
                             primaryColor.toLowerCase() === p.hex.toLowerCase()
                               ? "scale-110 border-[var(--dashboard-text-primary)]"
                               : "border-[var(--dashboard-border)] hover:scale-105"
@@ -618,6 +631,8 @@ export default function WhiteLabelPage() {
               </div>
             </div>
           </div>
+            )}
+          </>
         )}
       </div>
 

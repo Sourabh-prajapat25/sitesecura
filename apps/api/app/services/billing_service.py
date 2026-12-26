@@ -919,9 +919,18 @@ def cancel_subscription_service(
     old_provider = sub.provider
     old_sub_ref = sub.provider_subscription_id or sub.razorpay_subscription_id or sub.stripe_subscription_id or str(sub.id)
     old_access_end = sub.current_period_end
-    provider_instance = (
-        get_stripe_provider() if getattr(sub, "provider", None) == "stripe" else get_payment_provider(sub.provider)
-    )
+    try:
+        provider_instance = (
+            get_stripe_provider() if getattr(sub, "provider", None) == "stripe" else get_payment_provider(sub.provider)
+        )
+    except HTTPException as prov_exc:
+        err_code = prov_exc.detail.get("error", {}).get("code") if isinstance(prov_exc.detail, dict) else None
+        if prov_exc.status_code == 503 and err_code in ("DODO_DISABLED", "RAZORPAY_DISABLED", "STRIPE_DISABLED"):
+            from app.services.payment_providers import get_cancellation_provider
+
+            provider_instance = get_cancellation_provider(sub.provider, sub)
+        else:
+            raise
     provider_instance.cancel_subscription(sub, cancel_at_period_end)
 
     sub.cancel_at_period_end = cancel_at_period_end
@@ -2180,9 +2189,9 @@ def process_stripe_webhook_event(payload: bytes, sig_header: str, sync_db: Sessi
             logger.error(f"Stripe webhook signature verification failed: {e}")
             raise
     else:
-        if settings.ENVIRONMENT.lower() in ("production", "prod"):
-            logger.error("STRIPE_WEBHOOK_SECRET is unconfigured in production. Rejecting unverified webhook.")
-            raise ValueError("Stripe webhook secret is unconfigured in production.")
+        if settings.ENVIRONMENT.lower() in ("production", "prod", "staging"):
+            logger.error("STRIPE_WEBHOOK_SECRET is unconfigured in %s. Rejecting unverified webhook.", settings.ENVIRONMENT)
+            raise ValueError("Stripe webhook secret is unconfigured in staging/production.")
         import json
         event = json.loads(payload.decode("utf-8"))
 

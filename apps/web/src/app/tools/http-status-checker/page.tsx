@@ -30,7 +30,7 @@ export const metadata: Metadata = buildSocialMetadata({
   description:
     "Check HTTP response codes and trace redirect chains hop-by-hop with SiteSecura. Investigate 200, 301, 302, 404, and 5xx errors, loops, and HTTPS redirects.",
   path: "/tools/http-status-checker",
-  preset: "scanner",
+  preset: "tools",
   absoluteTitle: true,
   robots: {
     index: true,

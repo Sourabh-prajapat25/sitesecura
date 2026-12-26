@@ -70,11 +70,7 @@ function ForgotPasswordForm() {
   };
 
   return (
-    <AuthSplitLayout
-      heading="Reset your password"
-      subheading="Enter the email associated with your SiteSecura account, and we will send you a secure password recovery link."
-      badgeText="Account Recovery"
-    >
+    <>
       {sent ? (
         <div className="text-center space-y-5 py-4">
           <div className="w-16 h-16 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center mx-auto shadow-sm">
@@ -82,9 +78,9 @@ function ForgotPasswordForm() {
           </div>
 
           <div className="space-y-1.5">
-            <h3 className="text-xl font-extrabold text-slate-900 tracking-tight">
+            <h2 className="text-xl font-extrabold text-slate-900 tracking-tight">
               Check your inbox
-            </h3>
+            </h2>
             <p className="text-xs text-slate-600 max-w-sm mx-auto leading-relaxed">
               If an account exists for <strong className="text-slate-800 font-mono">{email}</strong>, we have sent instructions to reset your password.
             </p>
@@ -154,20 +150,26 @@ function ForgotPasswordForm() {
         plan={planParam}
         interval={intervalParam}
       />
-    </AuthSplitLayout>
+    </>
   );
 }
 
 export default function ForgotPasswordPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen bg-slate-50 flex items-center justify-center">
-          <Loader2 className="w-8 h-8 animate-spin text-sky-600" />
-        </div>
-      }
+    <AuthSplitLayout
+      heading="Reset your password"
+      subheading="Enter the email associated with your SiteSecura account, and we will send you a secure password recovery link."
+      badgeText="Account Recovery"
     >
-      <ForgotPasswordForm />
-    </Suspense>
+      <Suspense
+        fallback={
+          <div className="py-12 flex items-center justify-center">
+            <Loader2 className="w-7 h-7 animate-spin text-sky-600" />
+          </div>
+        }
+      >
+        <ForgotPasswordForm />
+      </Suspense>
+    </AuthSplitLayout>
   );
 }

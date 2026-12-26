@@ -3,19 +3,20 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { LegalPageLayout, LegalCallout, TocItem } from "@/components/legal/LegalPageLayout";
 import { LEGAL_CONFIG } from "@/lib/legal-config";
+import { buildSocialMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildSocialMetadata({
   title: "Refund & Cancellation Policy | SiteSecura",
   description:
     "Information about SiteSecura subscription cancellation, billing periods and refunds.",
+  path: "/refunds",
+  preset: "trust",
+  absoluteTitle: true,
   robots: {
     index: true,
     follow: true,
   },
-  alternates: {
-    canonical: "/refunds",
-  },
-};
+});
 
 const TOC: TocItem[] = [
   { id: "subscription-cancellation", title: "1. Subscription Cancellation" },

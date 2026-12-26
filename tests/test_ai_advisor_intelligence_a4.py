@@ -818,7 +818,9 @@ def test_security_plan_consolidates_duplicates_preserves_score_and_rejects_forei
 
 
 def test_gemini_model_config_centralized_and_secret_safe():
-    assert settings.GEMINI_MODEL == "gemini-3.6-flash"
+    default_settings = Settings(_env_file=None)
+    assert default_settings.GEMINI_MODEL == "gemini-3.6-flash"
+    assert settings.GEMINI_MODEL.startswith("gemini-")
     provider_default = GeminiProvider(api_key="dummy-secret-test-key")
     assert provider_default.model == settings.GEMINI_MODEL
 

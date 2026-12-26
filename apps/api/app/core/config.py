@@ -93,6 +93,7 @@ _SENSITIVE_SETTINGS_FIELDS: frozenset[str] = frozenset(
         "GEMINI_API_KEY",
         "PARTNER_PAYOUT_ENCRYPTION_KEY",
         "BLOG_REVALIDATE_SECRET",
+        "FEATURED_BADGES_REVALIDATE_SECRET",
     }
 )
 
@@ -287,6 +288,8 @@ class Settings(BaseSettings):
     # Firebase Authentication
     FIREBASE_PROJECT_ID: str = "scanly-user"
     FIREBASE_AUTH_DOMAIN: Optional[str] = "scanly-user.firebaseapp.com"
+    NEXT_PUBLIC_FIREBASE_PROJECT_ID: Optional[str] = None
+    NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: Optional[str] = None
     GOOGLE_APPLICATION_CREDENTIALS: Optional[str] = None
     FIREBASE_CREDENTIALS_PATH: Optional[str] = None
     FIREBASE_SERVICE_ACCOUNT_PATH: Optional[str] = None
@@ -435,6 +438,8 @@ class Settings(BaseSettings):
     # Next.js Blog On-Demand Cache Revalidation (Optional)
     NEXT_REVALIDATE_URL: Optional[str] = None
     BLOG_REVALIDATE_SECRET: Optional[str] = Field(default=None, repr=False)
+    FEATURED_BADGES_REVALIDATE_URL: Optional[str] = None
+    FEATURED_BADGES_REVALIDATE_SECRET: Optional[str] = Field(default=None, repr=False)
 
     # AI Security Advisor Configuration
     AI_ENABLED: bool = True
@@ -560,10 +565,19 @@ class Settings(BaseSettings):
         if not self.REDIS_URL:
             errors.append("REDIS_URL must be configured in staging.")
 
-        if not self.FIREBASE_PROJECT_ID:
+        if not self.FIREBASE_PROJECT_ID or not str(self.FIREBASE_PROJECT_ID).strip():
             errors.append("FIREBASE_PROJECT_ID must be configured in staging.")
         elif self.FIREBASE_PROJECT_ID.strip().lower() in ("sitesecura-prod", "sitesecura-production"):
             errors.append("Staging FIREBASE_PROJECT_ID must be isolated from production Firebase project.")
+        elif (
+            self.NEXT_PUBLIC_FIREBASE_PROJECT_ID
+            and str(self.NEXT_PUBLIC_FIREBASE_PROJECT_ID).strip()
+            and str(self.NEXT_PUBLIC_FIREBASE_PROJECT_ID).strip() != self.FIREBASE_PROJECT_ID.strip()
+        ):
+            errors.append(
+                f"NEXT_PUBLIC_FIREBASE_PROJECT_ID ('{str(self.NEXT_PUBLIC_FIREBASE_PROJECT_ID).strip()}') "
+                f"must match FIREBASE_PROJECT_ID ('{self.FIREBASE_PROJECT_ID.strip()}') in staging."
+            )
 
         prod_hosts = {"sitesecura.com", "www.sitesecura.com", "app.sitesecura.com", "api.sitesecura.com"}
         for url_field in ("NEXT_PUBLIC_APP_URL", "API_URL", "EMAIL_APP_URL"):
@@ -745,8 +759,46 @@ class Settings(BaseSettings):
             errors.append("REDIS_URL must be specified in production.")
 
         # 4. FIREBASE CONFIGURATION
-        if not self.FIREBASE_PROJECT_ID:
+        fb_project = str(self.FIREBASE_PROJECT_ID or "").strip()
+        if not fb_project:
             errors.append("FIREBASE_PROJECT_ID must be specified in production.")
+        else:
+            pub_fb_project = str(self.NEXT_PUBLIC_FIREBASE_PROJECT_ID or "").strip()
+            if pub_fb_project and pub_fb_project != fb_project:
+                errors.append(
+                    f"NEXT_PUBLIC_FIREBASE_PROJECT_ID ('{pub_fb_project}') must match FIREBASE_PROJECT_ID ('{fb_project}') in production."
+                )
+            auth_domain = str(self.FIREBASE_AUTH_DOMAIN or "").strip().lower()
+            if (
+                "FIREBASE_AUTH_DOMAIN" in self.model_fields_set
+                and fb_project == "sitesecura-prod"
+                and auth_domain
+                and "scanly-user" in auth_domain
+            ):
+                errors.append(
+                    f"FIREBASE_AUTH_DOMAIN ('{self.FIREBASE_AUTH_DOMAIN}') conflicts with production FIREBASE_PROJECT_ID ('{fb_project}')."
+                )
+            elif fb_project == "sitesecura-prod" and "FIREBASE_AUTH_DOMAIN" not in self.model_fields_set:
+                warnings.append(
+                    "FIREBASE_AUTH_DOMAIN is not explicitly set in production; set 'sitesecura-prod.firebaseapp.com' (or custom auth domain) so legacy default 'scanly-user.firebaseapp.com' is not inherited."
+                )
+            if fb_project == "scanly-user":
+                warnings.append(
+                    "FIREBASE_PROJECT_ID is set to legacy default 'scanly-user' in production; verify this matches your intended production Firebase project."
+                )
+        has_inline_fb = bool(
+            self.FIREBASE_CLIENT_EMAIL and str(self.FIREBASE_CLIENT_EMAIL).strip()
+            and self.FIREBASE_PRIVATE_KEY and str(self.FIREBASE_PRIVATE_KEY).strip()
+        )
+        has_file_fb = bool(
+            (self.FIREBASE_SERVICE_ACCOUNT_PATH and str(self.FIREBASE_SERVICE_ACCOUNT_PATH).strip())
+            or (self.FIREBASE_CREDENTIALS_PATH and str(self.FIREBASE_CREDENTIALS_PATH).strip())
+            or (self.GOOGLE_APPLICATION_CREDENTIALS and str(self.GOOGLE_APPLICATION_CREDENTIALS).strip())
+        )
+        if not has_inline_fb and not has_file_fb:
+            warnings.append(
+                "Explicit Firebase Admin service account credentials are not configured; runtime relies on host ADC or returns 503 FIREBASE_NOT_CONFIGURED."
+            )
 
         # 5. URL CONFIGURATION
         if "localhost" in self.NEXT_PUBLIC_APP_URL or "127.0.0.1" in self.NEXT_PUBLIC_APP_URL:

@@ -15,7 +15,7 @@ export function generateMetadata(): Metadata {
     title: feature.seoTitle,
     description: feature.seoDescription,
     path: feature.route,
-    preset: "pricing",
+    preset: "agency",
     absoluteTitle: true,
   });
 }

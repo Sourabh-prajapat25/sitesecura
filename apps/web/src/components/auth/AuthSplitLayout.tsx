@@ -58,9 +58,9 @@ export function AuthSplitLayout({
           </div>
 
           <div className="space-y-3">
-            <h1 className="text-3xl xl:text-4xl font-extrabold tracking-tight text-white leading-tight">
+            <p className="text-3xl xl:text-4xl font-extrabold tracking-tight text-white leading-tight">
               Enterprise-grade defensive cybersecurity posture for your web assets.
-            </h1>
+            </p>
             <p className="text-slate-400 text-sm xl:text-base leading-relaxed">
               Detect SSL/TLS weaknesses, security header drift, DNS vulnerabilities, and configuration flaws before attackers do.
             </p>
@@ -158,9 +158,9 @@ export function AuthSplitLayout({
         <div className="w-full max-w-md mx-auto">
           {heading && (
             <div className="text-center sm:text-left mb-6 sm:mb-8">
-              <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">
+              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">
                 {heading}
-              </h2>
+              </h1>
               {subheading && (
                 <p className="mt-2 text-sm text-slate-600 leading-relaxed">
                   {subheading}

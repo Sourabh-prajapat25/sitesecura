@@ -1,50 +1,120 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import {
   Users,
   Globe,
   Radio,
-  BarChart3,
   CreditCard,
-  Building2,
-  LifeBuoy,
   ShieldCheck,
   Server,
-  TrendingUp,
   Cpu,
   RefreshCw,
   AlertTriangle,
   CheckCircle2,
+  XCircle,
+  HelpCircle,
 } from "lucide-react";
 import { AdminLayout } from "@/components/AdminLayout";
 import { api } from "@/lib/api";
+import {
+  deriveAiPipelineSummary,
+  deriveApiHealthSummary,
+  deriveCeleryHealthSummary,
+  derivePostgresHealthSummary,
+  deriveQueueTelemetry,
+  deriveRedisHealthSummary,
+  type HealthTone,
+} from "@/lib/adminDashboard";
+import type { AdminDashboardStats, AdminSystemHealth } from "@/types";
+
+function HealthStatusPill({ label, tone }: { label: string; tone: HealthTone }) {
+  const colorClass =
+    tone === "success"
+      ? "text-emerald-400"
+      : tone === "warning"
+      ? "text-amber-400"
+      : tone === "critical"
+      ? "text-red-400"
+      : "text-slate-400";
+
+  return (
+    <span className={`inline-flex items-center gap-1 font-semibold ${colorClass}`}>
+      {tone === "success" && <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />}
+      {tone === "warning" && <AlertTriangle className="w-3.5 h-3.5 shrink-0" />}
+      {tone === "critical" && <XCircle className="w-3.5 h-3.5 shrink-0" />}
+      {tone === "neutral" && <HelpCircle className="w-3.5 h-3.5 shrink-0" />}
+      <span>{label}</span>
+    </span>
+  );
+}
 
 export default function AdminDashboardPage() {
-  const [stats, setStats] = useState<any>(null);
+  const [stats, setStats] = useState<AdminDashboardStats | null>(null);
+  const [health, setHealth] = useState<AdminSystemHealth | null>(null);
+  const [statsError, setStatsError] = useState<string | null>(null);
+  const [healthError, setHealthError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const loadData = async () => {
-    try {
-      setLoading(true);
-      const data = await api.getAdminDashboard();
-      setStats(data);
-    } catch (err) {
-      console.error("Failed to load admin dashboard:", err);
-    } finally {
-      setLoading(false);
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    setStatsError(null);
+    setHealthError(null);
+
+    const [statsRes, healthRes] = await Promise.allSettled([
+      api.getAdminDashboard(),
+      api.getAdminSystemHealth(),
+    ]);
+
+    if (statsRes.status === "fulfilled") {
+      setStats(statsRes.value);
+    } else {
+      console.error("Failed to load admin dashboard:", statsRes.reason);
+      setStats(null);
+      setStatsError(
+        statsRes.reason instanceof Error && statsRes.reason.message
+          ? statsRes.reason.message
+          : "Failed to load admin dashboard metrics."
+      );
     }
-  };
+
+    if (healthRes.status === "fulfilled") {
+      setHealth(healthRes.value);
+    } else {
+      console.error("Failed to load system health:", healthRes.reason);
+      setHealth(null);
+      setHealthError(
+        healthRes.reason instanceof Error && healthRes.reason.message
+          ? healthRes.reason.message
+          : "System health probe unavailable."
+      );
+    }
+
+    setLoading(false);
+  }, []);
 
   useEffect(() => {
-    loadData();
-  }, []);
+    void loadData();
+  }, [loadData]);
+
+  const pgHealth = derivePostgresHealthSummary(health, healthError, loading);
+  const redisHealth = deriveRedisHealthSummary(health, healthError, loading);
+  const celeryHealth = deriveCeleryHealthSummary(health, healthError, loading);
+  const apiHealth = deriveApiHealthSummary(health, healthError, loading);
+  const aiPipeline = deriveAiPipelineSummary(health, healthError, loading);
+  const queueTelemetry = deriveQueueTelemetry(stats, statsError, health, healthError, loading);
+
+  const formatStatCount = (val?: number | null) => {
+    if (statsError) return "Unavailable";
+    if (typeof val === "number") return String(val);
+    return loading ? "—" : "Unknown";
+  };
 
   return (
     <AdminLayout>
       <div className="space-y-8">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold text-white tracking-tight flex items-center gap-2.5">
               <span>Admin Control Center</span>
@@ -53,11 +123,11 @@ export default function AdminDashboardPage() {
               </span>
             </h1>
             <p className="text-xs text-slate-400 mt-1">
-              Operational dashboard & real-time telemetry queried from PostgreSQL & Redis.
+              Operational dashboard &amp; real-time telemetry queried from PostgreSQL &amp; Redis.
             </p>
           </div>
           <button
-            onClick={loadData}
+            onClick={() => void loadData()}
             disabled={loading}
             className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold rounded-xl transition-colors disabled:opacity-50"
           >
@@ -66,6 +136,31 @@ export default function AdminDashboardPage() {
           </button>
         </div>
 
+        {(statsError || healthError) && (
+          <div
+            role="alert"
+            className="rounded-2xl border border-amber-800/80 bg-amber-950/30 px-4 py-3 text-xs text-amber-200 flex flex-wrap items-center justify-between gap-3"
+          >
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+              <span>
+                {statsError && healthError
+                  ? `Admin telemetry unavailable (${statsError}; ${healthError}).`
+                  : statsError
+                  ? `Admin metrics unavailable: ${statsError}`
+                  : `System health probe unavailable: ${healthError}`}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => void loadData()}
+              className="px-2.5 py-1 rounded-lg border border-amber-700/70 bg-amber-900/40 hover:bg-amber-900/60 text-xs font-semibold text-amber-100 cursor-pointer"
+            >
+              Retry
+            </button>
+          </div>
+        )}
+
         {/* Primary Operational Metric Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="bg-slate-950 p-5 rounded-2xl border border-slate-800 space-y-2">
@@ -73,10 +168,12 @@ export default function AdminDashboardPage() {
               <span className="text-xs font-semibold uppercase tracking-wider">User Accounts</span>
               <Users className="w-4 h-4 text-sky-400" />
             </div>
-            <p className="text-3xl font-extrabold text-white">{stats?.total_users ?? 0}</p>
+            <p className={`text-3xl font-extrabold ${statsError ? "text-amber-400 text-xl" : "text-white"}`}>
+              {formatStatCount(stats?.total_users)}
+            </p>
             <div className="flex items-center justify-between text-[11px] pt-1 border-t border-slate-900">
-              <span className="text-emerald-400">{stats?.active_users ?? 0} active</span>
-              <span className="text-slate-400">+{stats?.new_users_30d ?? 0} last 30d</span>
+              <span className="text-emerald-400">{formatStatCount(stats?.active_users)} active</span>
+              <span className="text-slate-400">+{formatStatCount(stats?.new_users_30d)} last 30d</span>
             </div>
           </div>
 
@@ -85,25 +182,33 @@ export default function AdminDashboardPage() {
               <span className="text-xs font-semibold uppercase tracking-wider">Paid Subscriptions</span>
               <CreditCard className="w-4 h-4 text-purple-400" />
             </div>
-            <p className="text-3xl font-extrabold text-purple-400">{stats?.active_subscriptions ?? 0}</p>
+            <p className={`text-3xl font-extrabold ${statsError ? "text-amber-400 text-xl" : "text-purple-400"}`}>
+              {formatStatCount(stats?.active_subscriptions)}
+            </p>
             <div className="flex items-center gap-2 text-[11px] text-slate-400 pt-1 border-t border-slate-900">
-              <span>Pro: {stats?.users_by_plan?.pro ?? 0}</span>
+              <span>Pro: {formatStatCount(stats?.users_by_plan?.pro)}</span>
               <span>•</span>
-              <span>Agency: {stats?.users_by_plan?.agency ?? 0}</span>
+              <span>Agency: {formatStatCount(stats?.users_by_plan?.agency)}</span>
               <span>•</span>
-              <span>Basic: {stats?.users_by_plan?.basic ?? 0}</span>
+              <span>Basic: {formatStatCount(stats?.users_by_plan?.basic)}</span>
             </div>
           </div>
 
           <div className="bg-slate-950 p-5 rounded-2xl border border-slate-800 space-y-2">
             <div className="flex items-center justify-between text-slate-400">
-              <span className="text-xs font-semibold uppercase tracking-wider">Monitored Websites</span>
+              <span className="text-xs font-semibold uppercase tracking-wider">Registered Websites</span>
               <Globe className="w-4 h-4 text-emerald-400" />
             </div>
-            <p className="text-3xl font-extrabold text-white">{stats?.total_websites ?? 0}</p>
+            <p className={`text-3xl font-extrabold ${statsError ? "text-amber-400 text-xl" : "text-white"}`}>
+              {formatStatCount(stats?.total_websites)}
+            </p>
             <div className="flex items-center justify-between text-[11px] pt-1 border-t border-slate-900">
-              <span className="text-emerald-400">{stats?.monitored_websites ?? 0} continuous monitoring</span>
-              <span className="text-slate-400">{stats?.total_organizations ?? 0} orgs</span>
+              <span className={statsError ? "text-amber-400" : "text-emerald-400"}>
+                {statsError
+                  ? "Monitoring unavailable"
+                  : `${formatStatCount(stats?.monitored_websites)} continuous monitoring`}
+              </span>
+              <span className="text-slate-400">{formatStatCount(stats?.total_organizations)} orgs</span>
             </div>
           </div>
 
@@ -112,10 +217,12 @@ export default function AdminDashboardPage() {
               <span className="text-xs font-semibold uppercase tracking-wider">Scans Throughput</span>
               <Radio className="w-4 h-4 text-sky-400" />
             </div>
-            <p className="text-3xl font-extrabold text-sky-400">{stats?.scan_success_rate ?? 100}%</p>
+            <p className={`text-3xl font-extrabold ${statsError ? "text-amber-400 text-xl" : "text-sky-400"}`}>
+              {statsError ? "Unavailable" : stats ? `${stats.scan_success_rate}%` : "—"}
+            </p>
             <div className="flex items-center justify-between text-[11px] pt-1 border-t border-slate-900">
-              <span className="text-slate-400">{stats?.scans_today ?? 0} today</span>
-              <span className="text-slate-400">{stats?.scans_this_month ?? 0} this month</span>
+              <span className="text-slate-400">{formatStatCount(stats?.scans_today)} today</span>
+              <span className="text-slate-400">{formatStatCount(stats?.scans_this_month)} this month</span>
             </div>
           </div>
         </div>
@@ -130,44 +237,72 @@ export default function AdminDashboardPage() {
             <div className="space-y-2.5 text-xs">
               <div className="flex justify-between items-center p-2 rounded-xl bg-slate-900/60">
                 <span className="text-slate-300">Completed Scans</span>
-                <span className="font-mono font-bold text-emerald-400">{stats?.scans_by_status?.completed ?? 0}</span>
+                <span className="font-mono font-bold text-emerald-400">
+                  {formatStatCount(stats?.scans_by_status?.completed)}
+                </span>
               </div>
               <div className="flex justify-between items-center p-2 rounded-xl bg-slate-900/60">
                 <span className="text-slate-300">Failed Scans</span>
-                <span className="font-mono font-bold text-red-400">{stats?.scans_by_status?.failed ?? 0}</span>
+                <span className="font-mono font-bold text-red-400">
+                  {formatStatCount(stats?.scans_by_status?.failed)}
+                </span>
               </div>
               <div className="flex justify-between items-center p-2 rounded-xl bg-slate-900/60">
                 <span className="text-slate-300">Currently Running</span>
-                <span className="font-mono font-bold text-sky-400">{stats?.scans_by_status?.running ?? 0}</span>
+                <span className="font-mono font-bold text-sky-400">
+                  {formatStatCount(stats?.scans_by_status?.running)}
+                </span>
+              </div>
+              <div className="flex justify-between items-center p-2 rounded-xl bg-slate-900/60">
+                <span className="text-slate-300">Queued Scans (DB)</span>
+                <span
+                  className={`font-mono font-bold ${
+                    queueTelemetry.dbQueuedError ? "text-amber-400" : "text-amber-300"
+                  }`}
+                >
+                  {queueTelemetry.dbQueuedValue}
+                </span>
               </div>
               <div className="flex justify-between items-center p-2 rounded-xl bg-slate-900/60">
                 <span className="text-slate-300">Queued in Redis</span>
-                <span className="font-mono font-bold text-amber-400">{stats?.scans_by_status?.queued ?? 0}</span>
+                <span
+                  className={`font-mono font-bold ${
+                    queueTelemetry.redisQueuedError ? "text-red-400" : "text-sky-300"
+                  }`}
+                >
+                  {queueTelemetry.redisQueuedValue}
+                </span>
               </div>
             </div>
           </div>
 
           <div className="bg-slate-950 p-5 rounded-2xl border border-slate-800 space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="font-bold text-white text-sm">AI Subsystem & Inquiries</h3>
+              <h3 className="font-bold text-white text-sm">AI Subsystem &amp; Inquiries</h3>
               <Cpu className="w-4 h-4 text-purple-400" />
             </div>
             <div className="space-y-2.5 text-xs">
               <div className="flex justify-between items-center p-2 rounded-xl bg-slate-900/60">
                 <span className="text-slate-300">Total AI Generations</span>
-                <span className="font-mono font-bold text-purple-400">{stats?.total_ai_generations ?? 0}</span>
+                <span className="font-mono font-bold text-purple-400">
+                  {formatStatCount(stats?.total_ai_generations)}
+                </span>
               </div>
               <div className="flex justify-between items-center p-2 rounded-xl bg-slate-900/60">
                 <span className="text-slate-300">Open Support Tickets</span>
-                <span className="font-mono font-bold text-amber-400">{stats?.open_support_tickets ?? 0}</span>
+                <span className="font-mono font-bold text-amber-400">
+                  {formatStatCount(stats?.open_support_tickets)}
+                </span>
               </div>
               <div className="flex justify-between items-center p-2 rounded-xl bg-slate-900/60">
                 <span className="text-slate-300">New Contact Messages</span>
-                <span className="font-mono font-bold text-sky-400">{stats?.new_contact_messages ?? 0}</span>
+                <span className="font-mono font-bold text-sky-400">
+                  {formatStatCount(stats?.new_contact_messages)}
+                </span>
               </div>
               <div className="flex justify-between items-center p-2 rounded-xl bg-slate-900/60">
-                <span className="text-slate-300">AI Fallback Architecture</span>
-                <span className="text-[11px] font-semibold text-emerald-400">Groq1 &rarr; Groq2 &rarr; Gemini</span>
+                <span className="text-slate-300">AI Provider Pipeline</span>
+                <HealthStatusPill label={aiPipeline.label} tone={aiPipeline.tone} />
               </div>
             </div>
           </div>
@@ -180,23 +315,31 @@ export default function AdminDashboardPage() {
             <div className="space-y-2.5 text-xs">
               <div className="flex justify-between items-center p-2 rounded-xl bg-slate-900/60">
                 <span className="text-slate-300">PostgreSQL</span>
-                <span className="flex items-center gap-1 font-semibold text-emerald-400">
-                  <CheckCircle2 className="w-3.5 h-3.5" /> Healthy
-                </span>
+                <HealthStatusPill label={pgHealth.label} tone={pgHealth.tone} />
+              </div>
+              <div className="flex justify-between items-center p-2 rounded-xl bg-slate-900/60 gap-2">
+                <span className="text-slate-300 shrink-0">Alembic Revision</span>
+                <span className="font-mono text-slate-300 truncate">{pgHealth.migrationHead}</span>
               </div>
               <div className="flex justify-between items-center p-2 rounded-xl bg-slate-900/60">
-                <span className="text-slate-300">Alembic Revision</span>
-                <span className="font-mono text-slate-300">005_add_ai_generations</span>
+                <span className="text-slate-300">Redis Broker</span>
+                <HealthStatusPill label={redisHealth.label} tone={redisHealth.tone} />
+              </div>
+              <div className="p-2 rounded-xl bg-slate-900/60 space-y-1">
+                <div className="flex justify-between items-center">
+                  <span className="text-slate-300">Celery &amp; Beat</span>
+                  <HealthStatusPill label={celeryHealth.label} tone={celeryHealth.tone} />
+                </div>
+                {celeryHealth.detail && (
+                  <p className="text-[11px] text-slate-400">{celeryHealth.detail}</p>
+                )}
               </div>
               <div className="flex justify-between items-center p-2 rounded-xl bg-slate-900/60">
-                <span className="text-slate-300">Redis & Celery</span>
-                <span className="flex items-center gap-1 font-semibold text-emerald-400">
-                  <CheckCircle2 className="w-3.5 h-3.5" /> Operational
-                </span>
-              </div>
-              <div className="flex justify-between items-center p-2 rounded-xl bg-slate-900/60">
-                <span className="text-slate-300">Security Sandbox (SSRF)</span>
-                <span className="font-semibold text-emerald-400">Enforced</span>
+                <span className="text-slate-300">API Gateway &amp; SSRF Guard</span>
+                <HealthStatusPill
+                  label={apiHealth.label === "Online" ? "Enforced" : apiHealth.label}
+                  tone={apiHealth.tone}
+                />
               </div>
             </div>
           </div>

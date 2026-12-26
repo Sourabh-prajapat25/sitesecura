@@ -279,17 +279,12 @@ function RegisterForm() {
   };
 
   return (
-    <AuthSplitLayout
-      heading="Create your SiteSecura account"
-      subheading="Get started with continuous security scoring, SSL and header monitoring, and actionable vulnerability remediation."
-      badgeText={
-        cleanDomain
-          ? `Auditing ${cleanDomain}`
-          : planParam
-          ? `Selected Plan: ${planParam.toUpperCase()}`
-          : "Start Free • No Credit Card Required"
-      }
-    >
+    <>
+      {planParam && !cleanDomain && (
+        <div className="mb-4 inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-50 border border-sky-200 text-sky-700 text-xs font-semibold">
+          <span>Selected Plan: {planParam.toUpperCase()}</span>
+        </div>
+      )}
       {cleanDomain && (
         <div className="mb-5 p-3.5 bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800 rounded-xl flex items-center gap-3 text-xs text-sky-900 dark:text-sky-200">
           <Shield className="w-4 h-4 text-sky-600 shrink-0" />
@@ -312,7 +307,7 @@ function RegisterForm() {
           <div className="w-full border-t border-slate-200" />
         </div>
         <div className="relative flex justify-center text-xs uppercase">
-          <span className="bg-white px-3 text-slate-400 font-semibold tracking-wider">
+          <span className="bg-white px-3 text-slate-600 font-semibold tracking-wider">
             Or with email
           </span>
         </div>
@@ -402,7 +397,7 @@ function RegisterForm() {
               <Link
                 href="/terms"
                 target="_blank"
-                className="font-semibold text-sky-600 hover:text-sky-700 underline"
+                className="font-semibold text-sky-700 hover:text-sky-800 underline"
               >
                 Terms of Service
               </Link>{" "}
@@ -410,7 +405,7 @@ function RegisterForm() {
               <Link
                 href="/privacy"
                 target="_blank"
-                className="font-semibold text-sky-600 hover:text-sky-700 underline"
+                className="font-semibold text-sky-700 hover:text-sky-800 underline"
               >
                 Privacy Policy
               </Link>
@@ -423,7 +418,7 @@ function RegisterForm() {
         <button
           type="submit"
           disabled={loading || socialLoading}
-          className="w-full py-2.5 px-4 bg-sky-600 hover:bg-sky-700 active:bg-sky-800 text-white font-semibold rounded-xl text-sm shadow-md shadow-sky-600/25 transition-all flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer focus:outline-none focus:ring-2 focus:ring-sky-500/40 mt-2"
+          className="w-full py-2.5 px-4 bg-sky-700 hover:bg-sky-800 active:bg-sky-900 text-white font-semibold rounded-xl text-sm shadow-md shadow-sky-700/25 transition-all flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer focus:outline-none focus:ring-2 focus:ring-sky-500/40 mt-2"
         >
           {loading ? (
             <>
@@ -456,20 +451,26 @@ function RegisterForm() {
         plan={planParam}
         interval={intervalParam}
       />
-    </AuthSplitLayout>
+    </>
   );
 }
 
 export default function RegisterPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen bg-slate-50 flex items-center justify-center">
-          <Loader2 className="w-8 h-8 animate-spin text-sky-600" />
-        </div>
-      }
+    <AuthSplitLayout
+      heading="Create Your SiteSecura Account"
+      subheading="Get started with continuous security scoring, SSL and header monitoring, and actionable vulnerability remediation."
+      badgeText="Start Free • No Credit Card Required"
     >
-      <RegisterForm />
-    </Suspense>
+      <Suspense
+        fallback={
+          <div className="py-12 flex items-center justify-center">
+            <Loader2 className="w-7 h-7 animate-spin text-sky-600" />
+          </div>
+        }
+      >
+        <RegisterForm />
+      </Suspense>
+    </AuthSplitLayout>
   );
 }

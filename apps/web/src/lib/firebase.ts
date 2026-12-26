@@ -10,7 +10,14 @@ const firebaseConfig = {
   appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
 };
 
-// Safe singleton initialization for Next.js Fast Refresh & SSR
-const app: FirebaseApp = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
-export const auth: Auth = getAuth(app);
+const hasFirebaseApiKey = Boolean(firebaseConfig.apiKey && firebaseConfig.apiKey.trim().length > 0);
+
+// Safe singleton initialization for Next.js Fast Refresh, SSR, and container builds without client Firebase keys
+const app: FirebaseApp | null = hasFirebaseApiKey
+  ? getApps().length > 0
+    ? getApp()
+    : initializeApp(firebaseConfig)
+  : null;
+
+export const auth: Auth = app ? getAuth(app) : (null as unknown as Auth);
 export default app;

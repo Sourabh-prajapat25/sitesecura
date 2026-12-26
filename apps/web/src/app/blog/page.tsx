@@ -118,6 +118,30 @@ const VERIFIED_SECURITY_RESOURCES = [
     category: "Documentation",
     icon: BookOpen,
   },
+  {
+    title: "Cybersecurity Glossary",
+    description:
+      "Browse clear A–Z definitions for 65+ SSL/TLS, HTTP header, DNS, DMARC, and cookie security terms.",
+    href: "/glossary",
+    category: "Reference",
+    icon: BookOpen,
+  },
+  {
+    title: "Guides & Learning Paths",
+    description:
+      "Follow role-based security hardening roadmaps paired with free testing tools.",
+    href: "/resources",
+    category: "Resources",
+    icon: ShieldCheck,
+  },
+  {
+    title: "Agency Security Solutions",
+    description:
+      "See how agencies monitor multi-client websites with white-label PDF audit reports.",
+    href: "/solutions/agencies",
+    category: "Solutions",
+    icon: Activity,
+  },
 ];
 
 const getBlogListingData = cache(async function getBlogListingData(

@@ -91,6 +91,62 @@ def _validate_stripe_available() -> StripePaymentProvider:
     return get_stripe_provider()
 
 
+def get_cancellation_provider(
+    provider_name: Optional[str],
+    subscription: Optional[object] = None,
+) -> PaymentProvider:
+    """
+    Resolves the payment provider adapter strictly for cancelling an EXISTING subscription.
+    Allows draining/cancelling existing active subscriptions when a gateway's new-checkout flag
+    (`ENABLE_DODO` / `ENABLE_RAZORPAY` / `ENABLE_STRIPE`) is disabled, while failing closed
+    with HTTP 503 if real non-mock gateway credentials are missing/unconfigured.
+    """
+    prov_norm = (provider_name or "").strip().lower()
+    is_non_dev = settings.ENVIRONMENT.lower() in ("production", "prod", "staging")
+    sub_ref = ""
+    if subscription is not None:
+        sub_ref = (
+            getattr(subscription, "provider_subscription_id", None)
+            or getattr(subscription, "razorpay_subscription_id", None)
+            or getattr(subscription, "stripe_subscription_id", None)
+            or ""
+        ).strip()
+    is_mock_ref = sub_ref.startswith(("sub_mock_", "cs_mock_"))
+
+    if prov_norm == "dodo":
+        dodo = get_dodo_provider()
+        if getattr(dodo, "_client", None) is None:
+            if _is_missing_or_placeholder(settings.DODO_API_KEY):
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail={"error": {"code": "PAYMENT_NOT_CONFIGURED", "message": "Dodo Payments credentials are not configured; gateway cancellation unavailable."}},
+                )
+            dodo._resolve_dodo_environment()
+        return dodo
+
+    if prov_norm == "razorpay":
+        rzp = get_razorpay_provider()
+        if getattr(rzp, "_client", None) is None and (is_non_dev or not is_mock_ref):
+            if _is_missing_or_placeholder(settings.RAZORPAY_KEY_ID) or _is_missing_or_placeholder(settings.RAZORPAY_KEY_SECRET):
+                if is_non_dev:
+                    raise HTTPException(
+                        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                        detail={"error": {"code": "PAYMENT_NOT_CONFIGURED", "message": "Razorpay payment credentials are not configured; gateway cancellation unavailable."}},
+                    )
+        return rzp
+
+    if prov_norm == "stripe":
+        stripe_prov = get_stripe_provider()
+        if is_non_dev and (_is_missing_or_placeholder(settings.STRIPE_SECRET_KEY) or is_mock_ref):
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail={"error": {"code": "PAYMENT_NOT_CONFIGURED", "message": "Stripe payment credentials are not configured; gateway cancellation unavailable."}},
+            )
+        return stripe_prov
+
+    return get_payment_provider(prov_norm)
+
+
 def get_payment_provider(
     provider_name: Optional[str] = None,
     currency: Optional[str] = None,
@@ -224,6 +280,7 @@ __all__ = [
     "resolve_provider_for_currency",
     "resolve_payment_provider",
     "get_payment_provider",
+    "get_cancellation_provider",
     "get_stripe_provider",
     "get_razorpay_provider",
     "get_dodo_provider",

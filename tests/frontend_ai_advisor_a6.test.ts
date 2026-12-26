@@ -15,6 +15,10 @@ import assert from "node:assert/strict";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
+process.env.NEXT_PUBLIC_FIREBASE_API_KEY ||= "AIzaSyDummyKeyForNodeTestRunnerOnly12345";
+process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN ||= "dummy.firebaseapp.com";
+process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID ||= "dummy-project";
+
 // Resolved at runtime from compiled scratch output matching tsconfig paths (@/ -> src/)
 import {
   ADVISORY_ROLE_OPTIONS,
@@ -36,14 +40,28 @@ import {
   parseAiApiError,
   scrubSensitiveErrorText,
 } from "../apps/web/src/lib/aiAdvisor";
-import { api } from "../apps/web/src/lib/api";
-import { AiErrorAlert, AiStackMetadataBadges } from "../apps/web/src/components/security-checks/AiAdvisorCommon";
-import { AiSecurityAdvisorCard } from "../apps/web/src/components/security-center/AiSecurityAdvisorCard";
-import { AiSecurityAdvisorDrawer } from "../apps/web/src/components/security-checks/AiSecurityAdvisorDrawer";
-import { SecurityAdvisorModal } from "../apps/web/src/components/security-checks/SecurityAdvisorModal";
+import {
+  AiErrorAlert,
+  AiStackMetadataBadges,
+} from "../apps/web/src/components/security-checks/AiAdvisorCommon";
 import { FindingCard } from "../apps/web/src/components/FindingCard";
 import { MarkdownRenderer, isSafeUrl } from "../apps/web/src/components/MarkdownRenderer";
 import type { Scan, ScanCheck } from "../apps/web/src/types";
+
+let api: typeof import("../apps/web/src/lib/api").api;
+let AiSecurityAdvisorCard: typeof import("../apps/web/src/components/security-center/AiSecurityAdvisorCard").AiSecurityAdvisorCard;
+let AiSecurityAdvisorDrawer: typeof import("../apps/web/src/components/security-checks/AiSecurityAdvisorDrawer").AiSecurityAdvisorDrawer;
+let SecurityAdvisorModal: typeof import("../apps/web/src/components/security-checks/SecurityAdvisorModal").SecurityAdvisorModal;
+
+test.before(async () => {
+  process.env.NEXT_PUBLIC_FIREBASE_API_KEY ||= "AIzaSyDummyKeyForNodeTestRunnerOnly12345";
+  process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN ||= "dummy.firebaseapp.com";
+  process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID ||= "dummy-project";
+  ({ api } = await import("../apps/web/src/lib/api"));
+  ({ AiSecurityAdvisorCard } = await import("../apps/web/src/components/security-center/AiSecurityAdvisorCard"));
+  ({ AiSecurityAdvisorDrawer } = await import("../apps/web/src/components/security-checks/AiSecurityAdvisorDrawer"));
+  ({ SecurityAdvisorModal } = await import("../apps/web/src/components/security-checks/SecurityAdvisorModal"));
+});
 
 function makeSampleCheck(overrides: Partial<ScanCheck> = {}): ScanCheck {
   return {

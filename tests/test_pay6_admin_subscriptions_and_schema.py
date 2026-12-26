@@ -228,12 +228,16 @@ def test_workstream_b_alembic_single_head_and_orm_parity():
     script = ScriptDirectory.from_config(cfg)
     heads = script.get_heads()
     assert len(heads) == 1, f"Expected a single coherent Alembic head, got {heads}"
-    assert heads == ["030_blog_performance_indexes"]
+    assert heads == ["031_featured_badges"]
 
     # Walk full linear chain from head to base to ensure zero missing parents or orphaned branches
     chain = [rev.revision for rev in script.walk_revisions()]
-    assert chain[0] == "030_blog_performance_indexes"
-    assert len(chain) == 30
+    assert chain[0] == "031_featured_badges"
+    assert len(chain) == 31
+
+    rev_031 = script.get_revision("031_featured_badges")
+    assert rev_031 is not None
+    assert rev_031.down_revision == "030_blog_performance_indexes"
 
     rev_030 = script.get_revision("030_blog_performance_indexes")
     assert rev_030 is not None
@@ -327,7 +331,7 @@ def test_admin_subscription_endpoints_enforce_platform_admin_rbac(pay6_env):
     ).status_code == 403
 
 
-def test_overview_currency_isolation_and_directory_filters(pay6_env):
+def test_overview_currency_isolation_and_directory_filters(pay6_env, monkeypatch):
     client = pay6_env["client"]
     SyncSession = pay6_env["SyncSession"]
     now = datetime.now(timezone.utc)
@@ -468,6 +472,15 @@ def test_overview_currency_isolation_and_directory_filters(pay6_env):
     assert res_search.json()["items"][0]["id"] == rzp_sub_id
 
     # 4. Detail inspection masks IDs, scrubs secrets, and sets honest capability flags
+    # Fail-closed guard: with Dodo credentials unconfigured in isolated RC, immediate Dodo cancellation is unavailable
+    from app.services import admin_service as admin_svc
+    monkeypatch.setattr(admin_svc.settings, "DODO_API_KEY", None)
+    dodo_detail_no_key = client.get(f"/api/v1/admin/subscriptions/{dodo_sub_id}")
+    assert dodo_detail_no_key.status_code == 200
+    assert dodo_detail_no_key.json()["capabilities"]["can_cancel_immediate"] is False
+
+    # When Dodo gateway API credentials are configured, immediate cancellation becomes eligible
+    monkeypatch.setattr(admin_svc.settings, "DODO_API_KEY", "dodo_test_key_pay6_unit")
     dodo_detail = client.get(f"/api/v1/admin/subscriptions/{dodo_sub_id}")
     assert dodo_detail.status_code == 200
     det = dodo_detail.json()

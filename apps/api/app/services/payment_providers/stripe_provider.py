@@ -65,8 +65,8 @@ class StripePaymentProvider(PaymentProvider):
         is_mock = not settings.STRIPE_SECRET_KEY or settings.STRIPE_SECRET_KEY.startswith("sk_test_placeholder")
 
         if is_mock:
-            if settings.ENVIRONMENT.lower() in ("production", "prod"):
-                logger.error("Stripe keys are unconfigured in production.")
+            if settings.ENVIRONMENT.lower() in ("production", "prod", "staging"):
+                logger.error("Stripe keys are unconfigured in %s.", settings.ENVIRONMENT)
                 raise HTTPException(
                     status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                     detail={"error": {"code": "PAYMENT_NOT_CONFIGURED", "message": "Live payment processing via Stripe is currently deferred and unconfigured."}},
@@ -181,6 +181,16 @@ class StripePaymentProvider(PaymentProvider):
             return False
 
         if not settings.STRIPE_SECRET_KEY or settings.STRIPE_SECRET_KEY.startswith("sk_test_placeholder"):
+            if settings.ENVIRONMENT.lower() in ("production", "prod", "staging"):
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail={
+                        "error": {
+                            "code": "PAYMENT_NOT_CONFIGURED",
+                            "message": "Stripe credentials are not configured; gateway cancellation unavailable.",
+                        }
+                    },
+                )
             subscription.cancel_at_period_end = cancel_at_period_end
             if not cancel_at_period_end:
                 subscription.status = "canceled"
@@ -219,9 +229,9 @@ class StripePaymentProvider(PaymentProvider):
         if settings.STRIPE_WEBHOOK_SECRET and not settings.STRIPE_WEBHOOK_SECRET.startswith("whsec_placeholder"):
             return stripe.Webhook.construct_event(payload, effective_sig, settings.STRIPE_WEBHOOK_SECRET)
         else:
-            if settings.ENVIRONMENT.lower() in ("production", "prod"):
-                logger.error("STRIPE_WEBHOOK_SECRET is unconfigured in production. Rejecting unverified webhook.")
-                raise ValueError("Stripe webhook secret is unconfigured in production.")
+            if settings.ENVIRONMENT.lower() in ("production", "prod", "staging"):
+                logger.error("STRIPE_WEBHOOK_SECRET is unconfigured in %s. Rejecting unverified webhook.", settings.ENVIRONMENT)
+                raise ValueError("Stripe webhook secret is unconfigured in staging/production.")
             import json
             return json.loads(payload.decode("utf-8"))
 

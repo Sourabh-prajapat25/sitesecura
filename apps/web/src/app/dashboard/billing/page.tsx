@@ -32,6 +32,7 @@ import {
 } from "@/lib/checkout";
 import { normalizeCurrencyParam, readPreferredCurrency, savePreferredCurrency } from "@/lib/currency";
 import { canAccessMonitoring } from "@/lib/entitlements";
+import { canManageBilling } from "@/lib/permissions";
 import { getMaxAdditionalTeamSeats } from "@/lib/team";
 import { RazorpayCheckoutModal } from "@/components/pricing/RazorpayCheckoutModal";
 import { useAuth } from "@/components/auth/AuthProvider";
@@ -51,7 +52,7 @@ const TIER_ORDER: Record<string, number> = {
 
 export default function BillingPage() {
   const router = useRouter();
-  const { user, profile, isAuthenticated, loading: authLoading, refreshProfile } = useAuth();
+  const { user, profile, membershipRole, isAuthenticated, loading: authLoading, refreshProfile } = useAuth();
 
   const [billing, setBilling] = useState<SubscriptionInfo | null>(null);
   const [loading, setLoading] = useState(true);
@@ -128,12 +129,11 @@ export default function BillingPage() {
   const currencySymbol = currency === "inr" ? "₹" : "$";
   const amountLocale = currency === "inr" ? "en-IN" : "en-US";
 
-  const canManageBilling =
-    !profile?.role ||
-    ["owner", "admin"].includes((profile.role || "").toLowerCase());
+  // All authenticated workspace members (owner, admin, member, viewer) may use shared billing operations.
+  const canManageWorkspaceBilling = canManageBilling(profile, membershipRole);
 
   const handleUpgrade = async (planId: string) => {
-    if (!canManageBilling || actionInFlightRef.current || actionLoading !== null) return;
+    if (!canManageWorkspaceBilling || actionInFlightRef.current || actionLoading !== null) return;
     actionInFlightRef.current = true;
     setActionLoading(planId);
     setStatusMessage(null);
@@ -159,7 +159,7 @@ export default function BillingPage() {
   };
 
   const handleManageBilling = async () => {
-    if (!canManageBilling || actionInFlightRef.current || actionLoading !== null) return;
+    if (!canManageWorkspaceBilling || actionInFlightRef.current || actionLoading !== null) return;
     actionInFlightRef.current = true;
     setActionLoading("portal");
     try {
@@ -183,7 +183,7 @@ export default function BillingPage() {
   };
 
   const handleConfirmCancel = async () => {
-    if (!canManageBilling) return;
+    if (!canManageWorkspaceBilling) return;
     setCancelLoading(true);
     try {
       const res = await api.cancelSubscription(cancelAtPeriodEnd);
@@ -266,9 +266,9 @@ export default function BillingPage() {
           </button>
         </section>
 
-        {!canManageBilling && (
+        {!authLoading && profile && !canManageWorkspaceBilling && (
           <div className="rounded-xl border border-[var(--dashboard-info-border)] bg-[var(--dashboard-info-bg)] px-4 py-3 text-xs text-[var(--dashboard-text-secondary)]">
-            Billing administration is restricted to organization Owners and Admins. Contact your workspace owner to change plans or manage subscriptions.
+            A valid workspace membership is required to manage or inspect organization billing.
           </div>
         )}
 
@@ -380,7 +380,7 @@ export default function BillingPage() {
             )}
           </div>
 
-          {canManageBilling && (
+          {canManageWorkspaceBilling && (
             <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto">
               {!isPaid && (
                 <a
@@ -508,7 +508,7 @@ export default function BillingPage() {
                   type="button"
                   onClick={() => handleCurrencyToggle("inr")}
                   disabled={isCurrencyLockedByActiveSub && currency !== "inr"}
-                  className={`min-h-[34px] px-3 rounded-full cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                  className={`min-h-[36px] px-3 rounded-full cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                     currency === "inr"
                       ? "bg-[var(--dashboard-primary)] text-white"
                       : "text-[var(--dashboard-text-secondary)]"
@@ -520,7 +520,7 @@ export default function BillingPage() {
                   type="button"
                   onClick={() => handleCurrencyToggle("usd")}
                   disabled={isCurrencyLockedByActiveSub && currency !== "usd"}
-                  className={`min-h-[34px] px-3 rounded-full cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                  className={`min-h-[36px] px-3 rounded-full cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                     currency === "usd"
                       ? "bg-[var(--dashboard-primary)] text-white"
                       : "text-[var(--dashboard-text-secondary)]"
@@ -534,7 +534,7 @@ export default function BillingPage() {
                 <button
                   type="button"
                   onClick={() => setBillingInterval("month")}
-                  className={`min-h-[34px] px-3 rounded-full cursor-pointer ${
+                  className={`min-h-[36px] px-3 rounded-full cursor-pointer ${
                     billingInterval === "month"
                       ? "bg-[var(--dashboard-primary)] text-white"
                       : "text-[var(--dashboard-text-secondary)]"
@@ -545,7 +545,7 @@ export default function BillingPage() {
                 <button
                   type="button"
                   onClick={() => setBillingInterval("year")}
-                  className={`min-h-[34px] px-3 rounded-full cursor-pointer inline-flex items-center gap-1 ${
+                  className={`min-h-[36px] px-3 rounded-full cursor-pointer inline-flex items-center gap-1 ${
                     billingInterval === "year"
                       ? "bg-[var(--dashboard-primary)] text-white"
                       : "text-[var(--dashboard-text-secondary)]"
@@ -631,12 +631,12 @@ export default function BillingPage() {
                       <button
                         type="button"
                         onClick={() => void handleUpgrade(p.id)}
-                        disabled={!canManageBilling || actionLoading !== null}
+                        disabled={!canManageWorkspaceBilling || actionLoading !== null}
                         aria-busy={actionLoading === p.id}
                         className="w-full h-10 px-3 rounded-xl bg-[var(--dashboard-primary)] hover:bg-[var(--dashboard-primary-hover)] text-white font-semibold text-xs transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                       >
-                        {!canManageBilling
-                          ? "Owner / Admin Only"
+                        {!canManageWorkspaceBilling
+                          ? "Membership Required"
                           : actionLoading === p.id
                             ? currency === "inr"
                               ? "Opening Razorpay..."
@@ -667,7 +667,7 @@ export default function BillingPage() {
               type="button"
               onClick={() => void loadHistory()}
               disabled={historyLoading}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--dashboard-cyan)] hover:underline cursor-pointer"
+              className="inline-flex items-center gap-1.5 min-h-[36px] px-2.5 rounded-lg text-xs font-semibold text-[var(--dashboard-cyan)] hover:bg-[var(--dashboard-card-hover)] hover:underline cursor-pointer"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${historyLoading ? "animate-spin" : ""}`} aria-hidden="true" />
               <span>Refresh History</span>

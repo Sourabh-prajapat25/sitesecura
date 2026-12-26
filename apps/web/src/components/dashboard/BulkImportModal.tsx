@@ -227,7 +227,7 @@ export function BulkImportModal({ isOpen, onClose, onSuccess }: BulkImportModalP
           ) : (
             /* Results Breakdown View */
             <div className="space-y-4">
-              <div className="grid grid-cols-3 gap-3 text-center">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3 text-center">
                 <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800">
                   <span className="text-[10px] uppercase font-bold text-slate-400">Total Rows</span>
                   <p className="text-lg font-extrabold text-slate-900 dark:text-white mt-0.5">

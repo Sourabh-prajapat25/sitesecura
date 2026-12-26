@@ -300,6 +300,15 @@ async def _run_cached_ai_endpoint(
         await lease.release()
 
 
+def _require_ai_mutation_permission(auth: AuthContext) -> None:
+    """Blocks read-only workspace viewers from generating AI advisories or consuming AI quota."""
+    if auth.role == "viewer":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"error": {"code": "INSUFFICIENT_PERMISSIONS", "message": "Viewers cannot generate AI security advisories."}},
+        )
+
+
 @router.post("/explain-finding", response_model=AIResponseModel)
 async def explain_finding(
     request: Request,
@@ -309,6 +318,7 @@ async def explain_finding(
 ):
     """Generates structured explanation for a specific verified finding."""
     _check_ai_enabled()
+    _require_ai_mutation_permission(auth)
     require_feature(auth.plan, "ai_security_advisor")
     await check_rate_limit(
         f"ratelimit:ai_user:{auth.user.id}",
@@ -346,6 +356,7 @@ async def generate_fix_guide(
 ):
     """Generates structured step-by-step remediation guide for a specific finding."""
     _check_ai_enabled()
+    _require_ai_mutation_permission(auth)
     require_feature(auth.plan, "ai_security_advisor")
     await check_rate_limit(
         f"ratelimit:ai_user:{auth.user.id}",
@@ -386,6 +397,7 @@ async def generate_security_summary(
 ):
     """Generates executive security brief for the scan."""
     _check_ai_enabled()
+    _require_ai_mutation_permission(auth)
     require_feature(auth.plan, "ai_security_advisor")
     await check_rate_limit(
         f"ratelimit:ai_user:{auth.user.id}",
@@ -424,6 +436,7 @@ async def generate_security_plan(
 ):
     """Generates prioritized security improvement plan."""
     _check_ai_enabled()
+    _require_ai_mutation_permission(auth)
     require_feature(auth.plan, "ai_security_advisor")
     await check_rate_limit(
         f"ratelimit:ai_user:{auth.user.id}",
@@ -462,6 +475,7 @@ async def chat_with_advisor(
 ):
     """Interactive conversational Security Advisor scoped strictly to scan data."""
     _check_ai_enabled()
+    _require_ai_mutation_permission(auth)
     require_feature(auth.plan, "ai_security_advisor")
 
     await check_rate_limit(

@@ -107,6 +107,8 @@ services:
     volumes:
       - storage_reports:/storage/reports
       - storage_media:/app/storage/media
+      # Optional read-only Firebase service-account mount when using file-based credentials:
+      # - ./secrets:/app/secrets:ro
     networks:
       - scanly_prod_net
     depends_on:
@@ -152,6 +154,8 @@ services:
     volumes:
       - storage_reports:/storage/reports
       - storage_media:/app/storage/media
+      # Optional read-only Firebase service-account mount when using file-based credentials:
+      # - ./secrets:/app/secrets:ro
     networks:
       - scanly_prod_net
     depends_on:
@@ -276,6 +280,7 @@ services:
     restart: unless-stopped
     environment:
       INTERNAL_API_URL: http://api:8000/api/v1
+      BLOG_REVALIDATE_SECRET: ${BLOG_REVALIDATE_SECRET:-}
     networks:
       - scanly_prod_net
     depends_on:

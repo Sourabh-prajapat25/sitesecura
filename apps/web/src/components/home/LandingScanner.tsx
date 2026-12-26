@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -61,7 +61,7 @@ export function LandingScanner({
           event_name: "start_free_scan",
           content_type: "tool",
           content_id: "home-security-scanner",
-          source: "home_hero",
+          source: variant === "cta" ? "home_cta" : "home_hero",
         });
         router.push(`/scan/${scan.id}`);
       } else {
@@ -80,12 +80,12 @@ export function LandingScanner({
 
   return (
     <div className={`w-full ${isHero ? "max-w-xl mx-auto lg:mx-0" : "max-w-2xl mx-auto"}`}>
-      <form onSubmit={handleSubmit} className="space-y-3">
+      <form onSubmit={handleSubmit} className="space-y-3" noValidate>
         <div
-          className={`flex flex-col sm:flex-row items-stretch gap-2.5 sm:gap-2 p-2.5 sm:p-2 bg-white rounded-2xl border transition-all ${
+          className={`flex flex-col sm:flex-row items-stretch gap-2.5 sm:gap-2 p-2.5 sm:p-2 bg-white rounded-2xl border transition-all duration-200 ${
             errorMessage
               ? "border-red-300 ring-4 ring-red-50 shadow-sm"
-              : "border-[#DCE7F5] hover:border-[#93BDF8] focus-within:border-[#0866E9] focus-within:ring-4 focus-within:ring-[#0866E9]/15 shadow-[0_10px_30px_-14px_rgba(11,23,51,0.12)]"
+              : "border-[#CBDDF4] hover:border-[#7CB0F8] focus-within:border-[#0866E9] focus-within:ring-4 focus-within:ring-[#0866E9]/15 shadow-[0_12px_32px_-14px_rgba(11,23,51,0.14)]"
           }`}
         >
           <div className="relative flex-1 flex items-center min-w-0 bg-[#F8FBFF] sm:bg-transparent rounded-xl sm:rounded-none border border-[#DCE7F5]/80 sm:border-0 px-1 sm:px-0 min-h-[48px] sm:min-h-0">
@@ -102,6 +102,8 @@ export function LandingScanner({
             <input
               id={inputId}
               type="text"
+              aria-invalid={errorMessage ? true : undefined}
+              aria-describedby={errorMessage ? `${inputId}-error` : undefined}
               required
               disabled={isSubmitting}
               value={domain}
@@ -121,6 +123,7 @@ export function LandingScanner({
               <button
                 type="button"
                 onClick={() => {
+                  document.getElementById(inputId)?.focus();
                   setDomain("");
                   setErrorMessage(null);
                 }}
@@ -135,28 +138,34 @@ export function LandingScanner({
           <button
             type="submit"
             disabled={isSubmitting}
-            className="w-full sm:w-auto min-h-[48px] sm:min-h-[46px] inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl font-bold text-sm sm:text-base text-white bg-[#0866E9] hover:bg-[#0652BD] active:bg-[#0544A1] shadow-md shadow-[#0866E9]/25 hover:-translate-y-0.5 active:translate-y-0 disabled:opacity-60 disabled:cursor-not-allowed disabled:transform-none transition-all whitespace-nowrap cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0866E9] focus-visible:ring-offset-2"
+            aria-busy={isSubmitting}
+            className="w-full sm:w-auto min-h-[48px] sm:min-h-[46px] inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl font-bold text-sm sm:text-base text-white bg-[#0866E9] hover:bg-[#0652BD] active:bg-[#0544A1] shadow-[0_10px_22px_-10px_rgba(8,102,233,0.6)] hover:shadow-[0_14px_26px_-10px_rgba(8,102,233,0.65)] hover:-translate-y-0.5 active:translate-y-0 disabled:opacity-60 disabled:cursor-not-allowed disabled:transform-none transition-all duration-200 whitespace-nowrap cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0866E9] focus-visible:ring-offset-2"
           >
             {isSubmitting ? (
               <>
-                <Loader2 className="w-5 h-5 animate-spin" />
+                <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" />
                 <span>Running Scan...</span>
               </>
             ) : (
               <>
                 <span>{buttonLabel}</span>
-                <ArrowRight className="w-4 h-4" />
+                <ArrowRight className="w-4 h-4" aria-hidden="true" />
               </>
             )}
           </button>
         </div>
 
+        <span role="status" className="sr-only">
+          {isSubmitting ? "Running Scan..." : ""}
+        </span>
+
         {errorMessage && (
           <div
+            id={`${inputId}-error`}
             className="flex items-start gap-2 p-3 text-xs sm:text-sm text-red-700 bg-red-50 rounded-xl border border-red-200 animate-in fade-in duration-150"
             role="alert"
           >
-            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-600" />
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-600" aria-hidden="true" />
             <span>{errorMessage}</span>
           </div>
         )}
@@ -164,15 +173,15 @@ export function LandingScanner({
         {helperText && !errorMessage && (
           <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 text-xs text-slate-600 pt-1">
             <span className="flex items-center gap-1.5">
-              <CheckCircle2 className="w-3.5 h-3.5 text-[#16A34A] shrink-0" />
+              <CheckCircle2 className="w-3.5 h-3.5 text-[#16A34A] shrink-0" aria-hidden="true" />
               <span>Free initial website security scan.</span>
             </span>
             <span className="flex items-center gap-1.5">
-              <CheckCircle2 className="w-3.5 h-3.5 text-[#16A34A] shrink-0" />
+              <CheckCircle2 className="w-3.5 h-3.5 text-[#16A34A] shrink-0" aria-hidden="true" />
               <span>No credit card required.</span>
             </span>
             <span className="flex items-center gap-1.5">
-              <CheckCircle2 className="w-3.5 h-3.5 text-[#16A34A] shrink-0" />
+              <CheckCircle2 className="w-3.5 h-3.5 text-[#16A34A] shrink-0" aria-hidden="true" />
               <span>Passive, non-intrusive assessment.</span>
             </span>
           </div>

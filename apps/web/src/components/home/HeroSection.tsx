@@ -52,7 +52,7 @@ export function HeroSection() {
           {/* Left Column: Core Value Proposition, Live Scanner, Trust & Primary CTAs */}
           <div className="text-center lg:text-left min-w-0 home-hero-enter">
             {/* Soft-Blue Pill Badge */}
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/90 border border-[#DCE7F5] text-xs font-semibold text-[#0B1733] shadow-2xs">
+            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/95 border border-[#CBDDF4] text-xs font-semibold text-[#0B1733] shadow-xs">
               <ShieldCheck className="w-4 h-4 text-[#0866E9] shrink-0" aria-hidden="true" />
               <span>Simple, clear website security.</span>
             </div>
@@ -82,7 +82,7 @@ export function HeroSection() {
             </div>
 
             {/* Trust Indicators (balanced 2-row grouping on mobile, horizontal on sm+) */}
-            <div className="mt-4 sm:mt-5 flex flex-col sm:flex-row sm:flex-wrap items-center justify-center lg:justify-start gap-y-2 sm:gap-x-5 text-xs sm:text-sm text-[#0B1733]">
+            <div className="mt-4 sm:mt-5 flex flex-col sm:flex-row sm:flex-wrap items-center justify-center lg:justify-start gap-y-2.5 sm:gap-x-6 text-xs sm:text-sm text-[#0B1733]">
               <div className="inline-flex items-center gap-1.5 sm:gap-2">
                 <CheckCircle2 className="w-4 h-4 text-[#16A34A] shrink-0" aria-hidden="true" />
                 <span className="font-medium">{HERO_TRUST_ITEMS[0]}</span>
@@ -117,8 +117,12 @@ export function HeroSection() {
           </div>
 
           {/* Right Column: Cleanly Framed Real SiteSecura Dashboard Screenshot */}
-          <div className="w-full min-w-0">
-            <div className="dashboard-preview-frame p-1 sm:p-1.5 overflow-hidden">
+          <div className="w-full min-w-0 relative">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -inset-3 rounded-[28px] bg-gradient-to-tr from-[#0866E9]/[0.10] via-[#38BDF8]/[0.08] to-transparent blur-2xl"
+            />
+            <div className="relative dashboard-preview-frame p-1.5 sm:p-2 ring-1 ring-[#0866E9]/[0.08] overflow-hidden">
               {hasDashboardAsset ? (
                 <div className="relative w-full overflow-hidden rounded-[15px] bg-white">
                   <Image

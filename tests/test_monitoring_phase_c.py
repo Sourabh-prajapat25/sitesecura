@@ -1006,8 +1006,10 @@ def test_scheduler_queries_and_dispatches_due_records():
         sched_res = schedule_monitored_scans_task()
 
     assert sched_res["scheduled_count"] >= 1
-    assert mock_delay.call_args[0][0] == str(site_id)
-    assert len(mock_delay.call_args[0]) >= 2  # Verifies execution_id is passed to Celery task
+    dispatched_ids = [call[0][0] for call in mock_delay.call_args_list]
+    assert str(site_id) in dispatched_ids
+    matched_call = next(call for call in mock_delay.call_args_list if call[0][0] == str(site_id))
+    assert len(matched_call[0]) >= 2  # Verifies execution_id is passed to Celery task
 
     # Verify claim state: execution_state is queued and execution_id assigned
     with TestSyncSessionLocal() as sync_db:

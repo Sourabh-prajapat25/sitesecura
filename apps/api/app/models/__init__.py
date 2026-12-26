@@ -10,6 +10,12 @@ from app.models.alert import Alert, AuditLog
 from app.models.billing import Subscription, UsageRecord, PaymentTransaction, PaymentWebhookEvent
 from app.models.email import EmailDelivery, EmailSuppression, EmailWebhookEvent
 from app.models.ai import AIGeneration
+from app.models.featured_badge import (
+    FeaturedBadge,
+    FEATURED_BADGE_ASSET_TYPES,
+    FEATURED_BADGE_VERIFICATION_STATUSES,
+    FEATURED_BADGE_SURFACE_THEMES,
+)
 from app.models.verification import SecurityBadgePolicy, SecurityVerification, VerificationStatus
 from app.models.partner import (
     AgencyPartnerApplication,
@@ -76,6 +82,10 @@ __all__ = [
     "EmailSuppression",
     "EmailWebhookEvent",
     "AIGeneration",
+    "FeaturedBadge",
+    "FEATURED_BADGE_ASSET_TYPES",
+    "FEATURED_BADGE_VERIFICATION_STATUSES",
+    "FEATURED_BADGE_SURFACE_THEMES",
     "SecurityBadgePolicy",
     "SecurityVerification",
     "VerificationStatus",

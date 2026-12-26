@@ -49,7 +49,7 @@ const ECOMMERCE_PROBLEMS = [
   {
     title: "Checkout Abandonment from Security Warnings",
     description:
-      "When an SSL certificate expires or mixed content triggers browser warnings, over 80% of online shoppers immediately abandon their shopping carts.",
+      "When an SSL certificate expires or mixed content triggers prominent browser warnings, shoppers hesitate to enter payment details and abandon checkout.",
     icon: AlertTriangle,
   },
   {
@@ -312,7 +312,7 @@ export default function EcommerceSolutionsPage() {
             <div className="p-6 space-y-4">
               <div className="flex items-center justify-between pb-4 border-b border-slate-100">
                 <div>
-                  <h4 className="text-base font-bold text-slate-900">E-Commerce Security Hygiene Status</h4>
+                  <h2 className="text-base font-bold text-slate-900">E-Commerce Security Hygiene Status</h2>
                   <p className="text-xs text-slate-500">Continuous external verification for online retail</p>
                 </div>
                 <div className="text-right">
@@ -414,9 +414,9 @@ export default function EcommerceSolutionsPage() {
                 <span className="text-xs font-bold uppercase tracking-wider text-sky-400 bg-sky-950/80 px-3 py-1 rounded-full border border-sky-800">
                   Manage Multiple Stores?
                 </span>
-                <h3 className="text-2xl font-extrabold text-white">
+                <h2 className="text-2xl font-extrabold text-white">
                   Managing E-Commerce Clients as an Agency?
-                </h3>
+                </h2>
                 <p className="text-sm text-slate-300 max-w-xl leading-relaxed">
                   Monitor up to 100 client merchant domains, track posture drift across Black Friday, and deliver branded white-label PDF security audits on our Agency plan ($99 /mo or ₹7,999 /mo).
                 </p>

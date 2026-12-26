@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useEffect, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ShieldCheck, CheckCircle2, AlertCircle, Loader2, ArrowRight, LogIn } from "lucide-react";
@@ -11,35 +11,39 @@ import { TeamInvitationAcceptResponse } from "@/types";
 function AcceptInviteContent() {
   const searchParams = useSearchParams();
   const token = (searchParams.get("token") || "").trim();
-  const { isAuthenticated, loading: authLoading, user } = useAuth();
+  const { isAuthenticated, loading: authLoading, user, refreshProfile } = useAuth();
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [accepted, setAccepted] = useState<TeamInvitationAcceptResponse | null>(null);
+  const acceptInFlightRef = useRef(false);
 
-  const handleAccept = async () => {
+  const handleAccept = useCallback(async () => {
     if (!token) {
       setError("Invitation token is missing from the link.");
       return;
     }
+    if (acceptInFlightRef.current) return;
+    acceptInFlightRef.current = true;
     setSubmitting(true);
     setError(null);
     try {
       const res = await api.acceptTeamInvitation(token);
+      await refreshProfile();
       setAccepted(res);
-    } catch (err: any) {
-      setError(err.message || "Unable to accept team invitation.");
+    } catch (err: unknown) {
+      setError(err instanceof Error && err.message ? err.message : "Unable to accept team invitation.");
     } finally {
+      acceptInFlightRef.current = false;
       setSubmitting(false);
     }
-  };
+  }, [token, refreshProfile]);
 
   useEffect(() => {
     if (!authLoading && isAuthenticated && token && !accepted && !submitting && !error) {
-      handleAccept();
+      void handleAccept();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [authLoading, isAuthenticated, token]);
+  }, [authLoading, isAuthenticated, token, accepted, submitting, error, handleAccept]);
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-[#0B1220] flex items-center justify-center p-4">

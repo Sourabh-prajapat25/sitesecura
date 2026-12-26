@@ -298,7 +298,7 @@ export const FINDING_DOCS_CATALOG: Record<string, FindingDocEntry> = {
     findingCode: "EXPOSED_SERVER_INFORMATION",
     category: "getting-started",
     slug: "understanding-security-scores",
-    anchor: "severity-weights-and-deduction-penalty-matrix",
+    anchor: "category-weights-and-deterministic-deductions",
     title: "Server Information Disclosure & Scoring Deductions",
     label: "Scoring Guide",
   },

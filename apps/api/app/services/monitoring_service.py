@@ -228,6 +228,8 @@ async def sync_website_monitoring_state(
 
     Keeps Website.monitoring_enabled / Website.monitoring_frequency and Monitoring
     synchronized across website create/update and monitoring enable/patch/disable endpoints.
+    Ensures newly enrolled or un-baselined monitoring records are eligible for prompt initial
+    execution while preserving duplicate guards and recurring cycle alignment.
     """
     current_time = _ensure_utc(now) or get_current_time()
 
@@ -236,18 +238,58 @@ async def sync_website_monitoring_state(
         stmt = select(Monitoring).where(Monitoring.website_id == site.id)
         mon = (await db.execute(stmt)).scalar_one_or_none()
 
-    target_enabled = enabled if enabled is not None else bool(site.monitoring_enabled)
+    plan_cfg = get_plan_config(normalize_plan_name(plan))
+    monitoring_allowed = bool(plan_cfg.get("monitoring_allowed", False))
+    raw_target_enabled = enabled if enabled is not None else bool(site.monitoring_enabled)
+    target_enabled = bool(raw_target_enabled and monitoring_allowed)
     fallback_freq = mon.frequency if mon else (site.monitoring_frequency or "weekly")
     effective_freq = resolve_monitoring_frequency(plan, frequency, fallback=fallback_freq)
 
     if mon is None:
-        if enabled is not None:
-            site.monitoring_enabled = bool(enabled)
+        if enabled is not None or not monitoring_allowed:
+            site.monitoring_enabled = target_enabled
         if frequency is not None or enabled is True or site.monitoring_enabled:
             site.monitoring_frequency = effective_freq
 
         if not target_enabled or not create_if_missing:
             return None
+
+        # Duplicate baseline guard: if a completed monitoring scan already ran very recently
+        # for this website (e.g. re-enabling after deleting Monitoring row), align cleanly from it.
+        recent_mon_scan = None
+        if not is_new_site:
+            recent_scan_stmt = (
+                select(Scan)
+                .where(
+                    Scan.website_id == site.id,
+                    Scan.scan_type == "monitoring",
+                    Scan.status == "completed",
+                )
+                .order_by(desc(Scan.completed_at), desc(Scan.created_at))
+                .limit(1)
+            )
+            recent_mon_scan = (await db.execute(recent_scan_stmt)).scalar_one_or_none()
+
+        recent_completed_at = (
+            _ensure_utc(recent_mon_scan.completed_at or recent_mon_scan.created_at)
+            if recent_mon_scan is not None
+            else None
+        )
+        dup_guard_window = timedelta(hours=12 if effective_freq == "daily" else 24)
+        if recent_completed_at is not None and recent_completed_at >= current_time - dup_guard_window:
+            initial_last_run = recent_completed_at
+            initial_last_success = recent_completed_at
+            initial_last_scan_id = recent_mon_scan.id
+            initial_next_run = calculate_next_scheduled_run(
+                recent_completed_at,
+                effective_freq,
+                reference_time=current_time,
+            )
+        else:
+            initial_last_run = None
+            initial_last_success = None
+            initial_last_scan_id = None
+            initial_next_run = current_time
 
         mon = Monitoring(
             id=uuid.uuid4(),
@@ -260,11 +302,10 @@ async def sync_website_monitoring_state(
             current_execution_id=None,
             retry_count=0,
             last_error=None,
-            next_run_at=calculate_next_scheduled_run(
-                None,
-                effective_freq,
-                reference_time=current_time,
-            ),
+            last_run_at=initial_last_run,
+            last_success_at=initial_last_success,
+            last_scan_id=initial_last_scan_id,
+            next_run_at=initial_next_run,
         )
         db.add(mon)
         site.monitoring_enabled = True
@@ -278,7 +319,7 @@ async def sync_website_monitoring_state(
     was_failing = mon.status in ("failing", "error") or mon.execution_state in ("failed", "retry_pending")
     prev_frequency = mon.frequency
     frequency_changed = frequency is not None and effective_freq != prev_frequency
-    explicit_enable = enabled is True or (target_enabled and not was_enabled)
+    explicit_enable = target_enabled and (enabled is True or not was_enabled)
     has_active_exec = await _has_active_monitoring_execution(db, site.id, mon, current_time)
 
     mon.frequency = effective_freq
@@ -299,22 +340,59 @@ async def sync_website_monitoring_state(
             mon.status = "failing"
 
         current_next_run = _ensure_utc(mon.next_run_at)
-        if frequency_changed:
-            anchor = _ensure_utc(mon.last_run_at) if not (explicit_enable and was_failing) else None
-            mon.next_run_at = calculate_next_scheduled_run(
-                anchor,
-                effective_freq,
-                reference_time=current_time,
-            )
-        elif (
-            current_next_run is None
-            or (explicit_enable and (current_next_run <= current_time or was_failing))
+        baseline_anchor = _ensure_utc(mon.last_run_at) or _ensure_utc(mon.last_success_at)
+        recent_success_at = _ensure_utc(mon.last_success_at)
+        has_very_recent_success = (
+            recent_success_at is not None
+            and recent_success_at >= current_time - timedelta(minutes=15)
+            and not was_failing
+        )
+
+        if has_active_exec:
+            if frequency_changed:
+                mon.next_run_at = calculate_next_scheduled_run(
+                    baseline_anchor,
+                    effective_freq,
+                    reference_time=current_time,
+                )
+            elif current_next_run is None:
+                mon.next_run_at = calculate_next_scheduled_run(
+                    baseline_anchor,
+                    effective_freq,
+                    reference_time=current_time,
+                )
+        elif explicit_enable and (
+            baseline_anchor is None
+            or current_next_run is None
+            or current_next_run <= current_time
+            or was_failing
         ):
-            mon.next_run_at = calculate_next_scheduled_run(
-                None,
-                effective_freq,
-                reference_time=current_time,
-            )
+            if has_very_recent_success:
+                mon.next_run_at = calculate_next_scheduled_run(
+                    recent_success_at,
+                    effective_freq,
+                    reference_time=current_time,
+                )
+            else:
+                mon.next_run_at = current_time
+        elif frequency_changed:
+            if baseline_anchor is None:
+                mon.next_run_at = current_time
+            else:
+                mon.next_run_at = calculate_next_scheduled_run(
+                    baseline_anchor,
+                    effective_freq,
+                    reference_time=current_time,
+                )
+        elif current_next_run is None:
+            if baseline_anchor is None:
+                mon.next_run_at = current_time
+            else:
+                mon.next_run_at = calculate_next_scheduled_run(
+                    baseline_anchor,
+                    effective_freq,
+                    reference_time=current_time,
+                )
     else:
         mon.enabled = False
         site.monitoring_enabled = False
@@ -324,7 +402,7 @@ async def sync_website_monitoring_state(
         if not has_active_exec:
             mon.execution_state = "idle"
             mon.current_execution_id = None
-        if frequency_changed:
+        if frequency_changed and mon.last_run_at is not None:
             mon.next_run_at = calculate_next_scheduled_run(
                 _ensure_utc(mon.last_run_at),
                 effective_freq,

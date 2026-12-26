@@ -9,12 +9,12 @@ import {
   BookOpen,
   Sparkles,
 } from "lucide-react";
-import { DocArticle, DOC_RELATED_RESOURCES } from "./docsArticles";
+import { DocArticle, DOC_CATEGORY_METAS, DOC_RELATED_RESOURCES, getAllArticles } from "./docsArticles";
 import { DocsSidebar } from "./DocsSidebar";
 import { DocsTableOfContents } from "./DocsTableOfContents";
 import { DocsBreadcrumbs } from "./DocsBreadcrumbs";
 import { DocsFeedback } from "./DocsFeedback";
-import { MarkdownRenderer } from "@/components/MarkdownRenderer";
+import { ServerMarkdownRenderer } from "@/components/ServerMarkdownRenderer";
 import { extractTocFromMarkdown, formatDate } from "@/components/blog/blogUtils";
 
 interface DocsArticleLayoutProps {
@@ -30,12 +30,27 @@ export function DocsArticleLayout({
 }: DocsArticleLayoutProps) {
   const tocItems = extractTocFromMarkdown(article.content);
   const relatedResources = DOC_RELATED_RESOURCES[article.slug] || [];
+  const sidebarArticles = getAllArticles().map(({ slug, category, title }) => ({
+    slug,
+    category,
+    title,
+  }));
+  const sidebarCategoryMetas = DOC_CATEGORY_METAS.map(({ id, slug, title }) => ({
+    id,
+    slug,
+    title,
+  }));
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
       <div className="flex flex-col lg:flex-row gap-8 lg:gap-12">
         {/* Left Column: Docs Navigation Sidebar */}
-        <DocsSidebar currentCategory={article.category} currentSlug={article.slug} />
+        <DocsSidebar
+          currentCategory={article.category}
+          currentSlug={article.slug}
+          articles={sidebarArticles}
+          categoryMetas={sidebarCategoryMetas}
+        />
 
         {/* Center Column: Main Article Body */}
         <main className="flex-1 min-w-0" id="main-docs-content">
@@ -80,7 +95,7 @@ export function DocsArticleLayout({
 
             {/* Markdown Content */}
             <div className="prose-content">
-              <MarkdownRenderer content={article.content} variant="article" />
+              <ServerMarkdownRenderer content={article.content} variant="article" />
             </div>
 
             {/* Related Defensive Tools Card */}
@@ -104,7 +119,7 @@ export function DocsArticleLayout({
                         className="group bg-white p-3.5 rounded-2xl border border-slate-200 hover:border-sky-300 shadow-2xs hover:shadow-xs transition-all flex items-center justify-between"
                       >
                         <div className="space-y-0.5">
-                          <span className="text-[10px] font-bold text-sky-600 bg-sky-50 px-2 py-0.5 rounded-md">
+                          <span className="text-[10px] font-bold text-sky-700 bg-sky-50 px-2 py-0.5 rounded-md">
                             {tool.badge}
                           </span>
                           <h3 className="text-xs font-bold text-slate-900 group-hover:text-sky-600 transition-colors pt-1">
@@ -137,7 +152,7 @@ export function DocsArticleLayout({
                         <span className="text-xs font-bold text-slate-900 group-hover:text-sky-600 transition-colors line-clamp-2">
                           {rel.title}
                         </span>
-                        <div className="pt-2 mt-2 border-t border-slate-100 flex items-center justify-between text-[11px] font-semibold text-sky-600">
+                        <div className="pt-2 mt-2 border-t border-slate-100 flex items-center justify-between text-[11px] font-semibold text-sky-700">
                           <span>Read guide</span>
                           <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
                         </div>
@@ -171,7 +186,7 @@ export function DocsArticleLayout({
                             {res.title}
                           </span>
                         </div>
-                        <div className="pt-2 mt-2 border-t border-slate-100 flex items-center justify-between text-[11px] font-semibold text-sky-600">
+                        <div className="pt-2 mt-2 border-t border-slate-100 flex items-center justify-between text-[11px] font-semibold text-sky-700">
                           <span>Explore resource</span>
                           <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
                         </div>
@@ -190,7 +205,7 @@ export function DocsArticleLayout({
                     href={`/docs/${prevArticle.category}/${prevArticle.slug}`}
                     className="group bg-white p-4 rounded-2xl border border-slate-200 hover:border-sky-300 shadow-2xs transition-all flex flex-col text-left"
                   >
-                    <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-400 group-hover:text-sky-600 transition-colors">
+                    <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 group-hover:text-sky-700 transition-colors">
                       <ArrowLeft className="w-3.5 h-3.5 group-hover:-translate-x-0.5 transition-transform" />
                       <span>Previous Article</span>
                     </div>
@@ -205,7 +220,7 @@ export function DocsArticleLayout({
                     href={`/docs/${nextArticle.category}/${nextArticle.slug}`}
                     className="group bg-white p-4 rounded-2xl border border-slate-200 hover:border-sky-300 shadow-2xs transition-all flex flex-col text-right sm:ml-auto w-full"
                   >
-                    <div className="flex items-center justify-end gap-1.5 text-[11px] font-semibold text-slate-400 group-hover:text-sky-600 transition-colors">
+                    <div className="flex items-center justify-end gap-1.5 text-[11px] font-semibold text-slate-600 group-hover:text-sky-700 transition-colors">
                       <span>Next Article</span>
                       <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
                     </div>

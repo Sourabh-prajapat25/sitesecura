@@ -496,59 +496,95 @@ def test_billing_and_onboarding_rbac_enforcement(isolated_db):
     assert client.get("/api/v1/billing/session-status?session_id=sub_x").status_code == 401
     assert client.post("/api/v1/onboarding/cancel-checkout").status_code == 401
 
-    # Ordinary member -> 403
+    # Ordinary member -> allowed on shared billing operations (/history, /session-status),
+    # while onboarding checkout/cancel-checkout remains strictly owner/admin-only (403).
     fastapi_app.dependency_overrides[get_current_auth_context] = lambda: member_ctx
-    assert client.get("/api/v1/billing/history").status_code == 403
-    assert client.get("/api/v1/billing/session-status?session_id=sub_x").status_code == 403
-    assert client.post("/api/v1/onboarding/cancel-checkout").status_code == 403
+    from app.db.session import get_db
 
-    # Owner allowed + cross-org checkout session rejected 404
-    fastapi_app.dependency_overrides[get_current_auth_context] = lambda: owner_ctx
-    with patch("apps.api.main.async_engine"), patch("app.api.v1.billing.get_sync_db", side_effect=lambda: isolated_db()):
-        # Foreign cancel-checkout session returns 404 via AsyncMock override isn't needed if checking DB session directly:
-        from app.db.session import get_db
+    async def _member_db_override():
+        class _AsyncWrap:
+            async def execute(self, stmt):
+                return db.execute(stmt)
+            async def commit(self):
+                db.commit()
+            def add(self, obj):
+                db.add(obj)
+        yield _AsyncWrap()
 
-        async def _db_override():
-            class _AsyncWrap:
-                async def execute(self, stmt):
-                    return db.execute(stmt)
-                async def commit(self):
-                    db.commit()
-                def add(self, obj):
-                    db.add(obj)
-            yield _AsyncWrap()
-
-        fastapi_app.dependency_overrides[get_db] = _db_override
+    fastapi_app.dependency_overrides[get_db] = _member_db_override
+    try:
         try:
-            r_hist = client.get("/api/v1/billing/history")
-            assert r_hist.status_code == 200
-            r_foreign_cancel = client.post("/api/v1/onboarding/cancel-checkout?session_id=cs_foreign_1")
-            assert r_foreign_cancel.status_code == 404
-            r_own_cancel = client.post("/api/v1/onboarding/cancel-checkout")
-            assert r_own_cancel.status_code == 200
-
-            # Admin role allowed + staging blocks mock sessions
-            admin_u = User(id=uuid.uuid4(), firebase_uid="fb_adm", email="adm@rbac.com", role="member", organization_id=org.id)
-            admin_ctx = AuthContext(
-                user=admin_u,
-                organization=org,
-                membership=OrganizationMember(id=uuid.uuid4(), organization_id=org.id, user_id=admin_u.id, role="admin"),
-                plan="free",
-                role="admin",
-            )
-            fastapi_app.dependency_overrides[get_current_auth_context] = lambda: admin_ctx
             assert client.get("/api/v1/billing/history").status_code == 200
-            old_env = settings.ENVIRONMENT
-            try:
-                settings.ENVIRONMENT = "staging"
-                r_stg_mock = client.get("/api/v1/billing/session-status?session_id=sub_mock_rzp_123")
-                assert r_stg_mock.status_code == 400
-            finally:
-                settings.ENVIRONMENT = old_env
+            r_mem_status = client.get("/api/v1/billing/session-status?session_id=sub_x")
+            assert r_mem_status.status_code == 200
+            assert r_mem_status.json()["is_active"] is False
+            assert client.post("/api/v1/onboarding/cancel-checkout").status_code == 403
+            assert client.post(
+                "/api/v1/onboarding/checkout",
+                json={"plan": "basic", "interval": "month", "currency": "inr"},
+            ).status_code == 403
+
+            # Missing membership / empty workspace role (even if user.role == "admin") -> 403 across shared billing
+            no_mem_admin = User(id=uuid.uuid4(), firebase_uid="fb_nmem", email="nmem@rbac.com", role="admin", organization_id=org.id)
+            no_mem_ctx = AuthContext(
+                user=no_mem_admin,
+                organization=org,
+                membership=None,
+                plan="free",
+                role="",
+            )
+            fastapi_app.dependency_overrides[get_current_auth_context] = lambda: no_mem_ctx
+            assert client.get("/api/v1/billing/history").status_code == 403
+            assert client.get("/api/v1/billing/session-status?session_id=sub_x").status_code == 403
         finally:
+            db.rollback()
             fastapi_app.dependency_overrides.pop(get_db, None)
 
-    db.close()
+        # Owner allowed + cross-org checkout session rejected 404
+        fastapi_app.dependency_overrides[get_current_auth_context] = lambda: owner_ctx
+        with patch("apps.api.main.async_engine"), patch("app.api.v1.billing.get_sync_db", side_effect=lambda: isolated_db()):
+            # Foreign cancel-checkout session returns 404 via AsyncMock override isn't needed if checking DB session directly:
+            async def _db_override():
+                class _AsyncWrap:
+                    async def execute(self, stmt):
+                        return db.execute(stmt)
+                    async def commit(self):
+                        db.commit()
+                    def add(self, obj):
+                        db.add(obj)
+                yield _AsyncWrap()
+
+            fastapi_app.dependency_overrides[get_db] = _db_override
+            try:
+                r_hist = client.get("/api/v1/billing/history")
+                assert r_hist.status_code == 200
+                r_foreign_cancel = client.post("/api/v1/onboarding/cancel-checkout?session_id=cs_foreign_1")
+                assert r_foreign_cancel.status_code == 404
+                r_own_cancel = client.post("/api/v1/onboarding/cancel-checkout")
+                assert r_own_cancel.status_code == 200
+
+                # Admin role allowed + staging blocks mock sessions
+                admin_u = User(id=uuid.uuid4(), firebase_uid="fb_adm", email="adm@rbac.com", role="member", organization_id=org.id)
+                admin_ctx = AuthContext(
+                    user=admin_u,
+                    organization=org,
+                    membership=OrganizationMember(id=uuid.uuid4(), organization_id=org.id, user_id=admin_u.id, role="admin"),
+                    plan="free",
+                    role="admin",
+                )
+                fastapi_app.dependency_overrides[get_current_auth_context] = lambda: admin_ctx
+                assert client.get("/api/v1/billing/history").status_code == 200
+                old_env = settings.ENVIRONMENT
+                try:
+                    settings.ENVIRONMENT = "staging"
+                    r_stg_mock = client.get("/api/v1/billing/session-status?session_id=sub_mock_rzp_123")
+                    assert r_stg_mock.status_code == 400
+                finally:
+                    settings.ENVIRONMENT = old_env
+            finally:
+                fastapi_app.dependency_overrides.pop(get_db, None)
+    finally:
+        db.close()
 
 
 def test_webhook_and_checkout_size_limits_and_error_sanitization(monkeypatch):
@@ -658,3 +694,124 @@ def test_billing_rate_limiting_and_redis_fail_closed_in_prod(monkeypatch, isolat
                 assert r_wh.status_code == 200
     finally:
         fastapi_app.dependency_overrides.pop(get_db, None)
+
+
+def test_phase6_cancel_disabled_provider_and_razorpay_session_status_fallback(isolated_db, monkeypatch):
+    """
+    Phase 6 payment safety:
+      1. Existing subscription cancellation fails closed (503) in staging/prod when credentials are unconfigured,
+         and succeeds using configured credentials even if new checkouts are disabled (ENABLE_DODO=False).
+      2. Razorpay /billing/session-status fallback records PaymentTransaction & monitoring restoration.
+    """
+    with isolated_db() as db:
+        org = Organization(id=uuid.uuid4(), name="Cancel Policy Org")
+        user = User(id=uuid.uuid4(), firebase_uid="fb_cancelp_1", email="cancelp@example.com", name="CP", role="pro")
+        db.add_all([org, user])
+        db.flush()
+        db.add(OrganizationMember(id=uuid.uuid4(), organization_id=org.id, user_id=user.id, role="owner"))
+        sub = Subscription(
+            id=uuid.uuid4(),
+            organization_id=org.id,
+            provider="dodo",
+            provider_subscription_id="sub_dodo_live_1",
+            plan="pro",
+            status="active",
+            currency="usd",
+            billing_interval="month",
+        )
+        db.add(sub)
+        db.commit()
+
+        from app.db.session import get_db
+
+        async def _async_db():
+            class _Wrap:
+                async def execute(self, stmt):
+                    return db.execute(stmt)
+                async def flush(self):
+                    db.flush()
+                async def commit(self):
+                    db.commit()
+                async def refresh(self, obj):
+                    db.refresh(obj)
+                def add(self, obj):
+                    db.add(obj)
+                async def run_sync(self, fn):
+                    return fn(db)
+            yield _Wrap()
+
+        owner_ctx = AuthContext(
+            user=user,
+            organization=org,
+            membership=OrganizationMember(id=uuid.uuid4(), organization_id=org.id, user_id=user.id, role="owner"),
+            plan="pro",
+            role="owner",
+        )
+        fastapi_app.dependency_overrides[get_db] = _async_db
+        fastapi_app.dependency_overrides[get_current_auth_context] = lambda: owner_ctx
+        client = TestClient(fastapi_app)
+        try:
+            # 1a. ENABLE_DODO=False with unconfigured API key must fail closed 503 and preserve active sub
+            monkeypatch.setattr(settings, "ENABLE_DODO", False)
+            monkeypatch.setattr(settings, "DODO_API_KEY", None)
+            from app.services.payment_providers import get_dodo_provider
+            dodo_prov = get_dodo_provider()
+            old_client = dodo_prov._client
+            dodo_prov._client = None
+            try:
+                with patch("app.core.rate_limit.get_redis_client", side_effect=ConnectionError("no redis")):
+                    r_503 = client.post("/api/v1/billing/cancel", json={"cancel_at_period_end": True})
+                assert r_503.status_code == 503
+                db.refresh(sub)
+                assert sub.cancel_at_period_end is False
+
+                # 1b. ENABLE_DODO=False WITH configured SDK client still drains/cancels existing sub cleanly
+                mock_dodo_client = MagicMock()
+                dodo_prov._client = mock_dodo_client
+                with patch("app.core.rate_limit.get_redis_client", side_effect=ConnectionError("no redis")):
+                    r_ok = client.post("/api/v1/billing/cancel", json={"cancel_at_period_end": True})
+                assert r_ok.status_code == 200
+                mock_dodo_client.subscriptions.update.assert_called_once_with(
+                    "sub_dodo_live_1", cancel_at_next_billing_date=True
+                )
+            finally:
+                dodo_prov._client = old_client
+
+            # 2. Razorpay session-status fallback records PaymentTransaction when webhook delayed
+            sub.provider = "razorpay"
+            sub.currency = "inr"
+            sub.status = "incomplete"
+            sub.plan = "free"
+            sub.cancel_at_period_end = False
+            db.commit()
+
+            monkeypatch.setattr(settings, "RAZORPAY_KEY_ID", "rzp_test_fallback_ok")
+            monkeypatch.setattr(settings, "RAZORPAY_KEY_SECRET", "secret_fallback_ok_123")
+            fake_rzp = MagicMock()
+            fake_rzp.subscription.fetch.return_value = {
+                "id": "sub_rzp_fallback_1",
+                "status": "active",
+                "customer_id": "cust_rzp_fb_1",
+                "notes": {
+                    "organization_id": str(org.id),
+                    "plan": "basic",
+                    "interval": "month",
+                },
+            }
+            with patch("razorpay.Client", return_value=fake_rzp), \
+                 patch("app.core.rate_limit.get_redis_client", side_effect=ConnectionError("no redis")):
+                r_fb = client.get("/api/v1/billing/session-status?session_id=sub_rzp_fallback_1")
+            assert r_fb.status_code == 200
+            body = r_fb.json()
+            assert body["is_active"] is True
+            assert body["plan"] == "basic"
+            tx = db.execute(
+                select(PaymentTransaction).where(
+                    PaymentTransaction.provider_payment_id == "rzp_sync_sub_rzp_fallback_1"
+                )
+            ).scalar_one_or_none()
+            assert tx is not None
+            assert tx.amount == 79900
+        finally:
+            fastapi_app.dependency_overrides.pop(get_db, None)
+            fastapi_app.dependency_overrides.pop(get_current_auth_context, None)

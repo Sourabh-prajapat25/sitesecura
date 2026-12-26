@@ -749,3 +749,48 @@ def test_24_phase8_funnel_events_accepted(client):
         assert summary["funnel_summary"].get(event_name, 0) >= 1
     assert any(item["content_id"] == "website-security-checker" for item in summary["top_tools"])
     assert any(item["source"] == "google:organic" and item["campaign"] == "seo-phase8" for item in summary["top_sources"])
+
+
+def test_25_newsletter_uses_email_delivery_ledger_and_honors_suppression(client):
+    """Phase 6 email safety: newsletter welcome confirmation persists EmailDelivery ledger & honors suppressions."""
+    from app.models.email import EmailDelivery, EmailSuppression
+    from app.repositories.email_ledger import compute_email_hmac_hash
+
+    email_ok = f"ledger_news_{uuid.uuid4().hex[:6]}@example.com"
+    res = client.post("/api/v1/newsletter/subscribe", json={"email": email_ok, "source": "blog"})
+    assert res.status_code == 200
+
+    with TestingSyncSessionLocal() as session:
+        rec = session.execute(
+            select(EmailDelivery).where(
+                EmailDelivery.recipient_hash == compute_email_hmac_hash(email_ok)
+            )
+        ).scalar_one_or_none()
+        assert rec is not None
+        assert rec.category == "transactional"
+        assert rec.metadata_json.get("scope") == "newsletter_subscribe"
+
+        # Seed active hard_bounce suppression for a second subscriber
+        sup_email = f"bounced_news_{uuid.uuid4().hex[:6]}@example.com"
+        session.add(
+            EmailSuppression(
+                id=uuid.uuid4(),
+                email_hash=compute_email_hmac_hash(sup_email),
+                suppression_type="hard_bounce",
+                source="manual",
+                reason_code="TEST_BOUNCE",
+            )
+        )
+        session.commit()
+
+    res_sup = client.post("/api/v1/newsletter/subscribe", json={"email": sup_email, "source": "blog"})
+    assert res_sup.status_code == 200
+    with TestingSyncSessionLocal() as session:
+        sup_deliv = session.execute(
+            select(EmailDelivery).where(
+                EmailDelivery.recipient_hash == compute_email_hmac_hash(sup_email)
+            )
+        ).scalar_one_or_none()
+        assert sup_deliv is not None
+        assert sup_deliv.status == "cancelled"
+        assert sup_deliv.last_error_code == "RECIPIENT_SUPPRESSED"

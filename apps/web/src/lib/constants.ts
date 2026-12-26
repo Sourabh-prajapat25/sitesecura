@@ -697,114 +697,114 @@ export const PLAN_DIFFERENCES = [
   {
     plan: "Free",
     title: "Explore your website security",
-    tagline: "Essential checks for individual site owners",
+    tagline: "1 website • 10 scans/month",
     description:
-      "For individuals and website owners who want to run occasional security checks and understand their current security posture.",
-    highlight: "10 free scans/mo with core checks",
+      "Built for individual site owners evaluating SiteSecura with deterministic scoring, HTTPS/SSL, DNS, header, and cookie checks, plus top 3 findings unlocked.",
+    highlight: "10 free scans/mo • No card required",
   },
   {
     plan: "Basic",
-    title: "Establish a regular security routine",
-    tagline: "Automated monitoring for small businesses",
+    title: "Automate weekly monitoring",
+    tagline: "2 websites • 100 scans/month",
     description:
-      "For small businesses that want automated weekly monitoring, essential email alerts, and full security reports without managing a large website portfolio.",
-    highlight: "Weekly automated audits & email alerts",
+      "For small businesses that want automated weekly scans, email alerts for SSL expiry and score drops, full unredacted findings, Verified Badge, and PDF exports.",
+    highlight: "Weekly monitoring & full PDF reports",
   },
   {
     plan: "Pro",
-    title: "Monitor and improve multiple websites",
-    tagline: "Deep insights & AI for growing teams",
+    title: "Daily monitoring, Deep Scan & AI",
+    tagline: "10 websites • 500 scans/month",
     description:
-      "For growing businesses and developers who need more scans, daily monitoring, deeper insights, and collaborative workflows.",
+      "For growing teams and developers who need daily monitoring, instant change alerts, Deep Scan F1–F8 (up to 50 pages), AI Security Advisor, and 3 team seats.",
     highlight: "Daily monitoring, Deep Scan & AI Advisor",
   },
   {
     plan: "Agency",
-    title: "Manage security across client portfolios",
-    tagline: "White-label reporting for web agencies",
+    title: "White-label client portfolios",
+    tagline: "100 websites • 3,000 scans/month",
     description:
-      "For web agencies and service providers managing many websites and requiring client-oriented reporting, custom branding, and team collaboration.",
-    highlight: "100 websites, 15 seats & custom branding",
+      "For web agencies managing client sites at scale with 15 team seats, client portfolio folders, custom white-label PDF reports, CSV exports, and 365-day history.",
+    highlight: "100 sites, 15 seats & custom branding",
   },
 ];
 
 export const SECURITY_TRANSPARENCY_ITEMS = [
   {
-    title: "Actionable security insights",
+    title: "Read-only posture checks",
     description:
-      "Understand the findings that matter and follow practical recommendations to improve your website's security posture.",
+      "SiteSecura inspects DNS records, SSL/TLS certificates, headers, and cookies passively without modifying your server or sending exploit payloads.",
   },
   {
-    title: "Flexible billing",
+    title: "Clear annual vs. monthly billing",
     description:
-      "Choose monthly or annual billing according to your budget and usage needs, with 2 months free on annual plans.",
+      "Monthly plans renew month to month. Annual plans charge once upfront and include 2 full months free (16.7% savings) shown before checkout.",
   },
   {
-    title: "Secure payments",
+    title: "Regional payment security",
     description:
-      "Payments are processed securely through Razorpay (for INR) and Dodo Payments (for USD). SiteSecura does not store raw credit card details.",
+      "INR transactions are processed via Razorpay (UPI, Netbanking, RuPay, domestic cards) and USD transactions via Dodo Payments. Raw card details are never stored.",
   },
   {
-    title: "Clear usage limits",
+    title: "Predictable plan quotas",
     description:
-      "Your subscription determines the number of websites, monthly scans, monitoring capabilities, and available reporting features.",
+      "Your active tier transparently sets your website slots, monthly scan allowance, monitoring frequency, and scan history retention window.",
   },
   {
-    title: "Subscription management",
+    title: "Self-serve cancellation",
     description:
-      "Manage eligible subscription status, renewals, and cancellations directly from your SiteSecura Billing dashboard or supported provider portal.",
+      "Cancel anytime from Dashboard -> Settings -> Billing or the payment portal. Paid access continues until the end of your billed period.",
   },
 ];
 
 export const PRICING_PAGE_FAQS = [
   {
     q: "Can I use SiteSecura for free?",
-    a: "Yes. The Free plan lets you assess one website with up to 10 scans per month. It includes the essential security checks and available recommendations within the Free plan's limits.",
+    a: "Yes. The Free plan lets you evaluate 1 website with up to 10 scans per month—no credit card required. It includes deterministic security scoring, SSL/TLS, DNS, header, and cookie checks, the top 3 findings unlocked, 7-day history, and a preview PDF report.",
   },
   {
     q: "What is the difference between monthly and yearly billing?",
-    a: "Monthly billing charges your subscription each month. Yearly billing charges once per year and offers a discount equivalent to two months of the current monthly price. The total annual payment is displayed before checkout.",
+    a: "Monthly billing charges your subscription once per month with no long-term commitment. Yearly billing charges once upfront for 12 months and gives you 2 months free (16.7% savings compared to 12 monthly payments). Both the annual total and the equivalent monthly rate are shown clearly before checkout.",
   },
   {
     q: "Can I change my plan later?",
-    a: "Yes, where supported by your current subscription, currency, and billing configuration. Upgrades and plan changes depend on your subscription state and active payment gateway rules.",
+    a: "Yes, where supported by your current subscription, currency, and payment provider configuration. Paid upgrades unlock higher website limits, scan quotas, and monitoring capabilities for your organization.",
   },
   {
     q: "What happens when I reach my monthly scan limit?",
-    a: "When you reach your plan's monthly scan allowance, additional scans may be restricted until your quota resets or you move to an eligible plan. Your dashboard should display your current usage and applicable limit.",
+    a: "Your SiteSecura dashboard shows your current monthly scan usage alongside your plan allowance. When the monthly limit is reached, new scans pause until the next billing reset unless you upgrade to a plan with a higher scan quota.",
   },
   {
     q: "Does SiteSecura automatically fix security vulnerabilities?",
-    a: "SiteSecura identifies security issues and provides remediation guidance. AI-assisted recommendations can help explain possible fixes, but they do not mean that SiteSecura automatically modifies your website.",
+    a: "No. SiteSecura performs read-only passive inspections and never modifies your server or website code automatically. Every finding includes plain-English remediation steps, and Pro and Agency plans add AI Security Advisor fix guidance.",
   },
   {
     q: "What does automated monitoring include?",
-    a: "Automated monitoring checks eligible websites according to your plan's monitoring frequency and the currently supported checks. Monitoring frequency and alert availability depend on your subscription.",
+    a: "Automated background monitoring is included on Basic (weekly) and Pro and Agency (daily). SiteSecura runs scheduled checks to detect score drops, expiring SSL certificates, and header or DNS changes, sending email alerts configured for your tier.",
   },
   {
     q: "Can I manage multiple websites?",
-    a: "Yes. Paid plans support multiple websites, with limits depending on your subscription. Pro and Agency also provide higher website allowances for larger portfolios.",
+    a: "Yes. Free supports 1 website, Basic supports up to 2 websites, Pro supports up to 10 websites (with CSV bulk import), and Agency supports up to 100 websites with client portfolio folders and bulk CSV import/export.",
   },
   {
     q: "Does the Agency plan support white-label reports?",
-    a: "The Agency plan is designed for branded client reporting. Available branding options depend on the report customization features enabled in your account.",
+    a: "Yes. The Agency plan supports custom white-label PDF security reports customized with your agency logo, brand colors, and company branding, along with up to 15 team member seats and 365-day scan history.",
   },
   {
     q: "How do cancellations work?",
-    a: "You can manage eligible subscriptions through the available billing management workflow. Cancellation timing and access to paid features depend on your current billing period and subscription configuration.",
+    a: "You can cancel your paid subscription at any time from Dashboard -> Settings -> Billing or the payment customer portal. Cancellation halts future recurring renewals while keeping paid features active through the end of your current paid billing period, after which your account reverts to the Free tier.",
   },
   {
     q: "Are refunds available?",
-    a: "Refund eligibility is governed by the current SiteSecura Refund and Cancellation Policy. Review the policy before purchasing.",
-    linkText: "View Refund Policy",
+    a: "Because SiteSecura provisions on-demand scanning resources upon activation, billed subscription periods and prepaid annual terms are generally non-refundable without mid-cycle prorated refunds, except where required by law or in verified duplicate or technical billing-error cases. Please review the full policy before purchasing.",
+    linkText: "View Refund & Cancellation Policy",
     linkHref: "/refunds",
   },
   {
     q: "Are payments secure?",
-    a: "Payments are processed securely through Razorpay (for INR transactions) and Dodo Payments (for USD international transactions). Available payment methods depend on your selected billing currency and region.",
+    a: "Yes. Domestic INR (₹) transactions are processed via Razorpay and international USD ($) transactions via Dodo Payments. Your selected currency determines the active gateway, and SiteSecura never stores raw payment card numbers.",
   },
   {
     q: "What happens to my data if I downgrade?",
-    a: "Your access to plan-specific features and usage limits changes according to your new subscription. Data retention and access are governed by SiteSecura's applicable retention policies and subscription rules.",
+    a: "When moving to a lower plan or reverting to Free, access to higher-tier features, historical scan retention windows (365, 90, 30, or 7 days), and website/monitoring quotas adjust to match the active plan, pausing excess monitored websites above the new tier limit.",
   },
 ];

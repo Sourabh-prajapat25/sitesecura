@@ -325,7 +325,12 @@ def test_mr10_postgres16_backup_test_restore_and_manual_restore_safety(tmp_path)
         assert meta_file.is_file()
 
         meta_text = meta_file.read_text(encoding="utf-8")
-        assert "ALEMBIC_REVISION='018_nullable_ai_gen_website'" in meta_text
+        from alembic.config import Config
+        from alembic.script import ScriptDirectory
+
+        expected_head = ScriptDirectory.from_config(Config(str(API_DIR / "alembic.ini"))).get_current_head()
+        assert expected_head == "031_featured_badges"
+        assert f"ALEMBIC_REVISION='{expected_head}'" in meta_text
         assert "DUMP_FORMAT='plain_sql_gzip'" in meta_text
         assert "mr10-drill.example" not in meta_text  # zero table row data in metadata
         assert "mr10_pg_test_pw" not in meta_text     # zero passwords in metadata
@@ -335,7 +340,7 @@ def test_mr10_postgres16_backup_test_restore_and_manual_restore_safety(tmp_path)
             f"BACKUP_DIR='{posix_bdir}' bash '{posix_root}/scripts/test_restore.sh' '{_to_posix(dump_file)}'"
         )
         assert tr.returncode == 0, f"test_restore.sh failed:\n{tr.stdout}\n{tr.stderr}"
-        assert "Alembic revision = 018_nullable_ai_gen_website" in tr.stdout
+        assert f"Alembic revision = {expected_head}" in tr.stdout
 
         # 3) Tampered checksum MUST fail test_restore.sh
         orig_sha = sha_file.read_text(encoding="utf-8")
@@ -401,6 +406,14 @@ def test_mr10_postgres16_backup_test_restore_and_manual_restore_safety(tmp_path)
             text=True,
         )
         assert row_count.stdout.strip() == "1"
+
+        restored_rev = subprocess.run(
+            ["docker", "exec", pg_container, "psql", "-U", "postgres", "-d", "scanly", "-tAc", "SELECT version_num FROM alembic_version;"],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        assert restored_rev.stdout.strip() == expected_head
     finally:
         subprocess.run(["docker", "rm", "-f", pg_container], capture_output=True)
 

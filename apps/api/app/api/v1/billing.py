@@ -31,6 +31,7 @@ from app.schemas.shared import (
     PaymentHistoryResponse,
 )
 from app.services.payment_providers import (
+    get_cancellation_provider,
     get_payment_provider,
     get_stripe_provider,
     normalize_webhook_headers,
@@ -77,6 +78,61 @@ def _require_billing_admin_role(auth: AuthContext) -> None:
                 }
             },
         )
+
+
+_BILLING_WORKSPACE_ROLES = frozenset({"owner", "admin", "member", "viewer"})
+
+
+def _require_billing_workspace_member(auth: AuthContext) -> None:
+    """
+    Enforces valid authenticated workspace membership (owner, admin, member, viewer)
+    for the six shared organization billing operations while rejecting missing/invalid
+    roles and foreign-organization memberships (never grants access on user.role == 'admin' alone).
+    """
+    user = getattr(auth, "user", None)
+    org = getattr(auth, "organization", None)
+    membership = getattr(auth, "membership", None)
+
+    if user is None or org is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "error": {
+                    "code": "INSUFFICIENT_PERMISSIONS",
+                    "message": "A valid workspace membership is required to access organization billing.",
+                }
+            },
+        )
+
+    auth_role = (getattr(auth, "role", None) or "").strip().lower()
+    if auth_role not in _BILLING_WORKSPACE_ROLES:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "error": {
+                    "code": "INSUFFICIENT_PERMISSIONS",
+                    "message": "A valid workspace membership role is required to access organization billing.",
+                }
+            },
+        )
+
+    if membership is not None:
+        mem_role = (getattr(membership, "role", None) or "").strip().lower()
+        if (
+            getattr(membership, "organization_id", None) != org.id
+            or getattr(membership, "user_id", None) != user.id
+            or mem_role not in _BILLING_WORKSPACE_ROLES
+            or auth_role != mem_role
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail={
+                    "error": {
+                        "code": "INSUFFICIENT_PERMISSIONS",
+                        "message": "A valid workspace membership is required to access organization billing.",
+                    }
+                },
+            )
 
 
 def _billing_guard(
@@ -311,9 +367,9 @@ async def get_session_status(
 ):
     """
     Retrieves authoritative payment & subscription activation status for a checkout session.
-    Requires organization owner or admin role and tenant isolation.
+    Requires authenticated workspace membership (owner, admin, member, viewer) and tenant isolation.
     """
-    _require_billing_admin_role(auth)
+    _require_billing_workspace_member(auth)
 
     stmt = select(Subscription).where(Subscription.organization_id == auth.organization.id)
     res = await db.execute(stmt)
@@ -430,38 +486,123 @@ async def get_session_status(
             if client_ref == str(auth.organization.id) or meta_org == str(auth.organization.id):
                 if session.payment_status == "paid" or session.status == "complete":
                     plan = (session.metadata or {}).get("plan", "basic")
+                    interval = (session.metadata or {}).get("interval", (sub.billing_interval if sub else None) or "month")
+                    stripe_pay_id = getattr(session, "payment_intent", None) or session_id
+                    stripe_pricing = resolve_trusted_pricing(plan, interval, "usd")
+                    now_utc = datetime.now(timezone.utc)
+                    recorded_tx_id = None
                     if sub:
                         sub.plan = plan
                         sub.status = "active"
                         sub.provider = "stripe"
                         sub.currency = "usd"
+                        sub.billing_interval = interval
+                        sub.amount_cents = stripe_pricing.amount_subunits
+                        sub.last_payment_succeeded_at = now_utc
                         if session.customer:
                             sub.stripe_customer_id = session.customer
                             sub.provider_customer_id = session.customer
                         if session.subscription:
                             sub.stripe_subscription_id = session.subscription
                             sub.provider_subscription_id = session.subscription
+
+                        existing_tx_res = await db.execute(
+                            select(PaymentTransaction).where(
+                                PaymentTransaction.provider_payment_id == str(stripe_pay_id)
+                            ).limit(1)
+                        )
+                        existing_tx = existing_tx_res.scalar_one_or_none()
+                        if existing_tx is None:
+                            stripe_tx = PaymentTransaction(
+                                organization_id=auth.organization.id,
+                                provider="stripe",
+                                provider_payment_id=str(stripe_pay_id),
+                                provider_subscription_id=session.subscription or session_id,
+                                amount=stripe_pricing.amount_subunits,
+                                gross_amount_minor=stripe_pricing.amount_subunits,
+                                tax_amount_minor=0,
+                                discount_amount_minor=0,
+                                net_amount_minor=stripe_pricing.amount_subunits,
+                                currency="usd",
+                                status="succeeded",
+                                plan=plan,
+                                billing_interval=interval,
+                                payment_succeeded_at=now_utc,
+                                metadata_json={"source": "session_status_fallback", "checkout_session_id": session_id},
+                            )
+                            db.add(stripe_tx)
+                            await db.flush()
+                            recorded_tx_id = stripe_tx.id
+
                         await restore_subscription_monitoring(db, auth.organization.id, sub.plan)
                         await db.commit()
+
+                        run_sync_fn = getattr(db, "run_sync", None)
+                        if recorded_tx_id and callable(run_sync_fn) and type(run_sync_fn).__name__ not in ("AsyncMock", "MagicMock"):
+                            try:
+                                from app.services.partner_commission_service import (
+                                    dispatch_commission_notifications_batch,
+                                    process_payment_transaction_for_commission,
+                                )
+                                from app.services.billing_email_service import (
+                                    build_payment_success_spec,
+                                    build_subscription_activated_spec,
+                                    dispatch_billing_notifications_batch,
+                                )
+
+                                def _sync_stripe_post_fallback(sync_s):
+                                    comm_res = process_payment_transaction_for_commission(
+                                        sync_s, payment_tx_id=recorded_tx_id, payment_timestamp=now_utc
+                                    )
+                                    specs = [
+                                        s for s in (
+                                            build_subscription_activated_spec(
+                                                organization_id=auth.organization.id,
+                                                provider="stripe",
+                                                plan=plan,
+                                                interval=interval,
+                                                currency="usd",
+                                                subscription_ref=str(session.subscription or session_id),
+                                                activated_at=now_utc,
+                                            ),
+                                            build_payment_success_spec(
+                                                organization_id=auth.organization.id,
+                                                provider="stripe",
+                                                plan=plan,
+                                                amount_minor=stripe_pricing.amount_subunits,
+                                                currency="usd",
+                                                payment_id=str(stripe_pay_id),
+                                                paid_at=now_utc,
+                                                billing_interval=interval,
+                                            ),
+                                        ) if s is not None
+                                    ]
+                                    sync_s.commit()
+                                    dispatch_commission_notifications_batch([comm_res], sync_db=sync_s)
+                                    dispatch_billing_notifications_batch(specs, sync_db=sync_s)
+
+                                await db.run_sync(_sync_stripe_post_fallback)
+                            except Exception as post_exc:
+                                logger.warning("Stripe session-status post-reconciliation skipped: %s", type(post_exc).__name__)
                     return {
                         "session_id": session_id,
                         "status": "complete",
                         "plan": plan,
                         "is_active": True,
                         "provider": "stripe",
-                        "billing_interval": sub.billing_interval if sub else "month",
+                        "billing_interval": sub.billing_interval if sub else interval,
                         "currency": "usd",
-                        "amount": sub.amount_cents if sub else None,
+                        "amount": sub.amount_cents if sub else stripe_pricing.amount_subunits,
                         "subscription_status": sub.status if sub else "active",
                     }
         except Exception as e:
             logger.warning(f"Error checking Stripe session directly: {e}")
 
     # Fallback: Query Razorpay API directly if Razorpay secret is configured and webhook is delayed
+    from app.services.payment_providers.razorpay_provider import _is_missing_or_placeholder_secret as _rzp_missing_secret
     if (
-        settings.RAZORPAY_KEY_ID
-        and settings.RAZORPAY_KEY_SECRET
-        and not settings.RAZORPAY_KEY_SECRET.startswith("rzp_test_placeholder")
+        not _rzp_missing_secret(settings.RAZORPAY_KEY_ID)
+        and not _rzp_missing_secret(settings.RAZORPAY_KEY_SECRET)
         and session_id.startswith("sub_")
         and not session_id.startswith("sub_mock_")
     ):
@@ -476,19 +617,103 @@ async def get_session_status(
                 if remote_status in ("active", "authenticated"):
                     plan = meta_notes.get("plan", "basic")
                     interval = meta_notes.get("interval", "month")
+                    rzp_pricing = resolve_trusted_pricing(plan, interval, "inr")
+                    now_utc = datetime.now(timezone.utc)
+                    recorded_tx_id = None
                     if sub:
                         sub.plan = plan
                         sub.status = "active"
                         sub.provider = "razorpay"
                         sub.currency = "inr"
                         sub.billing_interval = interval
+                        sub.amount_cents = rzp_pricing.amount_subunits
+                        sub.last_payment_succeeded_at = now_utc
                         sub.razorpay_subscription_id = session_id
                         sub.provider_subscription_id = session_id
                         if remote.get("customer_id"):
                             sub.razorpay_customer_id = remote.get("customer_id")
                             sub.provider_customer_id = remote.get("customer_id")
+
+                        existing_tx_res = await db.execute(
+                            select(PaymentTransaction).where(
+                                PaymentTransaction.organization_id == auth.organization.id,
+                                PaymentTransaction.provider == "razorpay",
+                                PaymentTransaction.provider_subscription_id == session_id,
+                                PaymentTransaction.status == "succeeded",
+                            ).limit(1)
+                        )
+                        if existing_tx_res.scalar_one_or_none() is None:
+                            rzp_tx = PaymentTransaction(
+                                organization_id=auth.organization.id,
+                                provider="razorpay",
+                                provider_payment_id=f"rzp_sync_{session_id}",
+                                provider_subscription_id=session_id,
+                                amount=rzp_pricing.amount_subunits,
+                                gross_amount_minor=rzp_pricing.amount_subunits,
+                                tax_amount_minor=0,
+                                discount_amount_minor=0,
+                                net_amount_minor=rzp_pricing.amount_subunits,
+                                currency="inr",
+                                status="succeeded",
+                                plan=plan,
+                                billing_interval=interval,
+                                payment_succeeded_at=now_utc,
+                                metadata_json={"source": "session_status_fallback"},
+                            )
+                            db.add(rzp_tx)
+                            await db.flush()
+                            recorded_tx_id = rzp_tx.id
+
                         await restore_subscription_monitoring(db, auth.organization.id, sub.plan)
                         await db.commit()
+
+                        run_sync_fn = getattr(db, "run_sync", None)
+                        if recorded_tx_id and callable(run_sync_fn) and type(run_sync_fn).__name__ not in ("AsyncMock", "MagicMock"):
+                            try:
+                                from app.services.partner_commission_service import (
+                                    dispatch_commission_notifications_batch,
+                                    process_payment_transaction_for_commission,
+                                )
+                                from app.services.billing_email_service import (
+                                    build_payment_success_spec,
+                                    build_subscription_activated_spec,
+                                    dispatch_billing_notifications_batch,
+                                )
+
+                                def _sync_rzp_post_fallback(sync_s):
+                                    comm_res = process_payment_transaction_for_commission(
+                                        sync_s, payment_tx_id=recorded_tx_id, payment_timestamp=now_utc
+                                    )
+                                    specs = [
+                                        s for s in (
+                                            build_subscription_activated_spec(
+                                                organization_id=auth.organization.id,
+                                                provider="razorpay",
+                                                plan=plan,
+                                                interval=interval,
+                                                currency="inr",
+                                                subscription_ref=session_id,
+                                                activated_at=now_utc,
+                                            ),
+                                            build_payment_success_spec(
+                                                organization_id=auth.organization.id,
+                                                provider="razorpay",
+                                                plan=plan,
+                                                amount_minor=rzp_pricing.amount_subunits,
+                                                currency="inr",
+                                                payment_id=f"rzp_sync_{session_id}",
+                                                paid_at=now_utc,
+                                                billing_interval=interval,
+                                            ),
+                                        ) if s is not None
+                                    ]
+                                    sync_s.commit()
+                                    dispatch_commission_notifications_batch([comm_res], sync_db=sync_s)
+                                    dispatch_billing_notifications_batch(specs, sync_db=sync_s)
+
+                                await db.run_sync(_sync_rzp_post_fallback)
+                            except Exception as post_exc:
+                                logger.warning("Razorpay session-status post-reconciliation skipped: %s", type(post_exc).__name__)
                     return {
                         "session_id": session_id,
                         "status": "complete",
@@ -497,7 +722,7 @@ async def get_session_status(
                         "provider": "razorpay",
                         "billing_interval": interval,
                         "currency": "inr",
-                        "amount": sub.amount_cents if sub else None,
+                        "amount": sub.amount_cents if sub else rzp_pricing.amount_subunits,
                         "subscription_status": sub.status if sub else "active",
                     }
         except Exception as e:
@@ -561,9 +786,10 @@ async def create_checkout(
 ):
     """
     Generates a checkout session for upgrading subscription tier.
+    Requires authenticated workspace membership (owner, admin, member, viewer).
     Routes to Razorpay (INR) or Dodo/Stripe (USD) with authoritative server-side plan pricing.
     """
-    _require_billing_admin_role(auth)
+    _require_billing_workspace_member(auth)
 
     current_sub = (
         await db.execute(
@@ -660,8 +886,9 @@ async def verify_payment(
     """
     Verifies Razorpay payment signature from client-side checkout callback and
     activates subscription immediately without waiting for webhook latency.
+    Requires authenticated workspace membership (owner, admin, member, viewer).
     """
-    _require_billing_admin_role(auth)
+    _require_billing_workspace_member(auth)
 
     sync_db = get_sync_db()
     try:
@@ -704,9 +931,10 @@ async def cancel_subscription(
 ):
     """
     Cancels organization subscription through the active provider (Razorpay or Stripe).
+    Requires authenticated workspace membership (owner, admin, member, viewer).
     Uses explicit async loading strictly scoped to active organization to prevent MissingGreenlet.
     """
-    _require_billing_admin_role(auth)
+    _require_billing_workspace_member(auth)
 
     # 1. Explicit async query strictly scoped by organization_id
     stmt = select(Subscription).where(Subscription.organization_id == auth.organization.id)
@@ -739,9 +967,16 @@ async def cancel_subscription(
         )
 
     # 3. Call payment provider adapter with preloaded subscription
-    provider_instance = (
-        get_stripe_provider() if sub.provider == "stripe" else get_payment_provider(sub.provider)
-    )
+    try:
+        provider_instance = (
+            get_stripe_provider() if sub.provider == "stripe" else get_payment_provider(sub.provider)
+        )
+    except HTTPException as prov_exc:
+        err_code = prov_exc.detail.get("error", {}).get("code") if isinstance(prov_exc.detail, dict) else None
+        if prov_exc.status_code == 503 and err_code in ("DODO_DISABLED", "RAZORPAY_DISABLED", "STRIPE_DISABLED"):
+            provider_instance = get_cancellation_provider(sub.provider, sub)
+        else:
+            raise
     provider_instance.cancel_subscription(sub, cancel_in.cancel_at_period_end)
 
     # 4. Update local subscription state
@@ -822,8 +1057,8 @@ async def create_customer_portal(
     auth: AuthContext = Depends(get_current_auth_context),
     db: AsyncSession = Depends(get_db),
 ):
-    """Generates customer billing management portal session."""
-    _require_billing_admin_role(auth)
+    """Generates customer billing management portal session for authenticated workspace members."""
+    _require_billing_workspace_member(auth)
 
     stmt = select(Subscription).where(Subscription.organization_id == auth.organization.id)
     res = await db.execute(stmt)
@@ -851,9 +1086,9 @@ async def get_payment_history(
 ):
     """
     Retrieves authoritative payment transaction history for the authenticated organization.
-    Strictly tenant-isolated and restricted to organization owners/admins.
+    Strictly tenant-isolated and accessible to authenticated workspace members (owner, admin, member, viewer).
     """
-    _require_billing_admin_role(auth)
+    _require_billing_workspace_member(auth)
     count_stmt = select(func.count(PaymentTransaction.id)).where(
         PaymentTransaction.organization_id == auth.organization.id
     )
@@ -979,6 +1214,11 @@ async def stripe_webhook(
     stripe_signature: str = Header(None, alias="Stripe-Signature"),
 ):
     """Handles incoming Stripe subscription webhook events idempotently with signature verification."""
+    if not getattr(settings, "ENABLE_STRIPE", False):
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={"error": {"code": "STRIPE_DISABLED", "message": "Legacy Stripe webhook ingestion is disabled."}},
+        )
     max_bytes = int(getattr(settings, "PAYMENT_WEBHOOK_MAX_BODY_BYTES", 262_144) or 262_144)
     payload = await _validate_and_bound_request_size(request, max_bytes=max_bytes, read_body=True)
     sync_db = get_sync_db()

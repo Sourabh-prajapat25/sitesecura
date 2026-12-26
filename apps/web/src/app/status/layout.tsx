@@ -8,7 +8,7 @@ export const metadata: Metadata = buildSocialMetadata({
   description:
     "Check real-time operational status, scanner availability, API response health, and scheduled maintenance for SiteSecura cybersecurity services.",
   path: "/status",
-  preset: "monitoring",
+  preset: "status",
   absoluteTitle: true,
 });
 

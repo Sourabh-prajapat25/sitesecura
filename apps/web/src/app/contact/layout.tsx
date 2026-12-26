@@ -7,7 +7,7 @@ export const metadata: Metadata = buildSocialMetadata({
   description:
     "Contact SiteSecura for product questions, technical support, agency enquiries and business collaborations. SiteSecura is based in Indore, Madhya Pradesh, India.",
   path: "/contact",
-  preset: "default",
+  preset: "company",
   absoluteTitle: true,
   twitterDescription:
     "Contact SiteSecura for product questions, technical support, agency enquiries and business collaborations.",

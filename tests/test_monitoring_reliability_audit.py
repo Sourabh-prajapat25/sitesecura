@@ -211,11 +211,10 @@ def test_01_enable_monitoring():
     assert data["execution_state"] == "idle"
     assert data["next_run_at"] is not None
 
-    # Verify next_run_at is ~7 days in the future
+    # Verify next_run_at is immediately due for prompt initial baseline scan
     next_run = to_utc(data["next_run_at"])
     now = datetime.now(timezone.utc)
-    diff_days = (next_run - now).total_seconds() / 86400
-    assert 6.9 < diff_days < 7.1
+    assert next_run <= now + timedelta(seconds=5)
 
 
 # =========================================================================
@@ -252,8 +251,10 @@ def test_02_due_monitoring_detection():
         sched_res = schedule_monitored_scans_task()
 
     assert sched_res["scheduled_count"] >= 1
-    assert mock_delay.call_args[0][0] == str(site_id)
-    assert len(mock_delay.call_args[0]) >= 2  # Verifies execution_id is passed to Celery task
+    dispatched_ids = [call[0][0] for call in mock_delay.call_args_list]
+    assert str(site_id) in dispatched_ids
+    matched_call = next(call for call in mock_delay.call_args_list if call[0][0] == str(site_id))
+    assert len(matched_call[0]) >= 2  # Verifies execution_id is passed to Celery task
 
     # Verify claim state in database
     with TestSyncSessionLocal() as sync_db:

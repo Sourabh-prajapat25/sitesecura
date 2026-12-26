@@ -3,19 +3,20 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { LegalPageLayout, LegalCallout, TocItem } from "@/components/legal/LegalPageLayout";
 import { LEGAL_CONFIG } from "@/lib/legal-config";
+import { buildSocialMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildSocialMetadata({
   title: "Subprocessors & Third-Party Services | SiteSecura",
   description:
     "Third-party services used to support SiteSecura authentication, payments, infrastructure and platform functionality.",
+  path: "/subprocessors",
+  preset: "trust",
+  absoluteTitle: true,
   robots: {
     index: true,
     follow: true,
   },
-  alternates: {
-    canonical: "/subprocessors",
-  },
-};
+});
 
 const TOC: TocItem[] = [
   { id: "what-is-a-subprocessor", title: "1. What is a Subprocessor?" },

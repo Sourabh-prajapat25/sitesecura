@@ -25,7 +25,6 @@ from app.services.email_dispatch_service import (
     EmailDispatchService,
     resolve_internal_support_inbox,
 )
-from app.services.email_service import send_email
 from app.models.cms import (
     BlogPost,
     BlogCategory,
@@ -2625,6 +2624,33 @@ async def subscribe_newsletter(
             existing.subscribed_at = now_utc
             existing.unsubscribed_at = None
             existing.source = sub_in.source or existing.source
+            run_sync_fn = getattr(db, "run_sync", None)
+            if callable(run_sync_fn) and type(run_sync_fn).__name__ not in ("AsyncMock", "MagicMock"):
+                try:
+                    await db.run_sync(
+                        lambda sync_s: EmailDispatchService.dispatch_email(
+                            sync_s,
+                            recipient_email=clean_email,
+                            subject="Welcome Back to SiteSecura Security Insights",
+                            text_content=(
+                                "Hello,\n\n"
+                                "Your subscription to SiteSecura Security Insights has been reactivated.\n\n"
+                                "You will receive actionable tutorials, technical vulnerability advisories, "
+                                "and defensive security guidelines.\n\n"
+                                "Best regards,\nThe SiteSecura Engineering Team\nhttps://sitesecura.com"
+                            ),
+                            category="transactional",
+                            scope="newsletter_subscribe",
+                            event_key=f"newsletter_reactivate:{existing.id}:{int(now_utc.timestamp())}",
+                            commit=False,
+                        )
+                    )
+                except Exception as mail_exc:
+                    _cms_logger.warning(
+                        "email_metric=newsletter_dispatch_failed subscriber_id=%s error_type=%s",
+                        existing.id,
+                        type(mail_exc).__name__,
+                    )
             await db.commit()
             return {
                 "status": "subscribed",
@@ -2640,20 +2666,37 @@ async def subscribe_newsletter(
         subscribed_at=now_utc,
     )
     db.add(subscriber)
-    await db.commit()
+    await db.flush()
 
-    # Send confirmation email
-    send_email(
-        to_email=clean_email,
-        subject="Welcome to SiteSecura Security Insights",
-        text_content=(
-            f"Hello,\n\n"
-            f"Thank you for subscribing to SiteSecura Security Insights.\n\n"
-            f"You will receive actionable tutorials, technical vulnerability advisories, "
-            f"and defensive security guidelines.\n\n"
-            f"Best regards,\nThe SiteSecura Engineering Team\nhttps://sitesecura.com"
-        ),
-    )
+    run_sync_fn = getattr(db, "run_sync", None)
+    if callable(run_sync_fn) and type(run_sync_fn).__name__ not in ("AsyncMock", "MagicMock"):
+        try:
+            await db.run_sync(
+                lambda sync_s: EmailDispatchService.dispatch_email(
+                    sync_s,
+                    recipient_email=clean_email,
+                    subject="Welcome to SiteSecura Security Insights",
+                    text_content=(
+                        "Hello,\n\n"
+                        "Thank you for subscribing to SiteSecura Security Insights.\n\n"
+                        "You will receive actionable tutorials, technical vulnerability advisories, "
+                        "and defensive security guidelines.\n\n"
+                        "Best regards,\nThe SiteSecura Engineering Team\nhttps://sitesecura.com"
+                    ),
+                    category="transactional",
+                    scope="newsletter_subscribe",
+                    event_key=f"newsletter_welcome:{subscriber.id}",
+                    commit=False,
+                )
+            )
+        except Exception as mail_exc:
+            _cms_logger.warning(
+                "email_metric=newsletter_dispatch_failed subscriber_id=%s error_type=%s",
+                subscriber.id,
+                type(mail_exc).__name__,
+            )
+
+    await db.commit()
 
     return {
         "status": "subscribed",

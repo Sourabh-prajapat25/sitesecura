@@ -11,7 +11,7 @@ import { GLOSSARY_TERMS } from "@/data/glossaryData";
 
 export function generateMetadata(): Metadata {
   return buildSocialMetadata({
-    title: "Cybersecurity Glossary: Website Security Terms Explained | SiteSecura",
+    title: "Cybersecurity Glossary: Website Security Terms | SiteSecura",
     description:
       "Understand website security and cybersecurity terminology with the SiteSecura glossary. Explore SSL, TLS, DNS, CSP, HSTS, SPF, DKIM, DMARC and more.",
     path: "/glossary",
@@ -77,10 +77,27 @@ export default function GlossaryPage() {
     numberOfItems: GLOSSARY_TERMS.length,
   };
 
+  const definedTermSetSchema = {
+    "@context": "https://schema.org",
+    "@type": "DefinedTermSet",
+    name: "SiteSecura Website Security & Cybersecurity Glossary",
+    description:
+      "Concise technical definitions covering SSL/TLS, HTTPS, HTTP security headers, DNS, email authentication (SPF, DKIM, DMARC), and cookie attributes.",
+    url: `${siteUrl}/glossary`,
+    hasDefinedTerm: GLOSSARY_TERMS.map((item) => ({
+      "@type": "DefinedTerm",
+      name: item.term,
+      description: item.shortDefinition,
+      url: `${siteUrl}/glossary#${item.id}`,
+      inDefinedTermSet: `${siteUrl}/glossary`,
+    })),
+  };
+
   return (
     <div className="min-h-screen bg-slate-50/70 flex flex-col justify-between">
       <JsonLd data={breadcrumbSchema} />
       <JsonLd data={collectionSchema} />
+      <JsonLd data={definedTermSetSchema} />
       <Navbar />
 
       <main className="flex-1 py-12 sm:py-16 lg:py-20">

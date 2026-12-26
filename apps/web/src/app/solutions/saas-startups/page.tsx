@@ -147,7 +147,7 @@ const SAAS_STEPS = [
     step: 3,
     title: "Automate Daily Monitoring",
     description:
-      "Enable daily automated scans with email notifications. If a deployment causes a header regression or certificate issue, you know within minutes.",
+      "Enable daily automated scans with email notifications. If a deployment introduces a header regression or score drop, our worker emails you right after the scheduled scan finishes.",
   },
   {
     step: 4,

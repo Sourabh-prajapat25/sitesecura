@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { buildSocialMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = buildSocialMetadata({
+const blogLayoutMetadata = buildSocialMetadata({
   title: "Website Security Blog & Practical Guides",
   description:
     "Practical website security guides, SSL and HTTPS explanations, HTTP security header tutorials, and DNS and email security advice from SiteSecura.",
@@ -13,6 +13,14 @@ export const metadata: Metadata = buildSocialMetadata({
     follow: true,
   },
 });
+
+export const metadata: Metadata = {
+  ...blogLayoutMetadata,
+  title: {
+    default: "Website Security Blog & Practical Guides | SiteSecura",
+    template: "%s | SiteSecura",
+  },
+};
 
 export default function BlogLayout({
   children,

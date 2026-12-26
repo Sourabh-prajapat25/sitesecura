@@ -18,6 +18,7 @@ class UserResponse(BaseModel):
     email: str
     name: Optional[str] = None
     role: str
+    membership_role: Optional[str] = None
     organization_id: Optional[uuid.UUID] = None
     avatar_url: Optional[str] = None
     is_active: bool

@@ -37,6 +37,7 @@ import {
   toggleNotificationDraftKey,
 } from "@/lib/notificationPreferences";
 import { useAuth } from "@/components/auth/AuthProvider";
+import { canManageWorkspace, getWorkspaceRoleLabel } from "@/lib/permissions";
 import type { NotificationPreferences, Organization, UserProfile } from "@/types";
 
 type SettingsSection =
@@ -53,7 +54,7 @@ interface NavItem {
 }
 
 export default function SettingsPage() {
-  const { isAuthenticated, loading: authLoading, user, plan, isEmailVerified, refreshProfile } =
+  const { isAuthenticated, loading: authLoading, user, plan, membershipRole, isEmailVerified, refreshProfile } =
     useAuth();
   const { theme, setTheme } = useTheme();
 
@@ -92,7 +93,11 @@ export default function SettingsPage() {
       const load = async () => {
         try {
           const res = await api.getCurrentUser();
-          setProfile(res.user);
+          const hydratedUser = {
+            ...res.user,
+            membership_role: res.membership_role ?? res.user.membership_role ?? null,
+          };
+          setProfile(hydratedUser);
           setOrg(res.organization);
           setName(res.user.name || "");
           setOrgName(res.organization.name || "");
@@ -114,10 +119,7 @@ export default function SettingsPage() {
     }
   }, []);
 
-  const canRenameOrg =
-    !profile?.role ||
-    ["owner", "admin"].includes((profile.role || "").toLowerCase()) ||
-    Boolean(org?.owner_id && profile?.id && org.owner_id === profile.id);
+  const canRenameOrg = canManageWorkspace(profile, membershipRole);
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -138,7 +140,10 @@ export default function SettingsPage() {
         payload.organization_name = orgName.trim();
       }
       const res = await api.updateProfile(payload);
-      setProfile(res.user);
+      setProfile({
+        ...res.user,
+        membership_role: res.membership_role ?? res.user.membership_role ?? profile?.membership_role ?? null,
+      });
       setOrg(res.organization);
       setName(res.user.name || "");
       setOrgName(res.organization.name || "");
@@ -307,7 +312,7 @@ export default function SettingsPage() {
                     </div>
                   </div>
                   <span className="px-2.5 py-1 rounded-full border border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)] text-[11px] font-semibold uppercase text-[var(--dashboard-text-secondary)]">
-                    {profile?.role || "Member"}
+                    {getWorkspaceRoleLabel(profile, membershipRole)}
                   </span>
                 </div>
 

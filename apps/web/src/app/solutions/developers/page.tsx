@@ -321,7 +321,7 @@ export default function DevelopersSolutionsPage() {
                 <div>HTTP/2 200 OK</div>
                 <div>server: cloudflare</div>
                 <div>strict-transport-security: max-age=31536000; includeSubDomains; preload</div>
-                <div className="text-amber-400 font-bold">content-security-policy: [MISSING] — Score deducted (-10 pts)</div>
+                <div className="text-amber-400 font-bold">content-security-policy: [MISSING] — Score deducted (-8 pts)</div>
                 <div>x-content-type-options: nosniff</div>
                 <div>x-frame-options: DENY</div>
                 <div>referrer-policy: strict-origin-when-cross-origin</div>

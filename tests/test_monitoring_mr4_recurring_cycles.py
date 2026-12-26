@@ -244,21 +244,24 @@ def test_mr4_recurring_multi_cycle_continuity_after_create_failure_and_recovery(
     with TestSyncSessionLocal() as db:
         mon0 = db.execute(select(Monitoring).where(Monitoring.website_id == site_id)).scalar_one()
         next_c1 = to_utc(mon0.next_run_at)
-        assert next_c1 > datetime.now(timezone.utc)
-
-    # Tick BEFORE due time: must NOT dispatch early
-    early_sched, early_q, _ = _dispatch_and_execute_cycle(next_c1 - timedelta(hours=12))
-    assert early_sched["scheduled_count"] == 0
-    assert early_q == []
+        assert next_c1 <= datetime.now(timezone.utc) + timedelta(seconds=5)
 
     # ------------------------------------------------------------------
-    # CYCLE 1: First scheduled scan completes and advances next_run_at
+    # CYCLE 1: Newly enabled website dispatches initial baseline promptly and advances next_run_at
     # ------------------------------------------------------------------
-    t_c1 = next_c1 + timedelta(minutes=1)
+    t_c1 = datetime.now(timezone.utc) + timedelta(seconds=10)
     sched1, q1, res1 = _dispatch_and_execute_cycle(t_c1)
     assert sched1["scheduled_count"] == 1
     assert [args[0] for args, _ in q1] == [str(site_id)]
     assert res1[0]["status"] == "success"
+
+    # Tick BEFORE due time of Cycle 2: must NOT dispatch early
+    with TestSyncSessionLocal() as db:
+        m1_check = db.execute(select(Monitoring).where(Monitoring.website_id == site_id)).scalar_one()
+        next_c2_check = to_utc(m1_check.next_run_at)
+    early_sched, early_q, _ = _dispatch_and_execute_cycle(next_c2_check - timedelta(hours=12))
+    assert early_sched["scheduled_count"] == 0
+    assert early_q == []
 
     # Duplicate immediate scheduler tick creates ZERO extra scans
     dup_sched, dup_q, _ = _dispatch_and_execute_cycle(t_c1 + timedelta(seconds=30))
