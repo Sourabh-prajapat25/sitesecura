@@ -539,9 +539,19 @@ def test_production_rejects_mock_checkout_sessions(monkeypatch):
 
 
 def test_stripe_webhook_rejects_invalid_signature(monkeypatch):
-    """Stripe webhook endpoint must reject payloads with invalid signature with HTTP 400."""
-    monkeypatch.setattr(settings, "STRIPE_WEBHOOK_SECRET", "whsec_live_secret_for_validation")
+    """Stripe webhook endpoint must reject when disabled (503) and reject invalid signature when enabled (400)."""
     client = TestClient(app)
+
+    monkeypatch.setattr(settings, "ENABLE_STRIPE", False)
+    res_disabled = client.post(
+        "/api/v1/billing/webhooks/stripe",
+        content=b'{"id": "evt_test", "type": "checkout.session.completed"}',
+        headers={"Stripe-Signature": "t=1700000000,v1=invalid_signature_hash"},
+    )
+    assert res_disabled.status_code == 503
+
+    monkeypatch.setattr(settings, "ENABLE_STRIPE", True)
+    monkeypatch.setattr(settings, "STRIPE_WEBHOOK_SECRET", "whsec_live_secret_for_validation")
     res = client.post(
         "/api/v1/billing/webhooks/stripe",
         content=b'{"id": "evt_test", "type": "checkout.session.completed"}',

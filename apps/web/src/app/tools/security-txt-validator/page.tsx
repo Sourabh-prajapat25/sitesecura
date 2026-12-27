@@ -37,7 +37,7 @@ export const metadata: Metadata = buildSocialMetadata({
   description:
     "Validate website security.txt files against RFC 9116 standards. Check mandatory Contact and Expires directives, verify PGP keys, and detect syntax errors.",
   path: "/tools/security-txt-validator",
-  preset: "scanner",
+  preset: "tools",
   absoluteTitle: true,
 });
 
@@ -891,7 +891,7 @@ Hiring: https://example.com/careers/security`}</pre>
             </h2>
 
             <p className="text-base text-slate-600 max-w-2xl mx-auto leading-relaxed">
-              Don&apos;t stop at security disclosure files. SiteSecura evaluates SSL/TLS certificates, HTTP security headers, DNS configurations, exposed administration panels, and open attack vectors in seconds.
+              Don&apos;t stop at security disclosure files. SiteSecura passively evaluates SSL/TLS certificates, HTTP security headers, DNS, SPF/DMARC, server banners, and cookie attributes in seconds.
             </p>
 
             <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
@@ -903,7 +903,7 @@ Hiring: https://example.com/careers/security`}</pre>
                 <ArrowRight className="w-4 h-4" />
               </Link>
               <Link
-                href="/resources"
+                href="/tools"
                 className="w-full sm:w-auto px-8 py-3.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-2xl font-bold text-sm transition-all shadow-xs inline-flex items-center justify-center gap-2"
               >
                 <span>Browse All Defensive Tools</span>

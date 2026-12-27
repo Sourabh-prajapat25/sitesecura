@@ -29,11 +29,11 @@ import {
 } from "@/components/tools/ToolFaqAccordion";
 
 export const metadata: Metadata = buildSocialMetadata({
-  title: "SSL Certificate Checker - Check SSL Validity & Expiry | SiteSecura",
+  title: "SSL Certificate Checker & Expiry Audit | SiteSecura",
   description:
     "Check SSL/TLS certificate validity, expiration countdown, issuer CA chain, SAN hostnames, and negotiated TLS 1.2 or 1.3 protocol on port 443 with SiteSecura.",
   path: "/tools/ssl-checker",
-  preset: "scanner",
+  preset: "tools",
   absoluteTitle: true,
   robots: {
     index: true,

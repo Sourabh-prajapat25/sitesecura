@@ -55,7 +55,7 @@ export function generateMetadata(): Metadata {
     description:
       "Earn 50% commission on first eligible payments and 20% recurring lifetime commission by offering SiteSecura website security monitoring to your agency clients.",
     path: "/partners",
-    preset: "pricing",
+    preset: "partners",
     absoluteTitle: true,
     keywords: [
       "website security partner program",
@@ -625,10 +625,18 @@ export default function AgencyPartnerProgramPage() {
                 <p className="text-sm text-[#526078]">
                   Already a partner?{" "}
                   <Link
-                    href="/partner/dashboard"
+                    href="/login?redirect=%2Fpartner%2Fdashboard"
+                    rel="nofollow"
                     className="font-semibold text-[#1264E8] hover:text-[#0E52C4] underline underline-offset-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1264E8] rounded px-1"
                   >
                     Access your Partner Dashboard.
+                  </Link>{" "}
+                  <span className="mx-1 text-slate-300" aria-hidden="true">|</span>{" "}
+                  <Link
+                    href="/docs/agency/team-roles-and-whitelabeling"
+                    className="font-semibold text-[#1264E8] hover:text-[#0E52C4] underline underline-offset-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1264E8] rounded px-1"
+                  >
+                    Agency White-Label Docs
                   </Link>
                 </p>
               </div>

@@ -174,7 +174,7 @@ export function SecurityPostureTrend({
                     ? `${opt.days}-day scan history requires an upgraded plan`
                     : `Show last ${opt.days} days`
                 }
-                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--dashboard-focus-ring)] ${
+                className={`inline-flex items-center justify-center gap-1 min-h-[36px] sm:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--dashboard-focus-ring)] ${
                   active
                     ? "bg-[var(--dashboard-primary)] text-white shadow-xs"
                     : locked
@@ -221,7 +221,7 @@ export function SecurityPostureTrend({
               <button
                 type="button"
                 onClick={onRunFirstScan}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[var(--dashboard-primary)] hover:bg-[var(--dashboard-primary-hover)] text-white text-xs font-semibold transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--dashboard-focus-ring)]"
+                className="inline-flex items-center gap-1.5 min-h-[40px] px-4 py-2 rounded-xl bg-[var(--dashboard-primary)] hover:bg-[var(--dashboard-primary-hover)] text-white text-xs font-semibold transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--dashboard-focus-ring)]"
               >
                 <Play className="w-3.5 h-3.5" aria-hidden="true" />
                 Run your first scan

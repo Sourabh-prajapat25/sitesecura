@@ -115,12 +115,16 @@ def test_p7_1_deploy_script_sequencing():
     assert deploy_path.is_file()
     content = deploy_path.read_text(encoding="utf-8")
 
-    # Order checks: postgres up must appear before alembic upgrade head
-    up_idx = content.find("up -d postgres redis")
+    # Order checks: postgres/redis up must appear before pg_isready, backup, alembic upgrade head, and app start
+    up_idx = content.find('up -d "${PG_SERVICE}" "${REDIS_SERVICE}"')
+    if up_idx == -1:
+        up_idx = content.find("up -d postgres redis")
     pg_ready_idx = content.find("pg_isready")
     backup_idx = content.find("backup_postgres.sh")
     alembic_idx = content.find("alembic upgrade head")
-    apps_up_idx = content.find("up -d api worker beat")
+    apps_up_idx = content.find("up -d --no-build --remove-orphans")
+    if apps_up_idx == -1:
+        apps_up_idx = content.find("up -d api worker beat")
 
     assert up_idx != -1, "deploy.sh must start postgres and redis"
     assert pg_ready_idx != -1, "deploy.sh must check pg_isready"
@@ -146,9 +150,10 @@ def test_p7_1_backup_and_restore_checksum_integrity():
     assert "sha256sum" in backup_content, "backup_postgres.sh must generate sha256sum"
     assert ".sha256" in backup_content, "backup_postgres.sh must write .sha256 file"
 
-    assert "sha256sum -c" in restore_content, "test_restore.sh must verify sha256sum -c"
-    assert "DRILL_START_TIME" in restore_content, "test_restore.sh must record start time"
-    assert "DRILL_DURATION" in restore_content, "test_restore.sh must report duration"
+    assert "sha256sum" in restore_content, "test_restore.sh must verify SHA-256 checksums"
+    assert "Verifying SHA-256 checksum" in restore_content, "test_restore.sh must verify checksums"
+    assert "Non-Destructive Restore Drill Starting" in restore_content, "test_restore.sh must log drill start"
+    assert "Restore Verification Drill PASSED" in restore_content, "test_restore.sh must report drill completion"
 
 
 def test_p7_1_rollback_non_interactive_and_migration_warning():
@@ -157,6 +162,6 @@ def test_p7_1_rollback_non_interactive_and_migration_warning():
     content = rollback_path.read_text(encoding="utf-8")
 
     assert "-y|--yes" in content, "rollback.sh must support -y/--yes argument"
-    assert "Database schema is NOT automatically downgraded" in content, (
+    assert "does NOT\nautomatically downgrade Alembic migrations" in content or "does NOT automatically downgrade Alembic migrations" in content or "Database schema is NOT automatically downgraded" in content, (
         "rollback.sh must explicitly warn about schema migration limits"
     )

@@ -459,16 +459,17 @@ def test_billing_contracts_currency_and_viewer_rbac():
         assert plans_inr.json()["currency"].upper() == "INR"
         assert plans_usd.json()["currency"].upper() == "USD"
 
-        # Viewer RBAC restrictions on financial mutations
+        # Phase 1 policy: all authenticated workspace members (including viewer & member)
+        # are authorized to invoke shared billing operations (business validation applies downstream).
         v_checkout = client.post(
             "/api/v1/billing/checkout",
             json={"plan": "pro", "currency": "usd"},
             headers=viewer_headers,
         )
-        assert v_checkout.status_code == 403
+        assert v_checkout.status_code != 403
 
         v_cancel = client.post("/api/v1/billing/cancel", json={}, headers=viewer_headers)
-        assert v_cancel.status_code == 403
+        assert v_cancel.status_code != 403
 
         v_portal = client.post("/api/v1/billing/portal", headers=viewer_headers)
-        assert v_portal.status_code == 403
+        assert v_portal.status_code != 403

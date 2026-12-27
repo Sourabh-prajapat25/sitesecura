@@ -14,12 +14,29 @@ PUBLIC_OG_DIR = WEB_DIR / "public" / "og"
 APP_DIR = WEB_DIR / "src" / "app"
 
 EXPECTED_OG_ASSETS = [
+    # Legacy A1/OG1 fallback assets preserved intact
     "sitesecura-og.png",
     "sitesecura-scanner-og.png",
     "sitesecura-monitoring-og.png",
     "sitesecura-pricing-og.png",
     "sitesecura-blog-og.png",
     "sitesecura-docs-og.png",
+    # OG3 Light-Theme 15-image collection
+    "sitesecura-home-v2.png",
+    "sitesecura-pricing-v2.png",
+    "sitesecura-features-v2.png",
+    "sitesecura-scanner-v2.png",
+    "sitesecura-monitoring-v2.png",
+    "sitesecura-ai-advisor-v2.png",
+    "sitesecura-reports-v2.png",
+    "sitesecura-agency-v2.png",
+    "sitesecura-partners-v2.png",
+    "sitesecura-tools-v2.png",
+    "sitesecura-blog-v2.png",
+    "sitesecura-docs-v2.png",
+    "sitesecura-company-v2.png",
+    "sitesecura-trust-v2.png",
+    "sitesecura-status-v2.png",
 ]
 
 PRIVATE_ROBOTS_FILES = [
@@ -66,8 +83,8 @@ def test_seo_library_has_no_broken_default_images_and_supports_raster_filtering(
     assert "isRasterSocialImageUrl" in seo_src
     assert "resolveSocialImage" in seo_src
     assert "buildSocialMetadata" in seo_src
-    assert "/og/sitesecura-blog-og.png" in seo_src
-    assert "/og/sitesecura-og.png" in seo_src
+    assert "/og/sitesecura-blog-v2.png" in seo_src
+    assert "/og/sitesecura-home-v2.png" in seo_src
 
 
 def test_public_pages_use_raster_social_images_not_svg():
@@ -110,9 +127,47 @@ def test_robots_ts_allows_public_og_and_cms_media_while_disallowing_private_area
         assert disallowed in robots_src
 
 
+LEGAL_AND_TRUST_FILES = [
+    APP_DIR / "privacy" / "page.tsx",
+    APP_DIR / "terms" / "page.tsx",
+    APP_DIR / "cookies" / "page.tsx",
+    APP_DIR / "refunds" / "page.tsx",
+    APP_DIR / "fair-usage" / "page.tsx",
+    APP_DIR / "authorized-scanning" / "page.tsx",
+    APP_DIR / "responsible-disclosure" / "page.tsx",
+    APP_DIR / "security" / "page.tsx",
+    APP_DIR / "service-availability" / "page.tsx",
+    APP_DIR / "subprocessors" / "page.tsx",
+    APP_DIR / "partners" / "terms" / "page.tsx",
+]
+
+
 def test_private_layouts_remain_noindex():
     for file_path in PRIVATE_ROBOTS_FILES:
         text = file_path.read_text(encoding="utf-8")
         assert re.search(r"index\s*:\s*false", text), (
             f"Private route missing index: false -> {file_path}"
         )
+
+
+def test_legal_trust_and_home_pages_use_centralized_build_social_metadata():
+    seo_src = (WEB_DIR / "src" / "lib" / "seo.ts").read_text(encoding="utf-8")
+    referenced_og_files = set(re.findall(r'"/og/([^"]+)"', seo_src))
+    assert referenced_og_files, "Expected SOCIAL_OG_IMAGES to reference /og/* files"
+    for filename in referenced_og_files:
+        assert (PUBLIC_OG_DIR / filename).is_file(), f"Preset references missing OG asset: {filename}"
+
+    homepage_src = (APP_DIR / "page.tsx").read_text(encoding="utf-8")
+    assert "buildSocialMetadata(" in homepage_src
+    assert "export function generateMetadata" in homepage_src
+    assert "const PRODUCTION_SITE_URL" not in homepage_src
+
+    for file_path in LEGAL_AND_TRUST_FILES:
+        text = file_path.read_text(encoding="utf-8")
+        assert "buildSocialMetadata(" in text, f"{file_path} must delegate to buildSocialMetadata()"
+        assert 'preset: "trust"' in text, f"{file_path} must use trust OG preset"
+        assert "absoluteTitle: true" in text, f"{file_path} must preserve absoluteTitle"
+        if file_path.parts[-3:] == ("partners", "terms", "page.tsx"):
+            assert re.search(r"index\s*:\s*false", text), "/partners/terms must remain noindex"
+        else:
+            assert re.search(r"index\s*:\s*true", text), f"{file_path} must remain index: true"

@@ -35,7 +35,7 @@ export const metadata: Metadata = buildSocialMetadata({
   description:
     "Look up DNS records for any domain with SiteSecura. Inspect A, AAAA, CNAME, MX, NS, TXT, SOA, and CAA records with real-time resolution and TTL details.",
   path: "/tools/dns-checker",
-  preset: "scanner",
+  preset: "tools",
   absoluteTitle: true,
   twitterDescription:
     "Inspect domain DNS records (A, AAAA, MX, NS, TXT, CNAME, SOA, CAA) with real-time resolution and TTL details.",

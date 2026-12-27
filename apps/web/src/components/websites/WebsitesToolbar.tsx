@@ -127,7 +127,7 @@ export function WebsitesToolbar({
               role="tab"
               aria-selected={isActive}
               onClick={() => onFilterChange(opt.key)}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--dashboard-focus-ring)] ${
+              className={`inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-xl border text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--dashboard-focus-ring)] ${
                 isActive
                   ? "bg-[var(--dashboard-primary)] text-white border-[var(--dashboard-primary)]"
                   : "bg-[var(--dashboard-card-elevated)] text-[var(--dashboard-text-secondary)] border-[var(--dashboard-border-subtle)] hover:border-[var(--dashboard-border-strong)] hover:text-[var(--dashboard-text-primary)]"

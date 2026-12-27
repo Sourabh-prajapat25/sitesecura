@@ -27,7 +27,7 @@ export function AuthPageFooter({ mode, redirect, currency, plan, interval }: Aut
             Don&apos;t have an account?{" "}
             <Link
               href={registerHref}
-              className="font-bold text-sky-600 hover:text-sky-700 underline underline-offset-2 transition-colors"
+              className="font-bold text-sky-700 hover:text-sky-800 underline underline-offset-2 transition-colors"
             >
               Create free account
             </Link>
@@ -38,7 +38,7 @@ export function AuthPageFooter({ mode, redirect, currency, plan, interval }: Aut
             Already have an account?{" "}
             <Link
               href={loginHref}
-              className="font-bold text-sky-600 hover:text-sky-700 underline underline-offset-2 transition-colors"
+              className="font-bold text-sky-700 hover:text-sky-800 underline underline-offset-2 transition-colors"
             >
               Sign in
             </Link>
@@ -49,7 +49,7 @@ export function AuthPageFooter({ mode, redirect, currency, plan, interval }: Aut
             Remembered your password?{" "}
             <Link
               href={loginHref}
-              className="font-bold text-sky-600 hover:text-sky-700 underline underline-offset-2 transition-colors"
+              className="font-bold text-sky-700 hover:text-sky-800 underline underline-offset-2 transition-colors"
             >
               Back to Sign in
             </Link>
@@ -60,7 +60,7 @@ export function AuthPageFooter({ mode, redirect, currency, plan, interval }: Aut
             Want to use another account?{" "}
             <Link
               href={loginHref}
-              className="font-bold text-sky-600 hover:text-sky-700 underline underline-offset-2 transition-colors"
+              className="font-bold text-sky-700 hover:text-sky-800 underline underline-offset-2 transition-colors"
             >
               Sign in with different email
             </Link>
@@ -69,13 +69,13 @@ export function AuthPageFooter({ mode, redirect, currency, plan, interval }: Aut
       </p>
 
       {/* Trust & Legal Disclaimers */}
-      <p className="text-[11px] text-slate-400 leading-relaxed">
+      <p className="text-[11px] text-slate-600 leading-relaxed">
         Protected by enterprise-grade TLS encryption. By continuing, you agree to SiteSecura&apos;s{" "}
-        <Link href="/terms" target="_blank" className="hover:text-slate-600 underline">
+        <Link href="/terms" target="_blank" className="text-slate-700 hover:text-slate-900 underline">
           Terms of Service
         </Link>{" "}
         and{" "}
-        <Link href="/privacy" target="_blank" className="hover:text-slate-600 underline">
+        <Link href="/privacy" target="_blank" className="text-slate-700 hover:text-slate-900 underline">
           Privacy Policy
         </Link>
         .

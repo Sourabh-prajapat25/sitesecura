@@ -48,7 +48,7 @@ const SMALL_BIZ_PROBLEMS = [
   {
     title: "Terrifying 'Not Secure' Browser Warnings",
     description:
-      "When SSL certificates lapse or HTTPS is misconfigured, browsers display a full-screen red warning, driving away up to 85% of prospective customers.",
+      "When SSL certificates lapse or HTTPS is misconfigured, modern browsers display prominent security warnings that erode visitor confidence and interrupt enquiries.",
     icon: AlertTriangle,
   },
   {
@@ -316,7 +316,7 @@ export default function SmallBusinessSolutionsPage() {
                     <span className="text-[10px] font-bold text-emerald-700 uppercase">Good (84/100)</span>
                   </div>
                   <div>
-                    <h3 className="text-lg font-bold text-slate-900">Good Website Security Posture</h3>
+                    <h2 className="text-lg font-bold text-slate-900">Good Website Security Posture</h2>
                     <p className="text-xs text-slate-500 mt-0.5">
                       SSL encryption active • HTTPS enforced • 2 recommendations
                     </p>
@@ -331,9 +331,9 @@ export default function SmallBusinessSolutionsPage() {
 
               {/* Actionable plain english items */}
               <div className="space-y-3">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
                   Plain-English Action Checklist
-                </h4>
+                </h3>
 
                 <div className="p-3.5 rounded-xl bg-emerald-50/60 border border-emerald-200/60 flex items-start gap-3">
                   <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />

@@ -27,7 +27,7 @@ interface PageProps {
 }
 
 export const metadata: Metadata = {
-  title: "SiteSecura Verified Security Status",
+  title: { absolute: "Verified Security Status | SiteSecura" },
   description:
     "Point-in-time security check verification status provided by SiteSecura defensive security scanner.",
   robots: {
@@ -392,9 +392,9 @@ export default async function PublicVerificationPage({ params }: PageProps) {
           {/* CTA Card for Visitors */}
           <div className="bg-gradient-to-br from-slate-900 to-slate-950 rounded-2xl p-6 sm:p-8 text-white shadow-md flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
             <div className="space-y-1">
-              <h3 className="text-base sm:text-lg font-bold">
+              <h2 className="text-base sm:text-lg font-bold">
                 Scan Your Own Website for Free
-              </h3>
+              </h2>
               <p className="text-xs sm:text-sm text-slate-400 max-w-md">
                 Get an instant deterministic security score, posture checklist, and verified fixes in 60 seconds.
               </p>

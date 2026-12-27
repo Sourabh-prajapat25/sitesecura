@@ -488,7 +488,7 @@ export default function WebsiteDetailPage() {
           <button
             type="button"
             onClick={() => setActiveTab("overview")}
-            className={`pb-3 border-b-2 transition-colors shrink-0 ${
+            className={`min-h-[44px] py-2 border-b-2 transition-colors shrink-0 inline-flex items-center ${
               activeTab === "overview"
                 ? "border-sky-600 text-sky-700 dark:text-sky-400"
                 : "border-transparent hover:text-slate-900 dark:hover:text-slate-200"
@@ -500,7 +500,7 @@ export default function WebsiteDetailPage() {
           <button
             type="button"
             onClick={() => setActiveTab("checks")}
-            className={`pb-3 border-b-2 transition-colors shrink-0 flex items-center gap-1.5 ${
+            className={`min-h-[44px] py-2 border-b-2 transition-colors shrink-0 flex items-center gap-1.5 ${
               activeTab === "checks"
                 ? "border-sky-600 text-sky-700 dark:text-sky-400"
                 : "border-transparent hover:text-slate-900 dark:hover:text-slate-200"
@@ -521,7 +521,7 @@ export default function WebsiteDetailPage() {
           <button
             type="button"
             onClick={() => setActiveTab("history")}
-            className={`pb-3 border-b-2 transition-colors shrink-0 flex items-center gap-1.5 ${
+            className={`min-h-[44px] py-2 border-b-2 transition-colors shrink-0 flex items-center gap-1.5 ${
               activeTab === "history"
                 ? "border-sky-600 text-sky-700 dark:text-sky-400"
                 : "border-transparent hover:text-slate-900 dark:hover:text-slate-200"
@@ -542,7 +542,7 @@ export default function WebsiteDetailPage() {
           <button
             type="button"
             onClick={() => setActiveTab("monitoring")}
-            className={`pb-3 border-b-2 transition-colors shrink-0 flex items-center gap-1.5 ${
+            className={`min-h-[44px] py-2 border-b-2 transition-colors shrink-0 flex items-center gap-1.5 ${
               activeTab === "monitoring"
                 ? "border-sky-600 text-sky-700 dark:text-sky-400"
                 : "border-transparent hover:text-slate-900 dark:hover:text-slate-200"

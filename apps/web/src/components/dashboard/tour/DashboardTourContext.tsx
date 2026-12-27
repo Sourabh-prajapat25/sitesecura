@@ -1,15 +1,17 @@
 "use client";
 
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth/AuthProvider";
 import {
-  DASHBOARD_TOUR_STEPS,
+  getDashboardTourSteps,
   saveTourState,
   shouldShowWelcomeTour,
 } from "@/lib/dashboardTour";
 import { TourWelcomeModal } from "./TourWelcomeModal";
 import { TourSpotlightOverlay } from "./TourSpotlightOverlay";
+
+const TOUR_PENDING_START_KEY = "sitesecura-dashboard-tour-pending-start";
 
 type TourPhase = "idle" | "welcome" | "active";
 
@@ -48,9 +50,10 @@ export function DashboardTourProvider({
 }: DashboardTourProviderProps) {
   const pathname = usePathname();
   const router = useRouter();
-  const { user, profile, loading: authLoading, isAuthenticated, onboardingStatus } = useAuth();
+  const { user, profile, plan, loading: authLoading, isAuthenticated, onboardingStatus } = useAuth();
 
   const stableUserId = profile?.id || user?.uid || null;
+  const steps = useMemo(() => getDashboardTourSteps(plan), [plan]);
 
   const [phase, setPhase] = useState<TourPhase>("idle");
   const [stepIndex, setStepIndex] = useState(0);
@@ -83,7 +86,7 @@ export function DashboardTourProvider({
     onTourActiveChange?.(phase !== "idle");
   }, [phase, onTourActiveChange]);
 
-  // Coordinate mobile drawer visibility for sidebar tour steps on viewports < 1024px
+  // Coordinate mobile drawer visibility for sidebar tour steps on viewports < 1024px (and on resize/rotation)
   useEffect(() => {
     if (!onSetMobileDrawer) return;
     if (phase !== "active") {
@@ -91,26 +94,49 @@ export function DashboardTourProvider({
       return;
     }
 
-    const currentStep = DASHBOARD_TOUR_STEPS[stepIndex];
-    const isMobileViewport = typeof window !== "undefined" && window.innerWidth < 1024;
-    if (currentStep?.isSidebarTarget && isMobileViewport) {
-      if (priorDrawerOpenRef.current === null) {
-        priorDrawerOpenRef.current = mobileDrawerOpenRef.current;
+    const syncDrawerForViewport = () => {
+      const currentStep = steps[stepIndex];
+      const isMobileViewport = typeof window !== "undefined" && window.innerWidth < 1024;
+      if (currentStep?.isSidebarTarget && isMobileViewport) {
+        if (priorDrawerOpenRef.current === null) {
+          priorDrawerOpenRef.current = mobileDrawerOpenRef.current;
+        }
+        if (!mobileDrawerOpenRef.current) {
+          onSetMobileDrawer(true);
+        }
+      } else {
+        restoreDrawerIfManaged();
       }
-      if (!mobileDrawerOpenRef.current) {
-        onSetMobileDrawer(true);
-      }
-    } else {
-      restoreDrawerIfManaged();
-    }
-  }, [phase, stepIndex, onSetMobileDrawer, restoreDrawerIfManaged]);
+    };
+
+    syncDrawerForViewport();
+    window.addEventListener("resize", syncDrawerForViewport);
+    window.addEventListener("orientationchange", syncDrawerForViewport);
+    return () => {
+      window.removeEventListener("resize", syncDrawerForViewport);
+      window.removeEventListener("orientationchange", syncDrawerForViewport);
+    };
+  }, [phase, stepIndex, steps, onSetMobileDrawer, restoreDrawerIfManaged]);
 
   // First-time authenticated V2 eligibility check (strictly post auth resolution)
   useEffect(() => {
     if (authLoading || !isAuthenticated || !stableUserId) return;
 
-    if (pendingManualStartRef.current && pathname === "/dashboard") {
+    let hasSessionPendingStart = false;
+    if (typeof window !== "undefined" && pathname === "/dashboard") {
+      try {
+        hasSessionPendingStart = window.sessionStorage?.getItem(TOUR_PENDING_START_KEY) === "1";
+        if (hasSessionPendingStart) {
+          window.sessionStorage?.removeItem(TOUR_PENDING_START_KEY);
+        }
+      } catch {
+        hasSessionPendingStart = false;
+      }
+    }
+
+    if ((pendingManualStartRef.current || hasSessionPendingStart) && pathname === "/dashboard") {
       pendingManualStartRef.current = false;
+      autoCheckedUserRef.current = stableUserId;
       setStepIndex(0);
       setPhase("active");
       return;
@@ -139,6 +165,13 @@ export function DashboardTourProvider({
     autoCheckedUserRef.current = stableUserId;
     if (pathname !== "/dashboard") {
       pendingManualStartRef.current = true;
+      if (typeof window !== "undefined") {
+        try {
+          window.sessionStorage?.setItem(TOUR_PENDING_START_KEY, "1");
+        } catch {
+          // Ignore storage restriction cleanly
+        }
+      }
       router.push("/dashboard");
       return;
     }
@@ -174,8 +207,8 @@ export function DashboardTourProvider({
   }, [stableUserId, restoreDrawerIfManaged]);
 
   const nextStep = useCallback(() => {
-    setStepIndex((prev) => Math.min(DASHBOARD_TOUR_STEPS.length - 1, prev + 1));
-  }, []);
+    setStepIndex((prev) => Math.min(steps.length - 1, prev + 1));
+  }, [steps.length]);
 
   const prevStep = useCallback(() => {
     setStepIndex((prev) => Math.max(0, prev - 1));
@@ -195,12 +228,14 @@ export function DashboardTourProvider({
 
       <TourWelcomeModal
         open={isAuthenticated && !authLoading && phase === "welcome"}
+        totalSteps={steps.length}
         onTakeTour={handleTakeTour}
         onSkip={skipTour}
       />
 
       <TourSpotlightOverlay
         active={isAuthenticated && !authLoading && phase === "active"}
+        steps={steps}
         stepIndex={stepIndex}
         onNext={nextStep}
         onPrevious={prevStep}

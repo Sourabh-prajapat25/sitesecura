@@ -32,6 +32,7 @@ import {
   LayoutDashboard,
   Settings,
   UserCheck,
+  Award,
 } from "lucide-react";
 import { api } from "@/lib/api";
 
@@ -134,6 +135,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
     { label: "Scans & Queues", href: "/admin/scans", icon: Radio },
     { label: "Subscriptions & Plans", href: "/admin/subscriptions", icon: CreditCard },
     { label: "Blog CMS", href: "/admin/blog", icon: BookOpen },
+    { label: "Featured On", href: "/admin/featured-badges", icon: Award },
     { label: "Support & Inquiries", href: "/admin/support", icon: LifeBuoy },
   ];
 

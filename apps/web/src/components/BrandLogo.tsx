@@ -1,5 +1,3 @@
-"use client";
-
 import React from "react";
 import Image from "next/image";
 
@@ -7,6 +5,7 @@ export interface BrandLogoProps {
   variant?: "default" | "light" | "dark-text" | "public" | "icon";
   size?: "sm" | "md" | "lg";
   showText?: boolean;
+  priority?: boolean;
   className?: string;
 }
 
@@ -14,6 +13,7 @@ export function BrandLogo({
   variant = "default",
   size = "md",
   showText = true,
+  priority = false,
   className = "",
 }: BrandLogoProps) {
   const isLight = variant === "light";
@@ -66,12 +66,13 @@ export function BrandLogo({
         className={`${sizeDimensions.box} relative shrink-0 rounded-lg overflow-hidden shadow-sm flex items-center justify-center ${boxClass}`}
       >
         <Image
-          src="/brand/sitesecura-logo.svg"
+          src="/brand/sitesecura-logo.png"
           alt="SiteSecura Logo"
           width={sizeDimensions.px}
           height={sizeDimensions.px}
+          sizes="40px"
           className={`w-full h-full object-contain ${imageClass}`}
-          priority
+          priority={priority}
         />
       </div>
 

@@ -13,6 +13,7 @@ import { DismissAlertModal } from "@/components/alerts/DismissAlertModal";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { api } from "@/lib/api";
 import { notifyAlertsChanged } from "@/lib/alerts";
+import { canMutateWorkspaceResources, isWorkspaceViewer } from "@/lib/permissions";
 import type {
   AlertDetailResponse,
   AlertOverviewResponse,
@@ -22,9 +23,9 @@ import type {
 const PAGE_SIZE = 20;
 
 export default function AlertsPage() {
-  const { user, profile, loading: authLoading } = useAuth();
-  const isViewer = (profile?.role || "").toLowerCase() === "viewer";
-  const canMutate = !isViewer;
+  const { user, profile, membershipRole, loading: authLoading } = useAuth();
+  const isViewer = isWorkspaceViewer(profile, membershipRole);
+  const canMutate = canMutateWorkspaceResources(profile, membershipRole);
 
   // Query state
   const [searchInput, setSearchInput] = useState("");

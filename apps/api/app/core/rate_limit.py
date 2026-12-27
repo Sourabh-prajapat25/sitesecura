@@ -22,7 +22,12 @@ async def get_redis_client() -> redis.Redis:
     global _redis_client, _redis_loop
     current_loop = asyncio.get_running_loop()
     if _redis_client is None or _redis_loop is not current_loop:
-        _redis_client = redis.from_url(settings.REDIS_URL, decode_responses=True)
+        _redis_client = redis.from_url(
+            settings.REDIS_URL,
+            decode_responses=True,
+            socket_connect_timeout=0.5,
+            socket_timeout=2.0,
+        )
         _redis_loop = current_loop
     return _redis_client
 

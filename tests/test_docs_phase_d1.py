@@ -19,14 +19,15 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 
 class TestDocsPhaseD1(unittest.TestCase):
     def test_sitemap_includes_docs_route(self):
-        """Verify sitemap.ts includes the /docs static route."""
-        sitemap_path = os.path.join(
-            os.path.dirname(__file__), "..", "apps", "web", "src", "app", "sitemap.ts"
-        )
-        with open(sitemap_path, "r", encoding="utf-8") as f:
-            content = f.read()
+        """Verify split sitemaps register the /docs index and article routes."""
+        app_dir = os.path.join(os.path.dirname(__file__), "..", "apps", "web", "src", "app")
+        with open(os.path.join(app_dir, "sitemap.xml", "route.ts"), "r", encoding="utf-8") as f:
+            index_content = f.read()
+        with open(os.path.join(app_dir, "sitemap-docs.xml", "route.ts"), "r", encoding="utf-8") as f:
+            docs_sitemap_content = f.read()
 
-        self.assertIn('"/docs"', content, "Sitemap must register the /docs route.")
+        self.assertIn("/sitemap-docs.xml", index_content, "Sitemap index must reference sitemap-docs.xml.")
+        self.assertIn("/docs", docs_sitemap_content, "Docs sitemap must register the /docs route.")
 
     def test_docs_page_metadata_and_jsonld_schemas(self):
         """Verify docs page.tsx exports correct metadata and JSON-LD schemas."""
@@ -67,7 +68,7 @@ class TestDocsPhaseD1(unittest.TestCase):
 
         # Check tools section
         self.assertIn("DOC_TOOLS", content)
-        self.assertIn('"/tools/dns-lookup"', content)
+        self.assertIn('"/tools/dns-checker"', content)
         self.assertIn('"/tools/http-status-checker"', content)
         self.assertIn('"/tools/security-txt-validator"', content)
         self.assertIn('"/tools/robots-sitemap-checker"', content)

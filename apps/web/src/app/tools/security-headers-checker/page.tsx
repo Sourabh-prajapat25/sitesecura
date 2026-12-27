@@ -26,11 +26,11 @@ import {
 } from "@/components/tools/ToolFaqAccordion";
 
 export const metadata: Metadata = buildSocialMetadata({
-  title: "HTTP Security Headers Checker - Inspect Response Headers | SiteSecura",
+  title: "HTTP Security Headers Checker & Audit | SiteSecura",
   description:
     "Test your domain for HSTS, Content-Security-Policy (CSP), X-Frame-Options, X-Content-Type-Options, Referrer-Policy, and server header exposure with SiteSecura.",
   path: "/tools/security-headers-checker",
-  preset: "scanner",
+  preset: "tools",
   absoluteTitle: true,
   robots: {
     index: true,

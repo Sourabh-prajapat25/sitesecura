@@ -97,7 +97,7 @@ Header value: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-in
               onClick={() => setActiveTab(tab)}
               className={`px-3 py-1 text-xs font-semibold rounded-lg transition-colors capitalize focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
                 activeTab === tab
-                  ? "bg-sky-600 text-white"
+                  ? "bg-sky-700 text-white"
                   : "text-slate-400 hover:text-slate-200 hover:bg-slate-800/60"
               }`}
             >
@@ -144,8 +144,8 @@ Header value: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-in
           <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
           HSTS Preload: PASS ✓ (+10 pts)
         </span>
-        <span className="text-[11px] text-slate-500 flex items-center gap-1">
-          <AlertCircle className="w-3 h-3 text-slate-500 shrink-0" />
+        <span className="text-[11px] text-slate-400 flex items-center gap-1">
+          <AlertCircle className="w-3 h-3 text-slate-400 shrink-0" />
           Review and test in staging before deploying to production
         </span>
       </div>

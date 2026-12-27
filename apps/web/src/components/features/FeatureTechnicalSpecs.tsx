@@ -14,7 +14,7 @@ export function FeatureTechnicalSpecs({ specs }: FeatureTechnicalSpecsProps) {
     <section className="py-14 bg-slate-950 border-b border-slate-800 text-white">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
         <div className="max-w-3xl mx-auto text-center space-y-2">
-          <span className="text-xs font-mono uppercase tracking-wider text-slate-500 font-semibold">
+          <span className="text-xs font-mono uppercase tracking-wider text-slate-400 font-semibold">
             System Specifications
           </span>
           <h2 className="text-xl sm:text-2xl font-bold text-white tracking-tight">

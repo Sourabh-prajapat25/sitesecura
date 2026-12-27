@@ -68,10 +68,13 @@ const getPostOrRedirect = cache(async function getPostOrRedirect(slug: string): 
 });
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
-  const { post } = await getPostOrRedirect(params.slug);
+  const { post, targetSlug } = await getPostOrRedirect(params.slug);
   if (!post) {
+    if (!targetSlug) {
+      notFound();
+    }
     return {
-      title: "Article Not Found | SiteSecura",
+      title: { absolute: "Redirecting | SiteSecura" },
       robots: { index: false, follow: false },
     };
   }

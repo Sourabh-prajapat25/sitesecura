@@ -1,0 +1,1472 @@
+# SiteSecura — Stage 1 Production Release Baseline
+
+**Generated:** 2026-12-25 (Stage 1 Read-Only Baseline Inventory)  
+**Scope:** Complete repository, Git state, package/runtime versions, Docker/Compose configuration, Alembic database migration state, and exact working-tree file inventory prior to Stage 2+ release classification.  
+**Safety Confirmation:** Zero application source files modified, zero files staged, zero commits, zero pushes, and zero deployments performed in Stage 1.
+
+---
+
+## 1. Repository, Branch & Remote Baseline
+
+| Metric | Observed Value |
+|---|---|
+| **Repository Root** | `D:\Sitesecura\scanly` |
+| **Current Branch** | `restore/original-homepage-design` |
+| **Upstream Tracking Branch** | None configured (`git rev-parse --abbrev-ref --symbolic-full-name '@{u}'` -> no upstream) |
+| **Current `HEAD` Commit** | `b68fa8ac91c4991d75ac7d1abd4aac1d19211c6d` (`feat: release SiteSecura v1.5 with complete platform improvements`) |
+| **Local Branches** | `main` (`b68fa8a`, tracking `origin/main`), `restore/original-homepage-design` (`b68fa8a`, active) |
+| **Remote URLs (`origin`)** | `fetch`: `https://github.com/Sourabh-prajapat25/sitesecura.git`<br>`push`: `https://github.com/Sourabh-prajapat25/sitesecura.git` |
+| **Remote Branches** | `origin/HEAD -> origin/main`, `origin/main` (`b68fa8a`) |
+| **Git Tags** | None (`git tag -l` empty) |
+| **Last Recorded Release Commit** | `b68fa8ac91c4991d75ac7d1abd4aac1d19211c6d` (`feat: release SiteSecura v1.5 with complete platform improvements`) |
+
+### Recent Commit History (`git log -n 10 --oneline`)
+- `b68fa8a` — `feat: release SiteSecura v1.5 with complete platform improvements` (`HEAD -> restore/original-homepage-design`, `origin/main`, `main`)
+- `f690096` — `feat: add monitoring reliability and platform improvements`
+- `a25129f` — `docs(badges): document SB-1.1 through SB-1.5 reliability audits`
+- `6b63665` — `test(badges): harden badge lifecycle and container coverage`
+- `af5f636` — `fix(badges): improve verification and revocation reliability`
+- `358a3d3` — `fix(web): make Alpine Next.js Docker builds deterministic`
+- `90ab81e` — `chore: exclude local backups and scratch file`
+- `df9c2d9` — `fix:  billing integration and website updates`
+- `98968c3` — `Next blogs`
+- `24e560e` — `Initial SiteSecura source and deployment configuration`
+
+---
+
+## 2. Working Tree Status Counts (`git status --short -uall`)
+
+Recalculated directly from `git status --short -uall` (`1,130` total entries):
+
+| Category | Count | Notes |
+|---|---:|---|
+| **Total Status Entries** | `1,130` | Saved verbatim in Section 8 Appendix below |
+| **Modified Tracked Files (`M`)** | `198` | Same `MOD=198` reported at Phase 2 SEO completion (`docs/audits/PRICING_PAGE_PHASE_2_FINAL_SEO_REPORT.md` added 1 untracked file `931 -> 932`) |
+| **Untracked Files (`??`)** | `932` | Comprises `61` code/asset/test/infra/script files + `871` reports/audits/screenshots/CSV/drafts/media files |
+| **Staged Files** | `0` | Clean index |
+| **Deleted Files** | `0` | Zero tracked deletions |
+| **Renamed Files** | `0` | Zero staged/tracked renames |
+
+### Breakdown of Modified Tracked Files (`198` Total)
+
+| Bucket | Count |
+|---|---:|
+| `apps/web/src` (excluding `/pricing` route/components) | `141` |
+| `apps/web/src` (`/pricing` route & components) | `2` (`apps/web/src/app/pricing/page.tsx`, `apps/web/src/components/pricing/PricingContent.tsx`) |
+| `tests/` | `25` |
+| `apps/api/` | `19` |
+| Root config / Compose / env templates / scripts (`docker-compose*.yml`, `.env*.example`, `scripts/*`) | `9` |
+| `infra/` (`infra/Dockerfile.web`, `infra/nginx.conf`) | `2` |
+| **Total Modified** | **`198`** |
+
+### Breakdown of Untracked Files (`932` Total)
+
+| Bucket | Count | Notes |
+|---|---:|---|
+| Root `*.md` reports | `388` | Historical audit & implementation reports |
+| `storage/media/blog/` (root runtime uploads) | `246` | Local uploaded blog images (`2026/11`, `2026/12`) |
+| `docs/audits/` (`110` top-level md/csv + `76` screenshots under `h2`, `h3-h4`, `h5-h6`, `h7-h8`) | `186` | Includes `PRICING_PAGE_*` reports |
+| `docs/` other (`docs/deployment/`: `37`, `docs/legal/`: `6`) | `43` | Deployment & legal review docs |
+| `apps/web/public/og/` | `15` | `sitesecura-*-v2.png` static OG social assets |
+| `apps/web/src/` (`14` non-pricing + `PricingHeroSection.tsx`) | `15` | New frontend source files (`homepage.css`, `og/*`, `lib/og/*`, dashboard upgrades, `permissions.ts`, `adminDashboard.ts`, `billingCancel.ts`, etc.) |
+| `tests/` | `13` | New unit/integration/SEO tests (`frontend_*.test.ts`, `test_admin_monitoring_and_health.py`, `test_phase1_auth_billing_rbac.py`, `test_phase2_monitoring_reliability.py`, `test_og6c_staging_release_gate.py`) |
+| `apps/api/storage/media/blog/` | `8` | Local API media assets |
+| `apps/web/scripts/` | `5` | `generate_og3_images.mjs`, `test_og2..og6*.mjs` |
+| Root CSV / TXT files (`PHASE_10_0_URL_CLASSIFICATION.csv`, `SEO_PHASE7_BACKLINK_TRACKER.csv`, `deployment_*.txt`) | `5` | Historical audits & file lists |
+| `scripts/` | `4` | `backup_media.sh`, `export_staging_release.py`, `restore_media.sh`, `seed_local_blog_only.py` |
+| `PHASE_5_ARTICLE_DRAFTS/` | `3` | `01..03` Markdown article drafts |
+| `infra/compose.badge-sb14.override.yml` | `1` | Badge override compose file |
+| **Total Untracked** | **`932`** | Note: `docs/releases/PRODUCTION_RELEASE_BASELINE.md` becomes untracked `#933` once saved |
+
+---
+
+## 3. Runtime Tooling, Application Version & Dependencies
+
+- **Local Tooling Versions:**
+  - Node.js: `v22.20.0`
+  - npm: `10.9.3`
+  - Python: `3.12.0`
+  - Docker CLI: `29.7.2` (build `a7dcaa6`)
+- **Frontend (`apps/web/package.json`):**
+  - Name / Version: `scanly-web` @ `1.0.0` (`private: true`)
+  - Core runtime deps: `next ^14.2.5`, `react ^18.3.1`, `react-dom ^18.3.1`, `firebase ^10.12.5`, `lucide-react ^0.428.0`, `react-markdown ^10.1.0`, `remark-gfm ^4.0.1`, `clsx ^2.1.1`, `tailwind-merge ^2.4.0`
+  - Dev / test deps: `typescript ^5.5.4`, `@playwright/test ^1.65.2`, `@axe-core/playwright ^4.14.1`, `tailwindcss ^3.4.9`, `eslint ^8.57.1`, `eslint-config-next ^14.2.5`
+- **Backend (`apps/api/main.py` & `apps/api/app/core/config.py` & `apps/api/requirements.txt`):**
+  - App Title / Version: `Scanly Cybersecurity API` (`APP_NAME = "SiteSecura"`), `version = "1.0.0"`, `AI_SYSTEM_PROMPT_VERSION = "v1"`
+  - Key runtime packages: `fastapi>=0.110.0`, `uvicorn[standard]>=0.28.0`, `pydantic>=2.6.0`, `sqlalchemy>=2.0.28`, `asyncpg>=0.29.0`, `psycopg2-binary>=2.9.9`, `alembic>=1.13.1`, `redis>=5.0.3`, `celery[redis]>=5.3.6`, `httpx>=0.27.0`, `dnspython>=2.6.1`, `reportlab>=4.1.0`, `stripe>=8.8.0`, `razorpay>=2.0.0`, `dodopayments[webhooks]>=1.127.0`, `firebase-admin>=6.5.0`, `resend>=2.50.0`
+
+---
+
+## 4. Docker & Compose Architecture
+
+- **Compose Files in Repo Root:** `docker-compose.yml` (local dev), `docker-compose.prod.yml` (production hardened stack), `docker-compose.staging.override.yml`
+- **Override Compose Files in `infra/`:** `compose.badge-e2e.yml`, `compose.badge-sb14.override.yml`, `compose.badge-sb15.override.yml`
+- **Production Services (`docker-compose.prod.yml`):**
+  - `postgres` (`postgres:16-alpine`, private `scanly_prod_net`, `postgres_data` volume)
+  - `redis` (`redis:7-alpine`, private `scanly_prod_net`, AOF + RDB snapshots, `redis_data` volume)
+  - `api` (`scanly-api:${RELEASE_TAG:-latest}`, built via `infra/Dockerfile.api` -> `python:3.12-slim`, `uvicorn main:app --app-dir apps/api --workers 2`)
+  - `worker` (`infra/Dockerfile.worker` -> `python:3.12-slim`, Celery `-Q celery -c 2`)
+  - `email_worker` (`infra/Dockerfile.worker`, Celery `-Q email -c 2`)
+  - `beat` (`infra/Dockerfile.worker`, Celery Beat with persistent `celerybeat_data:/var/lib/celery`)
+  - `web` (`infra/Dockerfile.web` -> `node:22-alpine` multi-stage builder & runner, Next.js SSR/start on port `3000`)
+  - `nginx` (`nginx:alpine` exposing ports `80` / `443`, `nginx_ssl`, `certbot_www`, configs `infra/nginx.conf`, `infra/nginx.prod.conf`, `infra/nginx.staging.conf`)
+- **Deployment / Rollback Scripts:** `scripts/deploy.sh` (hardened MR-10 deploy script with mutex lock, pre-migration DB backup, immutable release metadata under `/var/lib/scanly/releases`, and health checks), `scripts/rollback.sh`, `scripts/validate_staging_config.py`, `scripts/backup_media.sh`, `scripts/restore_media.sh`.
+
+---
+
+## 5. Alembic Database Migration Baseline
+
+- **Migration Directory:** `apps/api/alembic/versions/` (`30` sequential migrations: `001_initial_schema.py` through `030_blog_performance_indexes.py`)
+- **Repository Alembic Head (`alembic heads`):** `030_blog_performance_indexes (head)` (single linear head, zero branching heads)
+- **Local Live DB Check (`alembic current`):** Unable to query local PostgreSQL during baseline capture (`alembic current` exited `1` because local PostgreSQL service was offline in this terminal session; production live DB revision not yet queried pending Stage 3/Phase H authorized read-only audit).
+
+---
+
+## 6. Deployment-Relevant `.gitignore` & `.dockerignore` Observations
+
+Verified ignored paths (`git status --ignored --short`) that **MUST remain excluded from Git commits and Docker build context**:
+- **Secrets & Environment Files:** `.env`, `apps/api/.env`, `apps/web/.env.local`, `firebase-service-account.json` (while `.env.example`, `.env.production.example`, `.env.staging.example` are tracked templates).
+- **Database Dumps & Local SQLite Test DBs:** `scanly_old_backup.dump`, `scanly_old_backup_v2.dump`, `apps/api/scanly_backup.sql`, `tests/test_*.sqlite3`, `backups/`.
+- **Local Workspace & Scratch Artifacts:** `artifacts/`, `scratch/`, `scratch_prompt.txt`, `check2_worker.log`, `sitesecura-before-reset.bundle`, `sitesecura-github-cleanup/`, `apps/api/celerybeat-schedule*`, `apps/api/storage/reports/`, `storage/reports/`, `storage/test_reports/`, `.next/`, `node_modules/`, `__pycache__/`, `.pytest_cache/`, `tsconfig.tsbuildinfo`.
+
+---
+
+## 7. Exact Modified Files List (`198` Files)
+
+1. `.env.example`
+2. `.env.production.example`
+3. `.env.staging.example`
+4. `apps/api/app/api/v1/admin.py`
+5. `apps/api/app/api/v1/ai.py`
+6. `apps/api/app/api/v1/auth.py`
+7. `apps/api/app/api/v1/badges.py`
+8. `apps/api/app/api/v1/billing.py`
+9. `apps/api/app/api/v1/cms.py`
+10. `apps/api/app/api/v1/monitoring.py`
+11. `apps/api/app/api/v1/websites.py`
+12. `apps/api/app/schemas/shared.py`
+13. `apps/api/app/schemas/website.py`
+14. `apps/api/app/services/admin_service.py`
+15. `apps/api/app/services/billing_service.py`
+16. `apps/api/app/services/dodo_webhook_service.py`
+17. `apps/api/app/services/monitoring_service.py`
+18. `apps/api/app/services/payment_providers/__init__.py`
+19. `apps/api/app/services/payment_providers/dodo_provider.py`
+20. `apps/api/app/services/payment_providers/razorpay_provider.py`
+21. `apps/api/app/services/payment_providers/stripe_provider.py`
+22. `apps/api/app/tasks/worker.py`
+23. `apps/web/src/app/about/page.tsx`
+24. `apps/web/src/app/accept-invite/page.tsx`
+25. `apps/web/src/app/admin/page.tsx`
+26. `apps/web/src/app/admin/system/page.tsx`
+27. `apps/web/src/app/auth/layout.tsx`
+28. `apps/web/src/app/authorized-scanning/page.tsx`
+29. `apps/web/src/app/billing/cancel/page.tsx`
+30. `apps/web/src/app/billing/layout.tsx`
+31. `apps/web/src/app/blog/[slug]/page.tsx`
+32. `apps/web/src/app/blog/layout.tsx`
+33. `apps/web/src/app/blog/page.tsx`
+34. `apps/web/src/app/contact/layout.tsx`
+35. `apps/web/src/app/cookies/page.tsx`
+36. `apps/web/src/app/dashboard/alerts/page.tsx`
+37. `apps/web/src/app/dashboard/billing/page.tsx`
+38. `apps/web/src/app/dashboard/monitoring/page.tsx`
+39. `apps/web/src/app/dashboard/reports/page.tsx`
+40. `apps/web/src/app/dashboard/security-badge/page.tsx`
+41. `apps/web/src/app/dashboard/settings/page.tsx`
+42. `apps/web/src/app/dashboard/support/page.tsx`
+43. `apps/web/src/app/dashboard/team/page.tsx`
+44. `apps/web/src/app/dashboard/websites/[id]/page.tsx`
+45. `apps/web/src/app/dashboard/websites/page.tsx`
+46. `apps/web/src/app/dashboard/white-label/page.tsx`
+47. `apps/web/src/app/docs/[category]/[slug]/page.tsx`
+48. `apps/web/src/app/docs/page.tsx`
+49. `apps/web/src/app/docs/tools/security-config-generator/page.tsx`
+50. `apps/web/src/app/fair-usage/page.tsx`
+51. `apps/web/src/app/features/agency-support/page.tsx`
+52. `apps/web/src/app/features/ai-security-advisor/page.tsx`
+53. `apps/web/src/app/features/bulk-csv-export/page.tsx`
+54. `apps/web/src/app/features/bulk-website-import/page.tsx`
+55. `apps/web/src/app/features/client-portfolio-management/page.tsx`
+56. `apps/web/src/app/features/page.tsx`
+57. `apps/web/src/app/features/pdf-security-reports/page.tsx`
+58. `apps/web/src/app/features/scan-comparison/page.tsx`
+59. `apps/web/src/app/features/verified-badge/page.tsx`
+60. `apps/web/src/app/features/white-label-branding/page.tsx`
+61. `apps/web/src/app/forgot-password/page.tsx`
+62. `apps/web/src/app/globals.css`
+63. `apps/web/src/app/glossary/page.tsx`
+64. `apps/web/src/app/login/page.tsx`
+65. `apps/web/src/app/not-found.tsx`
+66. `apps/web/src/app/onboarding/layout.tsx`
+67. `apps/web/src/app/page.tsx`
+68. `apps/web/src/app/partners/apply/page.tsx`
+69. `apps/web/src/app/partners/page.tsx`
+70. `apps/web/src/app/partners/terms/page.tsx`
+71. `apps/web/src/app/pricing/page.tsx`
+72. `apps/web/src/app/privacy/page.tsx`
+73. `apps/web/src/app/refunds/page.tsx`
+74. `apps/web/src/app/register/page.tsx`
+75. `apps/web/src/app/resources/[slug]/page.tsx`
+76. `apps/web/src/app/resources/page.tsx`
+77. `apps/web/src/app/responsible-disclosure/page.tsx`
+78. `apps/web/src/app/scan/layout.tsx`
+79. `apps/web/src/app/security/page.tsx`
+80. `apps/web/src/app/service-availability/page.tsx`
+81. `apps/web/src/app/sitemap-resources.xml/route.ts`
+82. `apps/web/src/app/solutions/agencies/page.tsx`
+83. `apps/web/src/app/solutions/developers/page.tsx`
+84. `apps/web/src/app/solutions/ecommerce/page.tsx`
+85. `apps/web/src/app/solutions/saas-startups/page.tsx`
+86. `apps/web/src/app/solutions/small-businesses/page.tsx`
+87. `apps/web/src/app/status/layout.tsx`
+88. `apps/web/src/app/subprocessors/page.tsx`
+89. `apps/web/src/app/terms/page.tsx`
+90. `apps/web/src/app/tools/csp-policy-analyzer/page.tsx`
+91. `apps/web/src/app/tools/dns-checker/page.tsx`
+92. `apps/web/src/app/tools/email-security-checker/page.tsx`
+93. `apps/web/src/app/tools/http-status-checker/page.tsx`
+94. `apps/web/src/app/tools/page.tsx`
+95. `apps/web/src/app/tools/robots-sitemap-checker/page.tsx`
+96. `apps/web/src/app/tools/security-headers-checker/page.tsx`
+97. `apps/web/src/app/tools/security-txt-validator/page.tsx`
+98. `apps/web/src/app/tools/ssl-checker/page.tsx`
+99. `apps/web/src/app/verified/[token]/page.tsx`
+100. `apps/web/src/app/verify-email/page.tsx`
+101. `apps/web/src/components/BrandLogo.tsx`
+102. `apps/web/src/components/Footer.tsx`
+103. `apps/web/src/components/LockedFeaturePreview.tsx`
+104. `apps/web/src/components/MarkdownRenderer.tsx`
+105. `apps/web/src/components/Navbar.tsx`
+106. `apps/web/src/components/ScoreRing.tsx`
+107. `apps/web/src/components/ServerMarkdownRenderer.tsx`
+108. `apps/web/src/components/alerts/AlertsToolbar.tsx`
+109. `apps/web/src/components/auth/AuthProvider.tsx`
+110. `apps/web/src/components/auth/AuthSplitLayout.tsx`
+111. `apps/web/src/components/billing/BillingFailureView.tsx`
+112. `apps/web/src/components/blog/blogUtils.ts`
+113. `apps/web/src/components/dashboard/BulkImportModal.tsx`
+114. `apps/web/src/components/dashboard/DashboardOverviewHeader.tsx`
+115. `apps/web/src/components/dashboard/DashboardSidebar.tsx`
+116. `apps/web/src/components/dashboard/DashboardTopbar.tsx`
+117. `apps/web/src/components/dashboard/SecurityPostureTrend.tsx`
+118. `apps/web/src/components/dashboard/tour/DashboardTourContext.tsx`
+119. `apps/web/src/components/dashboard/tour/TourSpotlightOverlay.tsx`
+120. `apps/web/src/components/dashboard/tour/TourWelcomeModal.tsx`
+121. `apps/web/src/components/docs/DocsArticleLayout.tsx`
+122. `apps/web/src/components/docs/DocsClient.tsx`
+123. `apps/web/src/components/docs/DocsSidebar.tsx`
+124. `apps/web/src/components/docs/docsArticles.ts`
+125. `apps/web/src/components/docs/docsData.ts`
+126. `apps/web/src/components/features/FeatureDashboardPreview.tsx`
+127. `apps/web/src/components/features/FeatureHero.tsx`
+128. `apps/web/src/components/features/FeaturePageLayout.tsx`
+129. `apps/web/src/components/features/FeaturePlanAvailability.tsx`
+130. `apps/web/src/components/features/FeatureTechnicalSpecs.tsx`
+131. `apps/web/src/components/features/RelatedFeaturesSection.tsx`
+132. `apps/web/src/components/home/AIAdvisorSection.tsx`
+133. `apps/web/src/components/home/AudienceSection.tsx`
+134. `apps/web/src/components/home/DashboardShowcase.tsx`
+135. `apps/web/src/components/home/FinalCTASection.tsx`
+136. `apps/web/src/components/home/FindingsShowcase.tsx`
+137. `apps/web/src/components/home/HeroSection.tsx`
+138. `apps/web/src/components/home/HomeFaqAccordion.tsx`
+139. `apps/web/src/components/home/HomePricingSection.tsx`
+140. `apps/web/src/components/home/HowItWorksSection.tsx`
+141. `apps/web/src/components/home/LandingScanner.tsx`
+142. `apps/web/src/components/home/MonitoringShowcase.tsx`
+143. `apps/web/src/components/home/ReportsAgencySection.tsx`
+144. `apps/web/src/components/home/SecurityChallengesSection.tsx`
+145. `apps/web/src/components/home/SecurityScoreSection.tsx`
+146. `apps/web/src/components/monitoring/MonitoringPortfolio.tsx`
+147. `apps/web/src/components/monitoring/MonitoringToolbar.tsx`
+148. `apps/web/src/components/pricing/PricingContent.tsx`
+149. `apps/web/src/components/reports/ReportsToolbar.tsx`
+150. `apps/web/src/components/security-badge/BadgePreviewCard.tsx`
+151. `apps/web/src/components/solutions/SolutionSharedComponents.tsx`
+152. `apps/web/src/components/tools/csp-policy/CspDirectiveTable.tsx`
+153. `apps/web/src/components/tools/csp-policy/CspPolicyResults.tsx`
+154. `apps/web/src/components/websites/WebsitesToolbar.tsx`
+155. `apps/web/src/data/featuresData.ts`
+156. `apps/web/src/lib/api.ts`
+157. `apps/web/src/lib/auth.ts`
+158. `apps/web/src/lib/blog/findingArticleMap.ts`
+159. `apps/web/src/lib/constants.ts`
+160. `apps/web/src/lib/dashboardTour.ts`
+161. `apps/web/src/lib/docs/findingDocsMap.ts`
+162. `apps/web/src/lib/firebase.ts`
+163. `apps/web/src/lib/monitoring.ts`
+164. `apps/web/src/lib/seo.ts`
+165. `apps/web/src/types/index.ts`
+166. `docker-compose.prod.yml`
+167. `docker-compose.staging.override.yml`
+168. `docker-compose.yml`
+169. `infra/Dockerfile.web`
+170. `infra/nginx.conf`
+171. `scripts/deploy.sh`
+172. `scripts/rollback.sh`
+173. `scripts/validate_staging_config.py`
+174. `tests/browser_social_metadata.spec.ts`
+175. `tests/frontend_ai_advisor_a6.test.ts`
+176. `tests/test_ai_advisor_intelligence_a4.py`
+177. `tests/test_api_endpoints.py`
+178. `tests/test_billing_cancellation_and_history.py`
+179. `tests/test_cms_phase1_performance.py`
+180. `tests/test_cms_phase_e7.py`
+181. `tests/test_docs_phase_d1.py`
+182. `tests/test_docs_phase_d2.py`
+183. `tests/test_docs_phase_d3.py`
+184. `tests/test_docs_phase_d4.py`
+185. `tests/test_monitoring_mr1_state_integrity.py`
+186. `tests/test_monitoring_mr4_recurring_cycles.py`
+187. `tests/test_monitoring_phase_c.py`
+188. `tests/test_monitoring_reliability_audit.py`
+189. `tests/test_pay1_security_hardening.py`
+190. `tests/test_pay2_dodo_backend_completion.py`
+191. `tests/test_pay3_unified_routing_currency_entitlements.py`
+192. `tests/test_phase1i_staging_config.py`
+193. `tests/test_phase3_beat_restart_verification.py`
+194. `tests/test_phase3f_workspaces.py`
+195. `tests/test_phase4_production_configuration.py`
+196. `tests/test_phase6_e2e_security_validation.py`
+197. `tests/test_phase7_1_readiness.py`
+198. `tests/test_social_metadata_a1.py`
+
+---
+
+## 8. Appendix — Full `git status --short -uall` (`1,130` Entries)
+
+*(Appended verbatim below directly from `git status --short -uall` at baseline capture time.)*
+
+```text
+ M .env.example
+ M .env.production.example
+ M .env.staging.example
+ M apps/api/app/api/v1/admin.py
+ M apps/api/app/api/v1/ai.py
+ M apps/api/app/api/v1/auth.py
+ M apps/api/app/api/v1/badges.py
+ M apps/api/app/api/v1/billing.py
+ M apps/api/app/api/v1/cms.py
+ M apps/api/app/api/v1/monitoring.py
+ M apps/api/app/api/v1/websites.py
+ M apps/api/app/schemas/shared.py
+ M apps/api/app/schemas/website.py
+ M apps/api/app/services/admin_service.py
+ M apps/api/app/services/billing_service.py
+ M apps/api/app/services/dodo_webhook_service.py
+ M apps/api/app/services/monitoring_service.py
+ M apps/api/app/services/payment_providers/__init__.py
+ M apps/api/app/services/payment_providers/dodo_provider.py
+ M apps/api/app/services/payment_providers/razorpay_provider.py
+ M apps/api/app/services/payment_providers/stripe_provider.py
+ M apps/api/app/tasks/worker.py
+ M apps/web/src/app/about/page.tsx
+ M apps/web/src/app/accept-invite/page.tsx
+ M apps/web/src/app/admin/page.tsx
+ M apps/web/src/app/admin/system/page.tsx
+ M apps/web/src/app/auth/layout.tsx
+ M apps/web/src/app/authorized-scanning/page.tsx
+ M apps/web/src/app/billing/cancel/page.tsx
+ M apps/web/src/app/billing/layout.tsx
+ M apps/web/src/app/blog/[slug]/page.tsx
+ M apps/web/src/app/blog/layout.tsx
+ M apps/web/src/app/blog/page.tsx
+ M apps/web/src/app/contact/layout.tsx
+ M apps/web/src/app/cookies/page.tsx
+ M apps/web/src/app/dashboard/alerts/page.tsx
+ M apps/web/src/app/dashboard/billing/page.tsx
+ M apps/web/src/app/dashboard/monitoring/page.tsx
+ M apps/web/src/app/dashboard/reports/page.tsx
+ M apps/web/src/app/dashboard/security-badge/page.tsx
+ M apps/web/src/app/dashboard/settings/page.tsx
+ M apps/web/src/app/dashboard/support/page.tsx
+ M apps/web/src/app/dashboard/team/page.tsx
+ M apps/web/src/app/dashboard/websites/[id]/page.tsx
+ M apps/web/src/app/dashboard/websites/page.tsx
+ M apps/web/src/app/dashboard/white-label/page.tsx
+ M apps/web/src/app/docs/[category]/[slug]/page.tsx
+ M apps/web/src/app/docs/page.tsx
+ M apps/web/src/app/docs/tools/security-config-generator/page.tsx
+ M apps/web/src/app/fair-usage/page.tsx
+ M apps/web/src/app/features/agency-support/page.tsx
+ M apps/web/src/app/features/ai-security-advisor/page.tsx
+ M apps/web/src/app/features/bulk-csv-export/page.tsx
+ M apps/web/src/app/features/bulk-website-import/page.tsx
+ M apps/web/src/app/features/client-portfolio-management/page.tsx
+ M apps/web/src/app/features/page.tsx
+ M apps/web/src/app/features/pdf-security-reports/page.tsx
+ M apps/web/src/app/features/scan-comparison/page.tsx
+ M apps/web/src/app/features/verified-badge/page.tsx
+ M apps/web/src/app/features/white-label-branding/page.tsx
+ M apps/web/src/app/forgot-password/page.tsx
+ M apps/web/src/app/globals.css
+ M apps/web/src/app/glossary/page.tsx
+ M apps/web/src/app/login/page.tsx
+ M apps/web/src/app/not-found.tsx
+ M apps/web/src/app/onboarding/layout.tsx
+ M apps/web/src/app/page.tsx
+ M apps/web/src/app/partners/apply/page.tsx
+ M apps/web/src/app/partners/page.tsx
+ M apps/web/src/app/partners/terms/page.tsx
+ M apps/web/src/app/pricing/page.tsx
+ M apps/web/src/app/privacy/page.tsx
+ M apps/web/src/app/refunds/page.tsx
+ M apps/web/src/app/register/page.tsx
+ M apps/web/src/app/resources/[slug]/page.tsx
+ M apps/web/src/app/resources/page.tsx
+ M apps/web/src/app/responsible-disclosure/page.tsx
+ M apps/web/src/app/scan/layout.tsx
+ M apps/web/src/app/security/page.tsx
+ M apps/web/src/app/service-availability/page.tsx
+ M apps/web/src/app/sitemap-resources.xml/route.ts
+ M apps/web/src/app/solutions/agencies/page.tsx
+ M apps/web/src/app/solutions/developers/page.tsx
+ M apps/web/src/app/solutions/ecommerce/page.tsx
+ M apps/web/src/app/solutions/saas-startups/page.tsx
+ M apps/web/src/app/solutions/small-businesses/page.tsx
+ M apps/web/src/app/status/layout.tsx
+ M apps/web/src/app/subprocessors/page.tsx
+ M apps/web/src/app/terms/page.tsx
+ M apps/web/src/app/tools/csp-policy-analyzer/page.tsx
+ M apps/web/src/app/tools/dns-checker/page.tsx
+ M apps/web/src/app/tools/email-security-checker/page.tsx
+ M apps/web/src/app/tools/http-status-checker/page.tsx
+ M apps/web/src/app/tools/page.tsx
+ M apps/web/src/app/tools/robots-sitemap-checker/page.tsx
+ M apps/web/src/app/tools/security-headers-checker/page.tsx
+ M apps/web/src/app/tools/security-txt-validator/page.tsx
+ M apps/web/src/app/tools/ssl-checker/page.tsx
+ M apps/web/src/app/verified/[token]/page.tsx
+ M apps/web/src/app/verify-email/page.tsx
+ M apps/web/src/components/BrandLogo.tsx
+ M apps/web/src/components/Footer.tsx
+ M apps/web/src/components/LockedFeaturePreview.tsx
+ M apps/web/src/components/MarkdownRenderer.tsx
+ M apps/web/src/components/Navbar.tsx
+ M apps/web/src/components/ScoreRing.tsx
+ M apps/web/src/components/ServerMarkdownRenderer.tsx
+ M apps/web/src/components/alerts/AlertsToolbar.tsx
+ M apps/web/src/components/auth/AuthProvider.tsx
+ M apps/web/src/components/auth/AuthSplitLayout.tsx
+ M apps/web/src/components/billing/BillingFailureView.tsx
+ M apps/web/src/components/blog/blogUtils.ts
+ M apps/web/src/components/dashboard/BulkImportModal.tsx
+ M apps/web/src/components/dashboard/DashboardOverviewHeader.tsx
+ M apps/web/src/components/dashboard/DashboardSidebar.tsx
+ M apps/web/src/components/dashboard/DashboardTopbar.tsx
+ M apps/web/src/components/dashboard/SecurityPostureTrend.tsx
+ M apps/web/src/components/dashboard/tour/DashboardTourContext.tsx
+ M apps/web/src/components/dashboard/tour/TourSpotlightOverlay.tsx
+ M apps/web/src/components/dashboard/tour/TourWelcomeModal.tsx
+ M apps/web/src/components/docs/DocsArticleLayout.tsx
+ M apps/web/src/components/docs/DocsClient.tsx
+ M apps/web/src/components/docs/DocsSidebar.tsx
+ M apps/web/src/components/docs/docsArticles.ts
+ M apps/web/src/components/docs/docsData.ts
+ M apps/web/src/components/features/FeatureDashboardPreview.tsx
+ M apps/web/src/components/features/FeatureHero.tsx
+ M apps/web/src/components/features/FeaturePageLayout.tsx
+ M apps/web/src/components/features/FeaturePlanAvailability.tsx
+ M apps/web/src/components/features/FeatureTechnicalSpecs.tsx
+ M apps/web/src/components/features/RelatedFeaturesSection.tsx
+ M apps/web/src/components/home/AIAdvisorSection.tsx
+ M apps/web/src/components/home/AudienceSection.tsx
+ M apps/web/src/components/home/DashboardShowcase.tsx
+ M apps/web/src/components/home/FinalCTASection.tsx
+ M apps/web/src/components/home/FindingsShowcase.tsx
+ M apps/web/src/components/home/HeroSection.tsx
+ M apps/web/src/components/home/HomeFaqAccordion.tsx
+ M apps/web/src/components/home/HomePricingSection.tsx
+ M apps/web/src/components/home/HowItWorksSection.tsx
+ M apps/web/src/components/home/LandingScanner.tsx
+ M apps/web/src/components/home/MonitoringShowcase.tsx
+ M apps/web/src/components/home/ReportsAgencySection.tsx
+ M apps/web/src/components/home/SecurityChallengesSection.tsx
+ M apps/web/src/components/home/SecurityScoreSection.tsx
+ M apps/web/src/components/monitoring/MonitoringPortfolio.tsx
+ M apps/web/src/components/monitoring/MonitoringToolbar.tsx
+ M apps/web/src/components/pricing/PricingContent.tsx
+ M apps/web/src/components/reports/ReportsToolbar.tsx
+ M apps/web/src/components/security-badge/BadgePreviewCard.tsx
+ M apps/web/src/components/solutions/SolutionSharedComponents.tsx
+ M apps/web/src/components/tools/csp-policy/CspDirectiveTable.tsx
+ M apps/web/src/components/tools/csp-policy/CspPolicyResults.tsx
+ M apps/web/src/components/websites/WebsitesToolbar.tsx
+ M apps/web/src/data/featuresData.ts
+ M apps/web/src/lib/api.ts
+ M apps/web/src/lib/auth.ts
+ M apps/web/src/lib/blog/findingArticleMap.ts
+ M apps/web/src/lib/constants.ts
+ M apps/web/src/lib/dashboardTour.ts
+ M apps/web/src/lib/docs/findingDocsMap.ts
+ M apps/web/src/lib/firebase.ts
+ M apps/web/src/lib/monitoring.ts
+ M apps/web/src/lib/seo.ts
+ M apps/web/src/types/index.ts
+ M docker-compose.prod.yml
+ M docker-compose.staging.override.yml
+ M docker-compose.yml
+ M infra/Dockerfile.web
+ M infra/nginx.conf
+ M scripts/deploy.sh
+ M scripts/rollback.sh
+ M scripts/validate_staging_config.py
+ M tests/browser_social_metadata.spec.ts
+ M tests/frontend_ai_advisor_a6.test.ts
+ M tests/test_ai_advisor_intelligence_a4.py
+ M tests/test_api_endpoints.py
+ M tests/test_billing_cancellation_and_history.py
+ M tests/test_cms_phase1_performance.py
+ M tests/test_cms_phase_e7.py
+ M tests/test_docs_phase_d1.py
+ M tests/test_docs_phase_d2.py
+ M tests/test_docs_phase_d3.py
+ M tests/test_docs_phase_d4.py
+ M tests/test_monitoring_mr1_state_integrity.py
+ M tests/test_monitoring_mr4_recurring_cycles.py
+ M tests/test_monitoring_phase_c.py
+ M tests/test_monitoring_reliability_audit.py
+ M tests/test_pay1_security_hardening.py
+ M tests/test_pay2_dodo_backend_completion.py
+ M tests/test_pay3_unified_routing_currency_entitlements.py
+ M tests/test_phase1i_staging_config.py
+ M tests/test_phase3_beat_restart_verification.py
+ M tests/test_phase3f_workspaces.py
+ M tests/test_phase4_production_configuration.py
+ M tests/test_phase6_e2e_security_validation.py
+ M tests/test_phase7_1_readiness.py
+ M tests/test_social_metadata_a1.py
+?? AI_A8_STAGING_VERIFICATION_REPORT.md
+?? AI_A9_REMEDIATION_REPORT.md
+?? DASHBOARD_ORIGINAL_UI_RESTORATION_REPORT.md
+?? HOMEPAGE_NAVIGATION_AND_DASHBOARD_UPDATE_REPORT.md
+?? HOMEPAGE_REFINEMENT_REPORT.md
+?? HOMEPAGE_UI_POLISH_REPORT.md
+?? PHASE_10_0_404_AND_REDIRECT_AUDIT.md
+?? PHASE_10_0_CANONICAL_AUDIT.md
+?? PHASE_10_0_CONTENT_INDEXABILITY_AUDIT.md
+?? PHASE_10_0_FINAL_REPORT.md
+?? PHASE_10_0_REMEDIATION_ROADMAP.md
+?? PHASE_10_0_ROBOTS_AUDIT.md
+?? PHASE_10_0_SITEMAP_AUDIT.md
+?? PHASE_10_0_URL_CLASSIFICATION.csv
+?? PHASE_10_1A_TOOLS_HUB_IMPLEMENTATION.md
+?? PHASE_10_1B_REDIRECT_REMEDIATION.md
+?? PHASE_10_1C_CANONICAL_IMPLEMENTATION.md
+?? PHASE_10_1D_SITEMAP_CLEANUP.md
+?? PHASE_10_1E_CONTENT_IMPROVEMENTS.md
+?? PHASE_10_1_FINAL_REPORT.md
+?? PHASE_10_1_TEST_RESULTS.md
+?? PHASE_10_2_CANONICAL_HTML_VERIFICATION.md
+?? PHASE_10_2_FINAL_DEPLOYMENT_READINESS.md
+?? PHASE_10_2_REDIRECT_VERIFICATION.md
+?? PHASE_10_2_SCAN_PRIVACY_SECURITY_AUDIT.md
+?? PHASE_10_2_SITEMAP_LIVE_LOCAL_VERIFICATION.md
+?? PHASE_10_2_STATUS_PAGE_CLAIMS_AUDIT.md
+?? PHASE_10_2_TEST_FAILURE_RECONCILIATION.md
+?? PHASE_10_3_FINAL_CLEANUP_REPORT.md
+?? PHASE_11_0_DASHBOARD_EXPERIENCE_AUDIT.md
+?? PHASE_11_0_DESIGN_SYSTEM_RECOMMENDATION.md
+?? PHASE_11_0_FINAL_REPORT.md
+?? PHASE_11_0_IMPLEMENTATION_ROADMAP.md
+?? PHASE_11_0_MOBILE_ACCESSIBILITY_AUDIT.md
+?? PHASE_11_0_MONITORING_AND_ALERTS_AUDIT.md
+?? PHASE_11_0_PERFORMANCE_AUDIT.md
+?? PHASE_11_0_PRODUCT_ROUTE_AUDIT.md
+?? PHASE_11_0_REPORTS_BILLING_AUDIT.md
+?? PHASE_11_0_SCAN_RESULTS_AUDIT.md
+?? PHASE_11_0_WEBSITE_MANAGEMENT_AUDIT.md
+?? PHASE_3_ROUTE_INVENTORY.md
+?? PHASE_3_SEARCH_CONSOLE_SUBMISSION_GUIDE.md
+?? PHASE_3_SEO_VALIDATION_REPORT.md
+?? PHASE_3_SITEMAP_ARCHITECTURE.md
+?? PHASE_4_FINAL_SEO_REPORT.md
+?? PHASE_4_INTERNAL_LINKING_REPORT.md
+?? PHASE_4_KEYWORD_MAPPING.md
+?? PHASE_4_ON_PAGE_SEO_INVENTORY.md
+?? PHASE_4_PHASE_3_PRECHECK.md
+?? PHASE_4_STRUCTURED_DATA_REPORT.md
+?? PHASE_5_1_EDITORIAL_REVIEW.md
+?? PHASE_5_1_FINAL_APPROVAL_REPORT.md
+?? PHASE_5_1_SEO_QUALITY_AUDIT.md
+?? PHASE_5_1_TECHNICAL_FACT_CHECK.md
+?? PHASE_5_2_ARTICLE_URL_VERIFICATION.md
+?? PHASE_5_2_FINAL_REPORT.md
+?? PHASE_5_2_PUBLICATION_LOG.md
+?? PHASE_5_2_SITEMAP_VERIFICATION.md
+?? PHASE_5_90_DAY_CONTENT_CALENDAR.md
+?? PHASE_5_ARTICLE_DRAFTS/01_content_security_policy_csp_guide.md
+?? PHASE_5_ARTICLE_DRAFTS/02_ssl_certificate_errors_explained.md
+?? PHASE_5_ARTICLE_DRAFTS/03_spf_vs_dkim_vs_dmarc_comparison_guide.md
+?? PHASE_5_ARTICLE_WRITING_GUIDELINES.md
+?? PHASE_5_CONTENT_AUDIT.md
+?? PHASE_5_FINAL_REPORT.md
+?? PHASE_5_KEYWORD_RESEARCH.md
+?? PHASE_5_SEO_MEASUREMENT_PLAN.md
+?? PHASE_5_TOPICAL_CLUSTER_MAP.md
+?? PHASE_6_CORRECTIONS_LOG.md
+?? PHASE_6_FINAL_REPORT.md
+?? PHASE_6_PRICING_ENTITLEMENT_AUDIT.md
+?? PHASE_6_PRODUCT_CLAIMS_AUDIT.md
+?? PHASE_6_WHITE_LABEL_VERIFICATION.md
+?? PHASE_7_0_TOOL_CAPABILITY_AUDIT.md
+?? PHASE_7_1_FEATURE_VERIFICATION_MATRIX.md
+?? PHASE_7_1_FINAL_AUDIT.md
+?? PHASE_7_1_INTERNAL_LINK_AUDIT.md
+?? PHASE_7_1_REGRESSION_TEST_REPORT.md
+?? PHASE_7_1_STRUCTURED_DATA_AUDIT.md
+?? PHASE_7_1_TOOL_KEYWORD_MAP.md
+?? PHASE_7_4_TOOL_METADATA_AUDIT.md
+?? PHASE_7_5_STRUCTURED_DATA_REPORT.md
+?? PHASE_7_6_INTERNAL_LINKING_REPORT.md
+?? PHASE_7_7_TOOL_UX_REPORT.md
+?? PHASE_7_8_TECHNICAL_SEO_REPORT.md
+?? PHASE_7_9_TEST_REPORT.md
+?? PHASE_7_FINAL_REPORT.md
+?? PHASE_8_0_FEATURE_ENTITLEMENT_AUDIT.md
+?? PHASE_8_1_FEATURE_PAGE_IMPLEMENTATION.md
+?? PHASE_8_2_FEATURE_HUB_REPORT.md
+?? PHASE_8_3_PRICING_PAGE_UX_REPORT.md
+?? PHASE_8_4_SITEMAP_INTEGRATION_REPORT.md
+?? PHASE_8_5_FEATURE_PAGE_TEST_REPORT.md
+?? PHASE_8_FINAL_REPORT.md
+?? PHASE_9_0_DASHBOARD_UX_AUDIT.md
+?? PHASE_9_0_DESIGN_SYSTEM_PROPOSAL.md
+?? PHASE_9_0_EMPTY_LOADING_ERROR_STATES.md
+?? PHASE_9_0_FINAL_REPORT.md
+?? PHASE_9_0_IMPLEMENTATION_ROADMAP.md
+?? PHASE_9_0_MOBILE_UX_AUDIT.md
+?? PHASE_9_0_PERFORMANCE_AUDIT.md
+?? PHASE_9_0_ROUTE_INVENTORY.md
+?? PHASE_9_0_SCAN_RESULTS_UX_AUDIT.md
+?? PHASE_9_0_USER_JOURNEY_AUDIT.md
+?? PHASE_9_0_VISUAL_DESIGN_AUDIT.md
+?? PHASE_9_1A_TOAST_IMPLEMENTATION.md
+?? PHASE_9_1B_MOBILE_RESPONSIVENESS.md
+?? PHASE_9_1C_SCAN_TO_REGISTRATION_FLOW.md
+?? PHASE_9_1D_RESOURCE_USAGE_IMPLEMENTATION.md
+?? PHASE_9_1E_AGENCY_BULK_MANAGEMENT.md
+?? PHASE_9_1_FINAL_REPORT.md
+?? PHASE_9_1_TEST_RESULTS.md
+?? PHASE_CONTENT_TRUST_404_REPORT.md
+?? PHASE_CONTENT_TRUST_ABOUT_CONTACT_REPORT.md
+?? PHASE_CONTENT_TRUST_FINAL_REPORT.md
+?? PHASE_CONTENT_TRUST_GLOSSARY_REPORT.md
+?? PHASE_CONTENT_TRUST_ROUTE_INVENTORY.md
+?? PHASE_CONTENT_TRUST_SITEMAP_REPORT.md
+?? PHASE_CONTENT_TRUST_TEST_REPORT.md
+?? PHASE_R0_RESPONSIVE_AUDIT.md
+?? PHASE_R1_RESPONSIVE_FOUNDATION_REPORT.md
+?? PHASE_R2_NAVBAR_FOOTER_REPORT.md
+?? PHASE_R3_HOMEPAGE_REPORT.md
+?? PHASE_R4_FEATURES_PRICING_SOLUTIONS_REPORT.md
+?? PHASE_R5_CONTENT_PAGES_REPORT.md
+?? PHASE_R6_SECURITY_TOOLS_REPORT.md
+?? PHASE_R7_FORMS_AUTH_REPORT.md
+?? PHASE_R8_ACCESSIBILITY_REPORT.md
+?? PHASE_R9_RESPONSIVE_TEST_REPORT.md
+?? PHASE_RESPONSIVE_FINAL_QA_AUDIT.md
+?? PHASE_RESPONSIVE_FINAL_REPORT.md
+?? PHASE_SOLUTIONS_CONTENT_SEO_REPORT.md
+?? PHASE_SOLUTIONS_FINAL_REPORT.md
+?? PHASE_SOLUTIONS_ROUTE_INVENTORY.md
+?? PHASE_SOLUTIONS_SITEMAP_REPORT.md
+?? PHASE_SOLUTIONS_TEST_REPORT.md
+?? SEO_PHASE10_ANALYTICS_E2E_VALIDATION.md
+?? SEO_PHASE10_CMS_AND_DATABASE_VALIDATION.md
+?? SEO_PHASE10_DOCKER_CONTAINER_VALIDATION.md
+?? SEO_PHASE10_GIT_RELEASE_MANIFEST.md
+?? SEO_PHASE10_IMPLEMENTATION_REPORT.md
+?? SEO_PHASE10_INTEGRATION_REGRESSION_AUDIT.md
+?? SEO_PHASE10_PERFORMANCE_REPORT.md
+?? SEO_PHASE10_ROLLBACK_GUIDE.md
+?? SEO_PHASE10_SECURITY_AND_PRIVACY_REVIEW.md
+?? SEO_PHASE10_STAGING_ARCHITECTURE.md
+?? SEO_PHASE10_STAGING_DEPLOYMENT_PACKAGE.md
+?? SEO_PHASE10_STAGING_ENVIRONMENT_MATRIX.md
+?? SEO_PHASE10_STAGING_SEO_VALIDATION.md
+?? SEO_PHASE10_TEST_BASELINE_RECONCILIATION.md
+?? SEO_PHASE10_TEST_REPORT.md
+?? SEO_PHASE11_AUTHENTICATION_REVIEW.md
+?? SEO_PHASE11_BASELINE_AND_SCOPE.md
+?? SEO_PHASE11_CMS_STAGING_VALIDATION.md
+?? SEO_PHASE11_DEPLOYMENT_READINESS_PACKAGE.md
+?? SEO_PHASE11_DOCKER_VALIDATION.md
+?? SEO_PHASE11_FIREBASE_BILLING_ANALYTICS_SMOKE_TEST.md
+?? SEO_PHASE11_GIT_RELEASE_ISOLATION_REPORT.md
+?? SEO_PHASE11_IMPLEMENTATION_REPORT.md
+?? SEO_PHASE11_PERFORMANCE_AND_ACCESSIBILITY_REPORT.md
+?? SEO_PHASE11_POSTGRES_AND_MIGRATION_VALIDATION.md
+?? SEO_PHASE11_RELEASE_FILE_MANIFEST.md
+?? SEO_PHASE11_ROLLBACK_AND_RECOVERY_VALIDATION.md
+?? SEO_PHASE11_STAGING_ENVIRONMENT_MATRIX.md
+?? SEO_PHASE11_STAGING_READINESS_CHECKLIST.md
+?? SEO_PHASE11_STAGING_REGRESSION_REPORT.md
+?? SEO_PHASE11_STAGING_SECURITY_AUDIT.md
+?? SEO_PHASE11_STAGING_SEO_VERIFICATION.md
+?? SEO_PHASE1_AUDIT.md
+?? SEO_PHASE1_IMPLEMENTATION_REPORT.md
+?? SEO_PHASE2_BLOG_AUDIT.md
+?? SEO_PHASE2_CONTENT_OPTIMIZATION.md
+?? SEO_PHASE2_IMPLEMENTATION_REPORT.md
+?? SEO_PHASE3_90_DAY_ROADMAP.md
+?? SEO_PHASE3_ARTICLE_BRIEFS.md
+?? SEO_PHASE3_CONTENT_GAP_ANALYSIS.md
+?? SEO_PHASE3_IMPLEMENTATION_REPORT.md
+?? SEO_PHASE3_KEYWORD_RESEARCH.md
+?? SEO_PHASE4_ARTICLE_CONTENT_REPORT.md
+?? SEO_PHASE4_CMS_IMPLEMENTATION_REPORT.md
+?? SEO_PHASE4_DRAFT_QA_REPORT.md
+?? SEO_PHASE4_IMPLEMENTATION_REPORT.md
+?? SEO_PHASE4_TEST_REPORT.md
+?? SEO_PHASE5_BASELINE_AUDIT.md
+?? SEO_PHASE5_IMPLEMENTATION_REPORT.md
+?? SEO_PHASE5_SITEMAP_RSS_REPORT.md
+?? SEO_PHASE5_TEST_REPORT.md
+?? SEO_PHASE5_TOOL_SSR_REPORT.md
+?? SEO_PHASE6_BASELINE_INVENTORY.md
+?? SEO_PHASE6_IMPLEMENTATION_REPORT.md
+?? SEO_PHASE6_INTERNAL_LINK_AUDIT.md
+?? SEO_PHASE6_LINK_GRAPH_COMPARISON.md
+?? SEO_PHASE6_TEST_REPORT.md
+?? SEO_PHASE6_TOPICAL_MAP.md
+?? SEO_PHASE7_BACKLINK_AUDIT.md
+?? SEO_PHASE7_BACKLINK_OPPORTUNITIES.md
+?? SEO_PHASE7_BACKLINK_TRACKER.csv
+?? SEO_PHASE7_IMPLEMENTATION_REPORT.md
+?? SEO_PHASE7_OUTREACH_STRATEGY.md
+?? SEO_PHASE7_OUTREACH_TEMPLATES.md
+?? SEO_PHASE8_ANALYTICS_AUDIT.md
+?? SEO_PHASE8_CONVERSION_TRACKING_PLAN.md
+?? SEO_PHASE8_DASHBOARD_SPECIFICATION.md
+?? SEO_PHASE8_IMPLEMENTATION_REPORT.md
+?? SEO_PHASE8_MONTHLY_REPORT_TEMPLATE.md
+?? SEO_PHASE8_UTM_TRACKING_GUIDE.md
+?? SEO_PHASE9_ANALYTICS_INTEGRATION_AUDIT.md
+?? SEO_PHASE9_BACKLINK_LAUNCH_PLAN.md
+?? SEO_PHASE9_CMS_SYNC_AND_SLUG_RECONCILIATION.md
+?? SEO_PHASE9_DEPLOYMENT_RUNBOOK.md
+?? SEO_PHASE9_ENVIRONMENT_READINESS.md
+?? SEO_PHASE9_GSC_LAUNCH_CHECKLIST.md
+?? SEO_PHASE9_IMPLEMENTATION_REPORT.md
+?? SEO_PHASE9_RELEASE_BASELINE_AUDIT.md
+?? SEO_PHASE9_ROLLBACK_PLAN.md
+?? SEO_PHASE9_TECHNICAL_SEO_REGRESSION.md
+?? SEO_PHASE9_TEST_REPORT.md
+?? SITESECURA_A10_PRODUCTION_READINESS_REPORT.md
+?? SITESECURA_ADMIN_CONTINUOUS_MONITORING_COUNT_READ_ONLY_AUDIT.md
+?? SITESECURA_ADMIN_DASHBOARD_METRICS_FIX_REPORT.md
+?? SITESECURA_AI_ADVISORY_FINAL_AUDIT_REPORT.md
+?? SITESECURA_EMAIL10_CONTAINER_RUNTIME_AND_REGRESSION_REPORT.md
+?? SITESECURA_EMAIL10_DOCKER_HARDENING_AND_DEPENDENCY_REPORT.md
+?? SITESECURA_EMAIL10_FINAL_RELEASE_CANDIDATE_READINESS_REPORT.md
+?? SITESECURA_EMAIL11A_FINAL_LOCAL_VERIFICATION_REPORT.md
+?? SITESECURA_EMAIL11A_REAL_EMAIL_AND_WEBHOOK_E2E_REPORT.md
+?? SITESECURA_EMAIL11A_RESEND_DOMAIN_AND_CONFIGURATION_REPORT.md
+?? SITESECURA_EMAIL11B_FINAL_QA_REPORT.md
+?? SITESECURA_EMAIL11B_REAL_INBOX_PREVIEW_REPORT.md
+?? SITESECURA_EMAIL11B_TEMPLATE_INVENTORY.md
+?? SITESECURA_EMAIL12_BRANDING_AND_LOGO_REPORT.md
+?? SITESECURA_EMAIL12_FINAL_QA_REPORT.md
+?? SITESECURA_EMAIL12_URL_AND_SENDER_ROUTING_REPORT.md
+?? SITESECURA_EMAIL13_FINAL_QA_REPORT.md
+?? SITESECURA_EMAIL13_REAL_INBOX_DELIVERY_REPORT.md
+?? SITESECURA_EMAIL13_SENDER_IDENTITY_VERIFICATION.md
+?? SITESECURA_EMAIL14_EMAIL_RENDERING_REPORT.md
+?? SITESECURA_EMAIL14_FINAL_QA_REPORT.md
+?? SITESECURA_EMAIL14_LOGO_ASSET_AUDIT.md
+?? SITESECURA_EMAIL15_SINGLE_LOGO_TEST_REPORT.md
+?? SITESECURA_EMAIL16_SHIELD_HEADER_IMPLEMENTATION.md
+?? SITESECURA_EMAIL16_SINGLE_GMAIL_TEST_REPORT.md
+?? SITESECURA_EMAIL16_TEMPLATE_AND_REGRESSION_REPORT.md
+?? SITESECURA_EMAIL17_ENVIRONMENT_VARIABLE_MATRIX.md
+?? SITESECURA_EMAIL17_PRODUCTION_OPERATIONS_RUNBOOK.md
+?? SITESECURA_EMAIL17_PRODUCTION_READINESS_REPORT.md
+?? SITESECURA_EMAIL18_DOCKER_RELEASE_AUDIT.md
+?? SITESECURA_EMAIL18_EMAIL_FILE_MANIFEST.md
+?? SITESECURA_EMAIL18_ENVIRONMENT_RELEASE_AUDIT.md
+?? SITESECURA_EMAIL18_FINAL_RELEASE_READINESS_REPORT.md
+?? SITESECURA_EMAIL18_GIT_INCLUSION_EXCLUSION_MANIFEST.md
+?? SITESECURA_EMAIL18_MIGRATION_RELEASE_AUDIT.md
+?? SITESECURA_EMAIL18_REPOSITORY_FORENSICS.md
+?? SITESECURA_EMAIL18_SAFE_COMMIT_SEQUENCE.md
+?? SITESECURA_EMAIL18_SECURITY_RELEASE_AUDIT.md
+?? SITESECURA_EMAIL18_SHARED_FILE_DEPENDENCY_AUDIT.md
+?? SITESECURA_EMAIL18_TEST_RELEASE_AUDIT.md
+?? SITESECURA_EMAIL1_FINAL_READINESS_REPORT.md
+?? SITESECURA_EMAIL1_IMPLEMENTATION_REPORT.md
+?? SITESECURA_EMAIL1_TEST_AND_SECURITY_REPORT.md
+?? SITESECURA_EMAIL2_FINAL_READINESS_REPORT.md
+?? SITESECURA_EMAIL2_IMPLEMENTATION_REPORT.md
+?? SITESECURA_EMAIL2_TEST_AND_MIGRATION_REPORT.md
+?? SITESECURA_EMAIL3_FINAL_READINESS_REPORT.md
+?? SITESECURA_EMAIL3_IMPLEMENTATION_REPORT.md
+?? SITESECURA_EMAIL3_TEST_AND_RELIABILITY_REPORT.md
+?? SITESECURA_EMAIL4_FINAL_READINESS_REPORT.md
+?? SITESECURA_EMAIL4_IMPLEMENTATION_REPORT.md
+?? SITESECURA_EMAIL4_TEST_AND_SECURITY_REPORT.md
+?? SITESECURA_EMAIL5_FINAL_READINESS_REPORT.md
+?? SITESECURA_EMAIL5_IMPLEMENTATION_REPORT.md
+?? SITESECURA_EMAIL5_TEST_AND_RELIABILITY_REPORT.md
+?? SITESECURA_EMAIL6_FINAL_READINESS_REPORT.md
+?? SITESECURA_EMAIL6_IMPLEMENTATION_REPORT.md
+?? SITESECURA_EMAIL6_TEST_AND_SECURITY_REPORT.md
+?? SITESECURA_EMAIL7_END_TO_END_TEST_AND_SECURITY_REPORT.md
+?? SITESECURA_EMAIL7_FINAL_READINESS_REPORT.md
+?? SITESECURA_EMAIL7_INFRASTRUCTURE_VERIFICATION_REPORT.md
+?? SITESECURA_EMAIL8_BROWSER_E2E_AND_SECURITY_REPORT.md
+?? SITESECURA_EMAIL8_DOCKER_RUNTIME_AND_CONFIGURATION_REPORT.md
+?? SITESECURA_EMAIL8_FINAL_LOCAL_READINESS_REPORT.md
+?? SITESECURA_EMAIL9_CONTAINER_RUNTIME_AND_E2E_REPORT.md
+?? SITESECURA_EMAIL9_DEPENDENCY_INTEGRITY_AND_DOCKER_BUILD_REPORT.md
+?? SITESECURA_EMAIL9_FINAL_LOCAL_RELEASE_READINESS_REPORT.md
+?? SITESECURA_MR10_DATABASE_RECOVERY_REPORT.md
+?? SITESECURA_MR10_DEPLOYMENT_SAFETY_AUDIT.md
+?? SITESECURA_MR10_FINAL_READINESS_REPORT.md
+?? SITESECURA_MR10_LOG_PRIVACY_REPORT.md
+?? SITESECURA_MR10_ROLLBACK_IMPLEMENTATION_REPORT.md
+?? SITESECURA_MR10_TEST_RESULTS.md
+?? SITESECURA_MR11_BROKER_REDELIVERY_INVESTIGATION.md
+?? SITESECURA_MR11_FINAL_RELEASE_GATE.md
+?? SITESECURA_MR11_MONITORING_LOCAL_ACCEPTANCE_REPORT.md
+?? SITESECURA_MR11_NEXT_SCAN_AND_RECOVERY_REPORT.md
+?? SITESECURA_MR11_REGRESSION_RESULTS.md
+?? SITESECURA_MR11_SCHEDULER_WORKER_BEAT_TEST_REPORT.md
+?? SITESECURA_MR12_CHECKOUT_FLOW_AUDIT.md
+?? SITESECURA_MR12_CURRENCY_ROUTING_AUDIT.md
+?? SITESECURA_MR12_DODO_PAYMENTS_AUDIT.md
+?? SITESECURA_MR12_FINAL_AUDIT_REPORT.md
+?? SITESECURA_MR12_IMPLEMENTATION_ROADMAP.md
+?? SITESECURA_MR12_PAYMENT_ARCHITECTURE_AUDIT.md
+?? SITESECURA_MR12_RAZORPAY_AUDIT.md
+?? SITESECURA_MR12_SUBSCRIPTION_INTEGRITY_AUDIT.md
+?? SITESECURA_MR12_TEST_COVERAGE_REPORT.md
+?? SITESECURA_MR12_WEBHOOK_SECURITY_AUDIT.md
+?? SITESECURA_MR13_BACKEND_PAYMENT_FOUNDATION_REPORT.md
+?? SITESECURA_MR13_DODO_PROVIDER_IMPLEMENTATION_REPORT.md
+?? SITESECURA_MR13_FINAL_READINESS_REPORT.md
+?? SITESECURA_MR13_PROVIDER_ROUTING_REPORT.md
+?? SITESECURA_MR13_STRIPE_COMPATIBILITY_REPORT.md
+?? SITESECURA_MR13_TEST_RESULTS.md
+?? SITESECURA_MR14_CROSS_GATEWAY_SAFETY_REPORT.md
+?? SITESECURA_MR14_FINAL_READINESS_REPORT.md
+?? SITESECURA_MR14_MIGRATION_REPORT.md
+?? SITESECURA_MR14_PAYMENT_LEDGER_REPORT.md
+?? SITESECURA_MR14_SUBSCRIPTION_LIFECYCLE_REPORT.md
+?? SITESECURA_MR14_TEST_RESULTS.md
+?? SITESECURA_MR14_WEBHOOK_IDEMPOTENCY_REPORT.md
+?? SITESECURA_MR14_WEBHOOK_SECURITY_REPORT.md
+?? SITESECURA_MR14_WORKER_RECONCILIATION_REPORT.md
+?? SITESECURA_MR15_EMAIL_ARCHITECTURE_AUDIT.md
+?? SITESECURA_MR15_EMAIL_CONFIGURATION_AUDIT.md
+?? SITESECURA_MR15_EMAIL_DELIVERY_RELIABILITY_AUDIT.md
+?? SITESECURA_MR15_EMAIL_IMPLEMENTATION_ROADMAP.md
+?? SITESECURA_MR15_EMAIL_SECURITY_AND_DELIVERABILITY_AUDIT.md
+?? SITESECURA_MR15_EMAIL_TEMPLATE_AUDIT.md
+?? SITESECURA_MR15_EMAIL_TEST_COVERAGE_REPORT.md
+?? SITESECURA_MR15_EMAIL_TRIGGER_INVENTORY.md
+?? SITESECURA_MR15_FINAL_AUDIT_REPORT.md
+?? SITESECURA_MR15_RESEND_INTEGRATION_READINESS.md
+?? SITESECURA_MR7_DEPLOYMENT_HANDOFF.md
+?? SITESECURA_MR7_MONITORING_AUDIT_REPORT.md
+?? SITESECURA_MR7_MONITORING_FIX_REPORT.md
+?? SITESECURA_MR7_TEST_RESULTS.md
+?? SITESECURA_MR8_DEPLOYMENT_HANDOFF.md
+?? SITESECURA_MR8_FINAL_MONITORING_READINESS_REPORT.md
+?? SITESECURA_MR8_FIX_REPORT.md
+?? SITESECURA_MR8_INFRASTRUCTURE_AUDIT_REPORT.md
+?? SITESECURA_MR8_POSTGRES_REDIS_CELERY_TEST_REPORT.md
+?? SITESECURA_MR9_FINAL_RELEASE_AUDIT_REPORT.md
+?? SITESECURA_MR9_PRODUCTION_BASELINE_AUTHORIZATION_CHECKLIST.md
+?? SITESECURA_MR9_RELEASE_FILE_MANIFEST.md
+?? SITESECURA_MR9_ROLLBACK_AND_RECOVERY_PLAN.md
+?? SITESECURA_MR9_STAGING_VERIFICATION_PLAN.md
+?? SITESECURA_PHASE_0_COMPLETE_AUDIT.md
+?? SITESECURA_PHASE_1_1_ADMIN_ACCURACY_AND_REGRESSION_REPORT.md
+?? SITESECURA_PHASE_1_AUTH_BILLING_IMPLEMENTATION_REPORT.md
+?? SITESECURA_PHASE_2_MONITORING_RELIABILITY_REPORT.md
+?? SITESECURA_PHASE_3_DASHBOARD_UX_IMPROVEMENTS_REPORT.md
+?? SITESECURA_PHASE_3_GIT_RELEASE_PREPARATION_REPORT.md
+?? SITESECURA_PHASE_4_RESPONSIVE_DASHBOARD_AND_TOUR_REPORT.md
+?? SITESECURA_PHASE_5_FULL_PLATFORM_REGRESSION_AND_RELEASE_READINESS_REPORT.md
+?? SITESECURA_PHASE_6_1_RELEASE_MANIFEST_VERIFICATION_REPORT.md
+?? SITESECURA_PHASE_6_CONTROLLED_RELEASE_AND_STAGING_READINESS_REPORT.md
+?? SITESECURA_PHASE_6_RELEASE_EXCLUSION_MANIFEST.md
+?? SITESECURA_PHASE_6_RELEASE_MANIFEST.md
+?? SITESECURA_PRODUCTION_DEPLOYMENT_RUNBOOK.md
+?? SITESECURA_PRODUCTION_ENVIRONMENT_CHECKLIST.md
+?? SITESECURA_PRODUCTION_ROLLBACK_RUNBOOK.md
+?? SITESECURA_RELEASE_A2_DEPLOYMENT_PLAN.md
+?? SITESECURA_RELEASE_A2_EXTERNAL_CHECKLIST.md
+?? SITESECURA_RELEASE_A2_FINAL_GATE_REPORT.md
+?? SITESECURA_RELEASE_A2_SOCIAL_PREVIEW_REPORT.md
+?? SITESECURA_SEO_COMPLETION_MASTER_REPORT.md
+?? SITESECURA_SEO_FINAL_RELEASE_READINESS.md
+?? SITESECURA_SEO_PHASE10_RELEASE_CANDIDATE.md
+?? SITESECURA_SEO_PHASE11_RELEASE_DECISION.md
+?? SITESECURA_SEO_PHASE_0_COMPLETE_AUDIT.md
+?? SITESECURA_SEO_PHASE_1_IMPLEMENTATION_REPORT.md
+?? SITESECURA_SEO_PHASE_2_COMPLETE_AUDIT_AND_IMPLEMENTATION_REPORT.md
+?? SITESECURA_SEO_PHASE_3_PERFORMANCE_OPTIMIZATION_REPORT.md
+?? SITESECURA_SEO_PHASE_4_CONTENT_QUALITY_AND_TOPICAL_AUTHORITY_REPORT.md
+?? SITESECURA_SOCIAL_A1_AUDIT_REPORT.md
+?? SITESECURA_SOCIAL_A1_IMPLEMENTATION_REPORT.md
+?? SITESECURA_SOCIAL_A1_VERIFICATION_REPORT.md
+?? SITESECURA_SOCIAL_A2_IMAGE_MAPPING.md
+?? SITESECURA_SOCIAL_A2_VERIFICATION.md
+?? SITESECURA_SOCIAL_A2_VISUAL_AUDIT.md
+?? SITESECURA_UIUX_P1_FINAL_REPORT.md
+?? SITESECURA_UIUX_P1_IMPLEMENTATION_REPORT.md
+?? SITESECURA_UIUX_P1_PUBLIC_WEBSITE_AUDIT.md
+?? SITESECURA_UIUX_P1_RESPONSIVE_QA_REPORT.md
+?? SITESECURA_UIUX_P2_FINAL_REPORT.md
+?? SITESECURA_UIUX_P2_HOMEPAGE_RESPONSIVE_AUDIT.md
+?? SITESECURA_UIUX_P2_IMPLEMENTATION_REPORT.md
+?? SITESECURA_UIUX_P2_VISUAL_QA_REPORT.md
+?? SITESECURA_UIUX_P3_FINAL_REPORT.md
+?? SITESECURA_UIUX_P3_IMPLEMENTATION_REPORT.md
+?? SITESECURA_UIUX_P3_SCANNER_AUDIT.md
+?? SITESECURA_UIUX_P3_VISUAL_QA_REPORT.md
+?? SITESECURA_VERSION_1_5_COMMIT_PUSH_DEPLOYMENT_HANDOVER.md
+?? SITESECURA_VERSION_1_5_COMPLETE_RELEASE_AUDIT.md
+?? apps/api/storage/media/blog/2026/09/fbe93ac9e4be4644a424c85e3d3848c6.webp
+?? apps/api/storage/media/blog/2026/09/fbe93ac9e4be4644a424c85e3d3848c6_card.webp
+?? apps/api/storage/media/blog/2026/10/1767bc97f25544cd98c16655535419af.webp
+?? apps/api/storage/media/blog/2026/10/1767bc97f25544cd98c16655535419af_card.webp
+?? apps/api/storage/media/blog/2026/10/9a2a5e5a6a2e4de6be7935823f8f6aa9.webp
+?? apps/api/storage/media/blog/2026/10/9a2a5e5a6a2e4de6be7935823f8f6aa9_card.webp
+?? apps/api/storage/media/blog/2026/10/f7fd432e78d242d0849345baf79a8f45.webp
+?? apps/api/storage/media/blog/2026/10/f7fd432e78d242d0849345baf79a8f45_card.webp
+?? apps/web/public/og/sitesecura-agency-v2.png
+?? apps/web/public/og/sitesecura-ai-advisor-v2.png
+?? apps/web/public/og/sitesecura-blog-v2.png
+?? apps/web/public/og/sitesecura-company-v2.png
+?? apps/web/public/og/sitesecura-docs-v2.png
+?? apps/web/public/og/sitesecura-features-v2.png
+?? apps/web/public/og/sitesecura-home-v2.png
+?? apps/web/public/og/sitesecura-monitoring-v2.png
+?? apps/web/public/og/sitesecura-partners-v2.png
+?? apps/web/public/og/sitesecura-pricing-v2.png
+?? apps/web/public/og/sitesecura-reports-v2.png
+?? apps/web/public/og/sitesecura-scanner-v2.png
+?? apps/web/public/og/sitesecura-status-v2.png
+?? apps/web/public/og/sitesecura-tools-v2.png
+?? apps/web/public/og/sitesecura-trust-v2.png
+?? apps/web/scripts/generate_og3_images.mjs
+?? apps/web/scripts/test_og2_social_metadata.mjs
+?? apps/web/scripts/test_og4_dynamic_og.mjs
+?? apps/web/scripts/test_og5_social_preview_integrity.mjs
+?? apps/web/scripts/test_og6_docker_and_staging_readiness.mjs
+?? apps/web/src/app/accept-invite/layout.tsx
+?? apps/web/src/app/homepage.css
+?? apps/web/src/app/og/blog/[slug]/route.tsx
+?? apps/web/src/app/og/docs/[category]/[slug]/route.tsx
+?? apps/web/src/app/og/resources/[slug]/route.tsx
+?? apps/web/src/components/dashboard/FeatureUpgradePage.tsx
+?? apps/web/src/components/dashboard/previews/LockedFeaturePreviews.tsx
+?? apps/web/src/components/pricing/PricingHeroSection.tsx
+?? apps/web/src/lib/adminDashboard.ts
+?? apps/web/src/lib/billingCancel.ts
+?? apps/web/src/lib/og/dynamicOgHelpers.ts
+?? apps/web/src/lib/og/dynamicOgRenderer.tsx
+?? apps/web/src/lib/og/logoAsset.ts
+?? apps/web/src/lib/og/publicContentFetch.ts
+?? apps/web/src/lib/permissions.ts
+?? deployment_change_summary.txt
+?? deployment_changed_files.txt
+?? deployment_commits.txt
+?? docs/audits/AGENCY_PARTNER_PHASE1H_IMPLEMENTATION_INVENTORY.md
+?? docs/audits/AGENCY_PARTNER_PHASE1H_POLICY_DECISIONS.md
+?? docs/audits/AGENCY_PARTNER_PHASE1H_RELEASE_READINESS.md
+?? docs/audits/HOMEPAGE_FINAL_DESIGN_QA_REPORT.md
+?? docs/audits/HOMEPAGE_PHASE_1_IMPLEMENTATION_REPORT.md
+?? docs/audits/HOMEPAGE_PHASE_2_IMPLEMENTATION_REPORT.md
+?? docs/audits/HOMEPAGE_PHASE_3_IMPLEMENTATION_REPORT.md
+?? docs/audits/HOMEPAGE_UI_UX_AUDIT_H1.md
+?? docs/audits/HOMEPAGE_UI_UX_H2_FOUNDATION_REPORT.md
+?? docs/audits/HOMEPAGE_UI_UX_H3_H4_IMPLEMENTATION_REPORT.md
+?? docs/audits/HOMEPAGE_UI_UX_H5_H6_IMPLEMENTATION_REPORT.md
+?? docs/audits/HOMEPAGE_VISUAL_ENHANCEMENT_AUDIT.md
+?? docs/audits/HOMEPAGE_VISUAL_ENHANCEMENT_IMPLEMENTATION_REPORT.md
+?? docs/audits/OG3_SOCIAL_IMAGE_IMPLEMENTATION_REPORT.md
+?? docs/audits/OG3_SOCIAL_IMAGE_VISUAL_QA.md
+?? docs/audits/OG4_DYNAMIC_IMAGE_VISUAL_QA.md
+?? docs/audits/OG4_DYNAMIC_SOCIAL_IMAGE_IMPLEMENTATION_REPORT.md
+?? docs/audits/OG5_SOCIAL_PREVIEW_OPERATIONAL_AUDIT.md
+?? docs/audits/OG5_SOCIAL_PREVIEW_VISUAL_QA.md
+?? docs/audits/OG5_STAGING_PRODUCTION_VALIDATION_CHECKLIST.md
+?? docs/audits/OG6A_CLOUDFLARE_CDN_VALIDATION.md
+?? docs/audits/OG6A_CRAWLER_AND_SECURITY_VALIDATION.md
+?? docs/audits/OG6A_FINAL_STAGING_RELEASE_READINESS.md
+?? docs/audits/OG6A_INFRASTRUCTURE_DISCOVERY.md
+?? docs/audits/OG6A_OG_METADATA_AND_IMAGE_VALIDATION.md
+?? docs/audits/OG6A_PUBLIC_HTTPS_VALIDATION.md
+?? docs/audits/OG6A_REPOSITORY_AND_DEPLOYMENT_STATE_AUDIT.md
+?? docs/audits/OG6A_REVALIDATION_AND_CMS_VALIDATION.md
+?? docs/audits/OG6A_ROLLBACK_AND_OPERATIONS_REPORT.md
+?? docs/audits/OG6A_SOCIAL_PLATFORM_VALIDATION.md
+?? docs/audits/OG6A_STAGING_DEPLOYMENT_PREFLIGHT.md
+?? docs/audits/OG6A_STAGING_DEPLOYMENT_REPORT.md
+?? docs/audits/OG6A_STAGING_ENVIRONMENT_VALIDATION.md
+?? docs/audits/OG6A_STAGING_INFRASTRUCTURE_PLAN.md
+?? docs/audits/OG6A_STAGING_ISOLATION_VALIDATION.md
+?? docs/audits/OG6A_STAGING_REGRESSION_REPORT.md
+?? docs/audits/OG6A_STAGING_VISUAL_QA.md
+?? docs/audits/OG6B_BACKUP_AND_RECOVERY_PLAN.md
+?? docs/audits/OG6B_BIGROCK_DNS_CHANGE_PLAN.md
+?? docs/audits/OG6B_CLEAN_RELEASE_FILE_MANIFEST.md
+?? docs/audits/OG6B_COMPOSE_ISOLATION_AUDIT.md
+?? docs/audits/OG6B_DOCKER_IMAGE_REFERENCE_AUDIT.md
+?? docs/audits/OG6B_FINAL_PROVISIONING_DECISION.md
+?? docs/audits/OG6B_FIREBASE_STAGING_SETUP.md
+?? docs/audits/OG6B_INFRASTRUCTURE_PROVIDER_COMPARISON.md
+?? docs/audits/OG6B_STAGING_COST_ESTIMATE.md
+?? docs/audits/OG6B_STAGING_SECRETS_CHECKLIST.md
+?? docs/audits/OG6B_TLS_AND_FIREWALL_PLAN.md
+?? docs/audits/OG6C_CLEAN_RELEASE_ARTIFACT_REPORT.md
+?? docs/audits/OG6C_FINAL_OWNER_APPROVAL_CHECKLIST.md
+?? docs/audits/OG6C_FIREBASE_CREDENTIAL_DELIVERY.md
+?? docs/audits/OG6C_IMAGE_REFERENCE_CORRECTION.md
+?? docs/audits/OG6C_MEDIA_BACKUP_IMPLEMENTATION.md
+?? docs/audits/OG6C_MEMORY_AND_RESOURCE_LIMITS.md
+?? docs/audits/OG6C_RELEASE_REGRESSION_REPORT.md
+?? docs/audits/OG6C_STAGING_PROVISIONING_PACKAGE.md
+?? docs/audits/OG6_CLOUDFLARE_CACHE_VALIDATION.md
+?? docs/audits/OG6_FINAL_RELEASE_READINESS.md
+?? docs/audits/OG6_LIVE_SOCIAL_PLATFORM_VALIDATION.md
+?? docs/audits/OG6_PRODUCTION_PARITY_AUDIT.md
+?? docs/audits/OG6_STAGING_DEPLOYMENT_PREFLIGHT.md
+?? docs/audits/OG6_STAGING_DEPLOYMENT_REPORT.md
+?? docs/audits/OG6_STAGING_VISUAL_QA.md
+?? docs/audits/OPEN_GRAPH_SOCIAL_IMAGE_AUDIT_OG1.md
+?? docs/audits/OPEN_GRAPH_SOCIAL_IMAGE_OG2_IMPLEMENTATION.md
+?? docs/audits/PHASE1K_ADMIN_BOOTSTRAP_REPORT.md
+?? docs/audits/PHASE1K_DATA_RECOVERY_REPORT.md
+?? docs/audits/PHASE1K_ISSUE_DIAGNOSIS.md
+?? docs/audits/PHASE1K_PARTNER_FORM_CHANGES.md
+?? docs/audits/PHASE1K_TEST_AND_BROWSER_REPORT.md
+?? docs/audits/PHASE1L_ESLINT_CONFIGURATION_AND_BASELINE.md
+?? docs/audits/PHASE1L_FIREBASE_TEST_REPRODUCIBILITY.md
+?? docs/audits/PHASE1L_PHASE1K_DATA_INTEGRITY_RECHECK.md
+?? docs/audits/PHASE1L_POSTGRESQL_FRESH_MIGRATION_VALIDATION.md
+?? docs/audits/PHASE1M_BROWSER_AND_UX_VERIFICATION.md
+?? docs/audits/PHASE1M_EMAIL_REDESIGN_AND_TEST_REPORT.md
+?? docs/audits/PHASE1M_PARTNER_ADMIN_AND_ONBOARDING_AUDIT.md
+?? docs/audits/PHASE1N_PARTNER_ACTIVATION_VERIFICATION.md
+?? docs/audits/PHASE1N_PARTNER_APPROVAL_AND_EMAIL_AUDIT.md
+?? docs/audits/PHASE1N_RESEND_DELIVERY_VERIFICATION.md
+?? docs/audits/PHASE1O_EMAIL_BRANDING_AUDIT.md
+?? docs/audits/PHASE1O_PARTNER_DASHBOARD_UX_AUDIT.md
+?? docs/audits/PHASE1O_PARTNER_REFERRAL_EMAIL_AUDIT.md
+?? docs/audits/PHASE1O_PARTNER_TERMS_POLICY_REVIEW.md
+?? docs/audits/PHASE1P_PARTNER_ARCHITECTURE_INVENTORY.md
+?? docs/audits/PHASE1P_PARTNER_E2E_TEST_RESULTS.md
+?? docs/audits/PHASE1P_PARTNER_FINANCIAL_LOGIC_AUDIT.md
+?? docs/audits/PHASE1P_PARTNER_LIFECYCLE_AUDIT.md
+?? docs/audits/PHASE1P_PARTNER_POLICY_AND_LOGIC_GAPS.md
+?? docs/audits/PHASE1P_PARTNER_SECURITY_AUDIT.md
+?? docs/audits/PHASE1Q_BLOCKER_REAUDIT.md
+?? docs/audits/PHASE1Q_BUSINESS_DECISION_REGISTER.md
+?? docs/audits/PHASE1Q_POSTGRESQL_CONCURRENCY_RESULTS.md
+?? docs/audits/PHASE1Q_PROVIDER_STAGING_RESULTS.md
+?? docs/audits/PHASE1R_COMMISSION_HOLD_AND_PAYOUT_POLICY_VALIDATION.md
+?? docs/audits/PHASE1S_FOUNDER_DECISION_REGISTER.md
+?? docs/audits/PHASE1S_INITIAL_POLICY_AND_LEGAL_REAUDIT.md
+?? docs/audits/PHASE1S_MULTI_ORGANIZATION_ATTRIBUTION_DECISION.md
+?? docs/audits/PHASE1S_PARTNER_SUSPENSION_AND_DEACTIVATION_POLICY.md
+?? docs/audits/PHASE1S_PARTNER_TERMS_IMPLEMENTATION_CONSISTENCY.md
+?? docs/audits/PHASE1S_POST_PAYOUT_REFUND_AND_CHARGEBACK_POLICY.md
+?? docs/audits/PRICING_PAGE_AUDIT_REPORT.md
+?? docs/audits/PRICING_PAGE_IMPLEMENTATION_REPORT.md
+?? docs/audits/PRICING_PAGE_PHASE_1_PREMIUM_UX_REPORT.md
+?? docs/audits/PRICING_PAGE_PHASE_2_FINAL_SEO_REPORT.md
+?? docs/audits/SITESECURA_IMPROVED_CLASSIC_HOMEPAGE_RESTORATION_REPORT.md
+?? docs/audits/SITESECURA_ORIGINAL_DESIGN_RESTORATION_REPORT.md
+?? docs/audits/h2/cards.png
+?? docs/audits/h2/desktop.png
+?? docs/audits/h2/mobile.png
+?? docs/audits/h2/sections.png
+?? docs/audits/h3-h4/desktop-advisor.png
+?? docs/audits/h3-h4/desktop-challenges.png
+?? docs/audits/h3-h4/desktop-dashboard.png
+?? docs/audits/h3-h4/desktop-findings.png
+?? docs/audits/h3-h4/desktop-hero.png
+?? docs/audits/h3-h4/full-homepage.png
+?? docs/audits/h3-h4/mobile-advisor.png
+?? docs/audits/h3-h4/mobile-challenges.png
+?? docs/audits/h3-h4/mobile-dashboard.png
+?? docs/audits/h3-h4/mobile-findings.png
+?? docs/audits/h3-h4/mobile-hero.png
+?? docs/audits/h3-h4/scanner-error.png
+?? docs/audits/h3-h4/scanner-pending.png
+?? docs/audits/h5-h6/desktop-audience.png
+?? docs/audits/h5-h6/desktop-faq.png
+?? docs/audits/h5-h6/desktop-final-cta.png
+?? docs/audits/h5-h6/desktop-homepage.png
+?? docs/audits/h5-h6/desktop-how-it-works.png
+?? docs/audits/h5-h6/desktop-monitoring.png
+?? docs/audits/h5-h6/desktop-pricing.png
+?? docs/audits/h5-h6/desktop-reports-agency.png
+?? docs/audits/h5-h6/mobile-audience.png
+?? docs/audits/h5-h6/mobile-faq.png
+?? docs/audits/h5-h6/mobile-final-cta.png
+?? docs/audits/h5-h6/mobile-homepage.png
+?? docs/audits/h5-h6/mobile-how-it-works.png
+?? docs/audits/h5-h6/mobile-monitoring.png
+?? docs/audits/h5-h6/mobile-pricing.png
+?? docs/audits/h5-h6/mobile-reports-agency.png
+?? docs/audits/h5-h6/pricing-inr-monthly.png
+?? docs/audits/h5-h6/pricing-inr-yearly.png
+?? docs/audits/h5-h6/pricing-usd-monthly.png
+?? docs/audits/h5-h6/pricing-usd-yearly.png
+?? docs/audits/h7-h8/desktop-advisor.png
+?? docs/audits/h7-h8/desktop-audiences.png
+?? docs/audits/h7-h8/desktop-challenges.png
+?? docs/audits/h7-h8/desktop-closing-footer.png
+?? docs/audits/h7-h8/desktop-dashboard.png
+?? docs/audits/h7-h8/desktop-faq.png
+?? docs/audits/h7-h8/desktop-findings.png
+?? docs/audits/h7-h8/desktop-hero.png
+?? docs/audits/h7-h8/desktop-monitoring.png
+?? docs/audits/h7-h8/desktop-pricing.png
+?? docs/audits/h7-h8/desktop-reports-agency.png
+?? docs/audits/h7-h8/desktop-workflow.png
+?? docs/audits/h7-h8/home-1440.png
+?? docs/audits/h7-h8/home-1920.png
+?? docs/audits/h7-h8/home-360.png
+?? docs/audits/h7-h8/home-390.png
+?? docs/audits/h7-h8/home-430.png
+?? docs/audits/h7-h8/home-820.png
+?? docs/audits/h7-h8/mobile-closing-footer.png
+?? docs/audits/h7-h8/mobile-dashboard.png
+?? docs/audits/h7-h8/mobile-faq.png
+?? docs/audits/h7-h8/mobile-findings.png
+?? docs/audits/h7-h8/mobile-hero.png
+?? docs/audits/h7-h8/mobile-monitoring.png
+?? docs/audits/h7-h8/mobile-pricing.png
+?? docs/audits/h7-h8/state-faq-expanded.png
+?? docs/audits/h7-h8/state-finding-csp.png
+?? docs/audits/h7-h8/state-mobile-keyboard.png
+?? docs/audits/h7-h8/state-mobile-open.png
+?? docs/audits/h7-h8/state-mock-closing.png
+?? docs/audits/h7-h8/state-mock-hero.png
+?? docs/audits/h7-h8/state-pricing-inr-yearly.png
+?? docs/audits/h7-h8/state-reduced-motion.png
+?? docs/audits/h7-h8/state-scanner-pending.png
+?? docs/audits/h7-h8/state-scanner-validation.png
+?? docs/audits/h7-h8/state-tools.png
+?? docs/audits/h7-h8/tablet-dashboard.png
+?? docs/audits/h7-h8/tablet-navigation.png
+?? docs/audits/h7-h8/tablet-pricing.png
+?? docs/audits/og3-social-image-contact-sheet.png
+?? docs/audits/og4-dynamic-image-contact-sheet.png
+?? docs/audits/og5-social-preview-contact-sheet.png
+?? docs/deployment/PHASE1I_BACKUP_RESTORE_ROLLBACK.md
+?? docs/deployment/PHASE1I_CONSOLIDATED_CHANGE_INVENTORY.md
+?? docs/deployment/PHASE1I_DEPLOYMENT_ARCHITECTURE_AUDIT.md
+?? docs/deployment/PHASE1I_EMAIL_VALIDATION.md
+?? docs/deployment/PHASE1I_ENVIRONMENT_CONFIGURATION.md
+?? docs/deployment/PHASE1I_OBSERVABILITY_REPORT.md
+?? docs/deployment/PHASE1I_PAYMENT_SANDBOX_VALIDATION.md
+?? docs/deployment/PHASE1I_SEO_AND_PUBLIC_SITE_VALIDATION.md
+?? docs/deployment/PHASE1I_SERVICE_AND_WORKER_VALIDATION.md
+?? docs/deployment/PHASE1I_STAGING_DEPLOYMENT_PLAN.md
+?? docs/deployment/PHASE1I_STAGING_RELEASE_READINESS.md
+?? docs/deployment/PHASE1J_MIGRATION_DEPENDENCY_AUDIT.md
+?? docs/deployment/PHASE1J_PARTNER_POLICY_APPROVAL_REGISTER.md
+?? docs/deployment/PHASE1J_RELEASE_MANIFEST.csv
+?? docs/deployment/PHASE1J_RELEASE_MANIFEST.md
+?? docs/deployment/PHASE1J_REPOSITORY_BASELINE.md
+?? docs/deployment/PHASE1J_STAGING_PROVISIONING_CHECKLIST.md
+?? docs/deployment/PHASE1J_TEST_RECOVERY_AND_REPRODUCIBILITY.md
+?? docs/deployment/PHASE1K_CHANGE_LOG.md
+?? docs/deployment/PHASE1K_CONSOLIDATED_RELEASE_READINESS.md
+?? docs/deployment/PHASE1L_FINAL_TECHNICAL_READINESS.md
+?? docs/deployment/PHASE1L_RELEASE_CANDIDATE_ASSEMBLY_REPORT.md
+?? docs/deployment/PHASE1L_RELEASE_MANIFEST_VALIDATION.md
+?? docs/deployment/PHASE1M_CHANGE_LOG.md
+?? docs/deployment/PHASE1M_CONSOLIDATED_RELEASE_READINESS.md
+?? docs/deployment/PHASE1N_CHANGE_LOG.md
+?? docs/deployment/PHASE1N_RELEASE_READINESS.md
+?? docs/deployment/PHASE1O_CHANGE_LOG.md
+?? docs/deployment/PHASE1O_RELEASE_READINESS.md
+?? docs/deployment/PHASE1P_CHANGE_LOG.md
+?? docs/deployment/PHASE1P_RELEASE_READINESS.md
+?? docs/deployment/PHASE1Q_CHANGE_LOG.md
+?? docs/deployment/PHASE1Q_RELEASE_READINESS.md
+?? docs/deployment/PHASE1R_CHANGE_LOG.md
+?? docs/deployment/PHASE1R_RELEASE_READINESS.md
+?? docs/deployment/PHASE1S_CHANGE_LOG.md
+?? docs/deployment/PHASE1S_RELEASE_READINESS.md
+?? docs/legal/PHASE1Q_PARTNER_TAX_AND_LEGAL_REVIEW.md
+?? docs/legal/PHASE1Q_PARTNER_TERMS_REVIEW_DRAFT.md
+?? docs/legal/PHASE1S_GST_AND_RAZORPAY_TAX_REVIEW.md
+?? docs/legal/PHASE1S_INTERNATIONAL_PARTNER_TAX_REVIEW.md
+?? docs/legal/PHASE1S_PARTNER_TERMS_REVIEW_DRAFT.md
+?? docs/legal/PHASE1S_TDS_AND_WITHHOLDING_REVIEW.md
+?? infra/compose.badge-sb14.override.yml
+?? scripts/backup_media.sh
+?? scripts/export_staging_release.py
+?? scripts/restore_media.sh
+?? scripts/seed_local_blog_only.py
+?? storage/media/blog/2026/11/10e186619bde44dc859493ce98db3303.webp
+?? storage/media/blog/2026/11/1cc5d2a6e29b4e5bbf0b9ffd2fece134.webp
+?? storage/media/blog/2026/11/5766b3249175400db07e33e69eff1165.jpg
+?? storage/media/blog/2026/11/713d78946ded44dd9dde5786f7baf545.jpg
+?? storage/media/blog/2026/11/7b79c16989854752854b4b6425047d67.png
+?? storage/media/blog/2026/11/b2fee72d8bd847eba5a47976e4b6dfdc.png
+?? storage/media/blog/2026/11/cca01675f7f1477296765dae1f533ef8.jpg
+?? storage/media/blog/2026/11/e11d3c337a164ca1aa696ad3270eec79.jpg
+?? storage/media/blog/2026/11/f42cab2237d7423fa4298f97779d02a9.png
+?? storage/media/blog/2026/12/02c55abc4c9d4ded92078032da3b0f6d.jpg
+?? storage/media/blog/2026/12/02c55abc4c9d4ded92078032da3b0f6d.webp
+?? storage/media/blog/2026/12/02c55abc4c9d4ded92078032da3b0f6d_card.webp
+?? storage/media/blog/2026/12/03aaa80723c943d9be3075cecfd8ebb0.jpg
+?? storage/media/blog/2026/12/066836ecab164ebab3d5e0a2be1e0f7e.jpg
+?? storage/media/blog/2026/12/07be91e199f548f1b9f8b16f05e21c4b.jpg
+?? storage/media/blog/2026/12/0bc640d01ac84918a970931275becdc1.jpg
+?? storage/media/blog/2026/12/0dba10671ea345779e3565ee08d1656f.jpg
+?? storage/media/blog/2026/12/0e2544c13b6c4f4abcc910d4df242273.jpg
+?? storage/media/blog/2026/12/1074e8f1a94f435fa59dffb8453c857b.jpg
+?? storage/media/blog/2026/12/11113d80f2ca4f12934b4478befa7369.jpg
+?? storage/media/blog/2026/12/12865963acdd41aba6305b208ed1a7f1.jpg
+?? storage/media/blog/2026/12/12865963acdd41aba6305b208ed1a7f1.webp
+?? storage/media/blog/2026/12/12865963acdd41aba6305b208ed1a7f1_card.webp
+?? storage/media/blog/2026/12/1409bba7870a4537b2e6897ed656a927.jpg
+?? storage/media/blog/2026/12/15081e8d9b2f4c37889a191c65e45522.jpg
+?? storage/media/blog/2026/12/15e6cc3b9d4b4016aa6c7d268cee3c6e.webp
+?? storage/media/blog/2026/12/163c8931d89346de96a839c8ac332a82.png
+?? storage/media/blog/2026/12/1753218ea9a145659f72f6de5e05f19a.jpg
+?? storage/media/blog/2026/12/18ebb4c89f7c4df586f2ba34a959aabf.webp
+?? storage/media/blog/2026/12/193919091d544544a07d0aebad09e7ad.png
+?? storage/media/blog/2026/12/1a1b561ad63a490498e82377eff78ee5.png
+?? storage/media/blog/2026/12/1a325d4261ed4065b9b039186a838a3f.png
+?? storage/media/blog/2026/12/1a57346ce96d4c8c91239de7b14c71e5.webp
+?? storage/media/blog/2026/12/1abdb48baf284dc7bf27e799e7900493.webp
+?? storage/media/blog/2026/12/1ade8fcfdfa94f9a81b100b7d8ac3de6.jpg
+?? storage/media/blog/2026/12/1ade8fcfdfa94f9a81b100b7d8ac3de6.webp
+?? storage/media/blog/2026/12/1ade8fcfdfa94f9a81b100b7d8ac3de6_card.webp
+?? storage/media/blog/2026/12/1d02a462faf54da48e0f575357428c6e.jpg
+?? storage/media/blog/2026/12/1d48245122c84a33a50a85674388b63c.png
+?? storage/media/blog/2026/12/1d48245122c84a33a50a85674388b63c.webp
+?? storage/media/blog/2026/12/1d48245122c84a33a50a85674388b63c_card.webp
+?? storage/media/blog/2026/12/1fa288325eaa45bfb9ff6a9a95d36f46.webp
+?? storage/media/blog/2026/12/2092422c56bd4e43929cb97a375793c7.webp
+?? storage/media/blog/2026/12/26152937f02b4cec87e4897a052a169e.png
+?? storage/media/blog/2026/12/26152937f02b4cec87e4897a052a169e.webp
+?? storage/media/blog/2026/12/26152937f02b4cec87e4897a052a169e_card.webp
+?? storage/media/blog/2026/12/26d5237b4f7840f58ca8955ac58c205d.png
+?? storage/media/blog/2026/12/27d0537eb9164d1db5f6105158fa4271.webp
+?? storage/media/blog/2026/12/27d0537eb9164d1db5f6105158fa4271_card.webp
+?? storage/media/blog/2026/12/27d0537eb9164d1db5f6105158fa4271_opt.webp
+?? storage/media/blog/2026/12/29c7425b7cbc4910a3edee680796134d.png
+?? storage/media/blog/2026/12/2b904be3baba434981c0670c1430fe74.png
+?? storage/media/blog/2026/12/2b904be3baba434981c0670c1430fe74.webp
+?? storage/media/blog/2026/12/2b904be3baba434981c0670c1430fe74_card.webp
+?? storage/media/blog/2026/12/2d0ccbf55ebf48df8e02d686c4073fd7.png
+?? storage/media/blog/2026/12/2d0ccbf55ebf48df8e02d686c4073fd7.webp
+?? storage/media/blog/2026/12/2d0ccbf55ebf48df8e02d686c4073fd7_card.webp
+?? storage/media/blog/2026/12/2db17a5d184b4f47b42e30b3bf7d6b0e.png
+?? storage/media/blog/2026/12/30a6f4148d9748b89e1cad6ebed45d45.jpg
+?? storage/media/blog/2026/12/314c9c92497b4a78902c2c9de9b217ae.webp
+?? storage/media/blog/2026/12/347f6e513e3a4b6796d5cb428a16eb2e.jpg
+?? storage/media/blog/2026/12/353b29fa1f89483e8d19f061347132e4.jpg
+?? storage/media/blog/2026/12/3737ff23e9714cc38d34c3ca0f3e2aca.png
+?? storage/media/blog/2026/12/383fce1fb41e43ec8d65d5af60012774.png
+?? storage/media/blog/2026/12/3e0ccef4f973424ab50084b51d5c096d.webp
+?? storage/media/blog/2026/12/3e8b67757ad14ae3b96390105af39ebc.png
+?? storage/media/blog/2026/12/40c491df80b942f7a28709537ef188f1.png
+?? storage/media/blog/2026/12/41ad6693130b4db9aa6df472626ff0a6.jpg
+?? storage/media/blog/2026/12/41ad6693130b4db9aa6df472626ff0a6.webp
+?? storage/media/blog/2026/12/41ad6693130b4db9aa6df472626ff0a6_card.webp
+?? storage/media/blog/2026/12/42af5260f0594ba8b061dce2b7f7222a.jpg
+?? storage/media/blog/2026/12/436b4ed8f2744054a917c15941268310.png
+?? storage/media/blog/2026/12/43e12f01512e429f99127112575f533e.png
+?? storage/media/blog/2026/12/43fbb02d7547412aa334a2e6407eed6d.png
+?? storage/media/blog/2026/12/43fbb02d7547412aa334a2e6407eed6d.webp
+?? storage/media/blog/2026/12/43fbb02d7547412aa334a2e6407eed6d_card.webp
+?? storage/media/blog/2026/12/468df1979d7d4ba3b2dfcffaeaa1de34.webp
+?? storage/media/blog/2026/12/46d4df4795d449af8eed798f052a3db9.jpg
+?? storage/media/blog/2026/12/4712ad5be3c943948b60a9a84bd84066.webp
+?? storage/media/blog/2026/12/482e819d02d24753a3dacbd6276b2263.webp
+?? storage/media/blog/2026/12/4fe8ab8129d14d0bad7d1d0229a43a7e.png
+?? storage/media/blog/2026/12/50064d65ccbf4115a522cc4122d31d18.png
+?? storage/media/blog/2026/12/5067dd81fe1f46eb9431114064e00209.jpg
+?? storage/media/blog/2026/12/52b2e59d695d490cbb461bfc410e91ad.png
+?? storage/media/blog/2026/12/53738170f5564db0a79d03cad4866380.png
+?? storage/media/blog/2026/12/5505429123354b34b85ff2fb871c9c65.webp
+?? storage/media/blog/2026/12/57236582ecb54ab195a8a138a1d34990.jpg
+?? storage/media/blog/2026/12/5723c7b429ca41e888f4808c39afcb39.jpg
+?? storage/media/blog/2026/12/5c32c075c3dd4e35a9c1fb154bc9a2cd.webp
+?? storage/media/blog/2026/12/5e3c7e88d6e74200b7d0bcdea5a9d96c.png
+?? storage/media/blog/2026/12/5fc8919978254329a5e50f74d037b045.jpg
+?? storage/media/blog/2026/12/604272c376764626bc5df63109a0db16.jpg
+?? storage/media/blog/2026/12/604272c376764626bc5df63109a0db16.webp
+?? storage/media/blog/2026/12/604272c376764626bc5df63109a0db16_card.webp
+?? storage/media/blog/2026/12/61cba37961ee4076b607798a695c3c3d.jpg
+?? storage/media/blog/2026/12/62159de3060145cda343a57374449c7a.jpg
+?? storage/media/blog/2026/12/62159de3060145cda343a57374449c7a.webp
+?? storage/media/blog/2026/12/62159de3060145cda343a57374449c7a_card.webp
+?? storage/media/blog/2026/12/6621bb04a919420fb3cbd4d8c06a94b4.png
+?? storage/media/blog/2026/12/66ee833348814d6481c2037429a48685.png
+?? storage/media/blog/2026/12/66ee833348814d6481c2037429a48685.webp
+?? storage/media/blog/2026/12/66ee833348814d6481c2037429a48685_card.webp
+?? storage/media/blog/2026/12/675804caec8f4c4fb6a9b1f08a7ff6ce.png
+?? storage/media/blog/2026/12/681cab18fca843b19ab357d1050aefde.jpg
+?? storage/media/blog/2026/12/6865f8b18f0c45d9b9ca08a2a6b946fa.webp
+?? storage/media/blog/2026/12/68bc3486e7f84a0ab3d6438ae7bd7a07.webp
+?? storage/media/blog/2026/12/69f8adf0899748a29ace2e4c1d014513.webp
+?? storage/media/blog/2026/12/69f8adf0899748a29ace2e4c1d014513_card.webp
+?? storage/media/blog/2026/12/69f8adf0899748a29ace2e4c1d014513_opt.webp
+?? storage/media/blog/2026/12/6c04c53edb774f89a78dbcfd27452212.jpg
+?? storage/media/blog/2026/12/6e730d65046a4539992476704b844b51.jpg
+?? storage/media/blog/2026/12/71bbe13027184cab9a4d9257571a5542.webp
+?? storage/media/blog/2026/12/71bbe13027184cab9a4d9257571a5542_card.webp
+?? storage/media/blog/2026/12/71bbe13027184cab9a4d9257571a5542_opt.webp
+?? storage/media/blog/2026/12/72c19d20cb984066821afd15c0134f7c.webp
+?? storage/media/blog/2026/12/72c19d20cb984066821afd15c0134f7c_card.webp
+?? storage/media/blog/2026/12/72c19d20cb984066821afd15c0134f7c_opt.webp
+?? storage/media/blog/2026/12/73d5f872272e4ad3bc4fc1c361d06505.webp
+?? storage/media/blog/2026/12/745580b336b24f12b2a4659fe58359a7.webp
+?? storage/media/blog/2026/12/793f45fa5dcb44aaae098ea6cb720e17.jpg
+?? storage/media/blog/2026/12/7a355ff938544edda388d51760b6c47b.jpg
+?? storage/media/blog/2026/12/825592eede0a48bbbfec7b4f3853bb52.jpg
+?? storage/media/blog/2026/12/8319969642254027b5b74b71e71a015c.jpg
+?? storage/media/blog/2026/12/876efbb9fc1f4cbf93523d3a49a80085.png
+?? storage/media/blog/2026/12/876efbb9fc1f4cbf93523d3a49a80085.webp
+?? storage/media/blog/2026/12/876efbb9fc1f4cbf93523d3a49a80085_card.webp
+?? storage/media/blog/2026/12/87898ccca0c24da4b16f92ec3824784e.webp
+?? storage/media/blog/2026/12/87898ccca0c24da4b16f92ec3824784e_card.webp
+?? storage/media/blog/2026/12/87898ccca0c24da4b16f92ec3824784e_opt.webp
+?? storage/media/blog/2026/12/8af815216c4841709f7c854f4103306c.webp
+?? storage/media/blog/2026/12/8cee35ff913d42f7af668d48764a4e35.jpg
+?? storage/media/blog/2026/12/8ed25f12d7834125bf969a4ae02dedfe.webp
+?? storage/media/blog/2026/12/8f32dc9cc4264503bf87214390f94728.png
+?? storage/media/blog/2026/12/905ba2ab215b4f5995ac1290a6195fb1.webp
+?? storage/media/blog/2026/12/95b9b2bb043443fe86d92c805b2d0d7e.jpg
+?? storage/media/blog/2026/12/976c16453fec4d89ba00c64c27873640.png
+?? storage/media/blog/2026/12/9b75eaa1b2eb461ea57ec09224411a1f.png
+?? storage/media/blog/2026/12/9c42f104d4964bffbe66e6f236cdf73c.png
+?? storage/media/blog/2026/12/9e59fd9b91824207af884e1612a4ec7b.png
+?? storage/media/blog/2026/12/9e59fd9b91824207af884e1612a4ec7b.webp
+?? storage/media/blog/2026/12/9e59fd9b91824207af884e1612a4ec7b_card.webp
+?? storage/media/blog/2026/12/a035522a814b411083af673b4705ba11.png
+?? storage/media/blog/2026/12/a32e044f29064500aa74f0fa0010ee94.webp
+?? storage/media/blog/2026/12/a32e044f29064500aa74f0fa0010ee94_card.webp
+?? storage/media/blog/2026/12/a32e044f29064500aa74f0fa0010ee94_opt.webp
+?? storage/media/blog/2026/12/a5fa7f40f2354d409a63177e8a9cec76.png
+?? storage/media/blog/2026/12/a6d539874e634337856b2a8a84f531e2.jpg
+?? storage/media/blog/2026/12/a70beab355f8423cb9cbf07132d8d4b7.jpg
+?? storage/media/blog/2026/12/a72ade08c68349f4a0219bf30046f0a6.png
+?? storage/media/blog/2026/12/a8b253186c7f4aaaaefea430d782f459.jpg
+?? storage/media/blog/2026/12/a9621a665c944d08bb312b5e4216e3be.jpg
+?? storage/media/blog/2026/12/a9ee58bb573e45e9bba35df0297d7d21.jpg
+?? storage/media/blog/2026/12/a9ee58bb573e45e9bba35df0297d7d21.webp
+?? storage/media/blog/2026/12/a9ee58bb573e45e9bba35df0297d7d21_card.webp
+?? storage/media/blog/2026/12/aa027d98ad0349d9a71d7a76448706a2.webp
+?? storage/media/blog/2026/12/aae742e818824f55801fd748a1b20201.png
+?? storage/media/blog/2026/12/aae742e818824f55801fd748a1b20201.webp
+?? storage/media/blog/2026/12/aae742e818824f55801fd748a1b20201_card.webp
+?? storage/media/blog/2026/12/ab7771d207ea4ef8b71b84dbcf9d3e68.png
+?? storage/media/blog/2026/12/ab8fc04d8bd4462fab1ee391dd676a97.webp
+?? storage/media/blog/2026/12/ab8fee6c2f8f47f4bcd3d55c87aacdb6.jpg
+?? storage/media/blog/2026/12/abfceab3872f445dbaf5c51223229f4c.jpg
+?? storage/media/blog/2026/12/af07f2c005a94ae4a8a0278148e3842d.jpg
+?? storage/media/blog/2026/12/b0d3b32884194a9096421f26865ed96c.jpg
+?? storage/media/blog/2026/12/b0d3b32884194a9096421f26865ed96c.webp
+?? storage/media/blog/2026/12/b0d3b32884194a9096421f26865ed96c_card.webp
+?? storage/media/blog/2026/12/b230e3cb04de4908a3f5f8a578984521.jpg
+?? storage/media/blog/2026/12/b2565983dae44e4087f7ae762183a0c1.jpg
+?? storage/media/blog/2026/12/b2565983dae44e4087f7ae762183a0c1.webp
+?? storage/media/blog/2026/12/b2565983dae44e4087f7ae762183a0c1_card.webp
+?? storage/media/blog/2026/12/b29f7a039bbe4168a470de48dbf3c75e.jpg
+?? storage/media/blog/2026/12/b29f7a039bbe4168a470de48dbf3c75e.webp
+?? storage/media/blog/2026/12/b29f7a039bbe4168a470de48dbf3c75e_card.webp
+?? storage/media/blog/2026/12/b48a649262f94d17bfc4bc8aa877956e.jpg
+?? storage/media/blog/2026/12/b55aa7b29bec4cdbba5385f57f44517b.png
+?? storage/media/blog/2026/12/b55aa7b29bec4cdbba5385f57f44517b.webp
+?? storage/media/blog/2026/12/b55aa7b29bec4cdbba5385f57f44517b_card.webp
+?? storage/media/blog/2026/12/b5c84f32f7b941f98581a97882e2f7cc.jpg
+?? storage/media/blog/2026/12/b6ecbd319f1743f0b0d2753586f52c62.png
+?? storage/media/blog/2026/12/b7202e12ff9944ea912cbc59761379ae.jpg
+?? storage/media/blog/2026/12/b8820b276e7f492ca4f9ee2daead231e.png
+?? storage/media/blog/2026/12/b9fd3916e87a4a61bf0ffd52ebb7b7ef.png
+?? storage/media/blog/2026/12/ba081fe23c604ab7b0b59a3a65e44a94.png
+?? storage/media/blog/2026/12/bd1a6ca8a9074682bf8289334878e2ff.jpg
+?? storage/media/blog/2026/12/beb0aae512fc4472a3648c978f3dde34.jpg
+?? storage/media/blog/2026/12/beb0aae512fc4472a3648c978f3dde34.webp
+?? storage/media/blog/2026/12/beb0aae512fc4472a3648c978f3dde34_card.webp
+?? storage/media/blog/2026/12/c05d79b5ce4f40048311246080d489f5.webp
+?? storage/media/blog/2026/12/c05d79b5ce4f40048311246080d489f5_card.webp
+?? storage/media/blog/2026/12/c05d79b5ce4f40048311246080d489f5_opt.webp
+?? storage/media/blog/2026/12/c1aeba67501f4b55af2db150044ec8d9.png
+?? storage/media/blog/2026/12/c1aeba67501f4b55af2db150044ec8d9.webp
+?? storage/media/blog/2026/12/c1aeba67501f4b55af2db150044ec8d9_card.webp
+?? storage/media/blog/2026/12/c2ddebb683d24cf795b21fe6ea9d369a.png
+?? storage/media/blog/2026/12/c55aafcc43154fec91f250f5b711b271.jpg
+?? storage/media/blog/2026/12/c5b31cb1a5964bcbb2c51f0f50c46837.webp
+?? storage/media/blog/2026/12/c8ef19a45b8447559fec14a0ca588cf8.webp
+?? storage/media/blog/2026/12/cadc6e22345c46ddbbdab4bd6fea64a9.jpg
+?? storage/media/blog/2026/12/cadc6e22345c46ddbbdab4bd6fea64a9.webp
+?? storage/media/blog/2026/12/cadc6e22345c46ddbbdab4bd6fea64a9_card.webp
+?? storage/media/blog/2026/12/ccc5db60de3e4dbeab83756ce36da097.webp
+?? storage/media/blog/2026/12/ccc5db60de3e4dbeab83756ce36da097_card.webp
+?? storage/media/blog/2026/12/ccc5db60de3e4dbeab83756ce36da097_opt.webp
+?? storage/media/blog/2026/12/cd6fda6285fd4323898517c3fde0bf27.webp
+?? storage/media/blog/2026/12/ce627ab894514dac9bd3355bf6b7f23f.jpg
+?? storage/media/blog/2026/12/cf6162bf320b4544a186230e9b54da32.png
+?? storage/media/blog/2026/12/cf6162bf320b4544a186230e9b54da32.webp
+?? storage/media/blog/2026/12/cf6162bf320b4544a186230e9b54da32_card.webp
+?? storage/media/blog/2026/12/d08d2139d8364c3e86d50bb9342145f9.png
+?? storage/media/blog/2026/12/d0914da413b8460795c25f89e4517f62.jpg
+?? storage/media/blog/2026/12/d0914da413b8460795c25f89e4517f62.webp
+?? storage/media/blog/2026/12/d0914da413b8460795c25f89e4517f62_card.webp
+?? storage/media/blog/2026/12/d414977c42f041bcb2c33eb3b781513b.jpg
+?? storage/media/blog/2026/12/d5003c0d64754ac696c09e4886551a85.jpg
+?? storage/media/blog/2026/12/d861b58c28a14102ac77d0b9ee099954.png
+?? storage/media/blog/2026/12/dbcff2dd2f7b41b690eb6c029e3457ae.jpg
+?? storage/media/blog/2026/12/dbf063c14f6f430aa32dc00a3f7b3048.png
+?? storage/media/blog/2026/12/dc7d2fce323f42e1b474d18cd94c8dd0.jpg
+?? storage/media/blog/2026/12/dc7d2fce323f42e1b474d18cd94c8dd0.webp
+?? storage/media/blog/2026/12/dc7d2fce323f42e1b474d18cd94c8dd0_card.webp
+?? storage/media/blog/2026/12/debb1becaa27404cb5459c058d20153c.jpg
+?? storage/media/blog/2026/12/e156678e0d3442a395275011fb65a23b.jpg
+?? storage/media/blog/2026/12/e156678e0d3442a395275011fb65a23b.webp
+?? storage/media/blog/2026/12/e156678e0d3442a395275011fb65a23b_card.webp
+?? storage/media/blog/2026/12/e29058d5d71e421abd24cc9806437d23.webp
+?? storage/media/blog/2026/12/e3765cb7aa9f4ccfb8e6e6b5073fc26d.png
+?? storage/media/blog/2026/12/e408b883ff93476ca3d9098396abb485.png
+?? storage/media/blog/2026/12/eaf2fb5dfbb049acaab5a7a6613738c4.jpg
+?? storage/media/blog/2026/12/eb101e8e9caa4b9e9195342004a7d582.jpg
+?? storage/media/blog/2026/12/ec357e3570c94beeb431bc6b4762ede0.jpg
+?? storage/media/blog/2026/12/eccaf9ba0a0c4d88b6b04cf5a61861ca.png
+?? storage/media/blog/2026/12/eccaf9ba0a0c4d88b6b04cf5a61861ca.webp
+?? storage/media/blog/2026/12/eccaf9ba0a0c4d88b6b04cf5a61861ca_card.webp
+?? storage/media/blog/2026/12/ed8a84b4bdb6469baca2e5d0c6865156.jpg
+?? storage/media/blog/2026/12/ee605e40c60c48fbaf2868b318c103e7.jpg
+?? storage/media/blog/2026/12/f04e270e50b94640a5eaf070dc3095bc.webp
+?? storage/media/blog/2026/12/f2256f3feb434c6cb322a63083f3862e.png
+?? storage/media/blog/2026/12/f24183d1d6e048d68d9a40174c7d9b3e.webp
+?? storage/media/blog/2026/12/f246f536b0304a4cb350508101e28e09.jpg
+?? storage/media/blog/2026/12/f2883d41e67949bebc8feb7aa3a44936.jpg
+?? storage/media/blog/2026/12/f2cb13e231ed4c81aa2042748af4c0bb.png
+?? storage/media/blog/2026/12/f7a23de3fb5b4d2684e24e382ce8d2c4.jpg
+?? storage/media/blog/2026/12/f7a23de3fb5b4d2684e24e382ce8d2c4.webp
+?? storage/media/blog/2026/12/f7a23de3fb5b4d2684e24e382ce8d2c4_card.webp
+?? storage/media/blog/2026/12/f868a551d2774bb48be03da3a587f5e1.png
+?? storage/media/blog/2026/12/fe07d9dc0850466ea2fcb7950f16f88b.png
+?? tests/frontend_admin_dashboard_metrics.test.ts
+?? tests/frontend_phase1_auth_rbac.test.ts
+?? tests/frontend_phase2_monitoring.test.ts
+?? tests/frontend_phase3_dashboard_ux.test.ts
+?? tests/frontend_phase4_responsive_and_tour.test.ts
+?? tests/frontend_seo_phase1.test.ts
+?? tests/frontend_seo_phase2.test.ts
+?? tests/frontend_seo_phase3.test.ts
+?? tests/frontend_seo_phase4.test.ts
+?? tests/test_admin_monitoring_and_health.py
+?? tests/test_og6c_staging_release_gate.py
+?? tests/test_phase1_auth_billing_rbac.py
+?? tests/test_phase2_monitoring_reliability.py
+```

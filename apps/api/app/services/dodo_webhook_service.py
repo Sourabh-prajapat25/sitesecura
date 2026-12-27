@@ -527,7 +527,16 @@ def _cancel_replaced_subscription_safely(
     )
 
     try:
-        old_adapter = get_payment_provider(old_provider)
+        try:
+            old_adapter = get_payment_provider(old_provider)
+        except HTTPException as prov_exc:
+            err_code = prov_exc.detail.get("error", {}).get("code") if isinstance(prov_exc.detail, dict) else None
+            if prov_exc.status_code == 503 and err_code in ("DODO_DISABLED", "RAZORPAY_DISABLED", "STRIPE_DISABLED"):
+                from app.services.payment_providers import get_cancellation_provider
+
+                old_adapter = get_cancellation_provider(old_provider, old_proxy)
+            else:
+                raise
         old_adapter.cancel_subscription(old_proxy, cancel_at_period_end=False)
         record_audit_event_sync(
             db=sync_db,

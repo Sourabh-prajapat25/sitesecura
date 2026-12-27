@@ -36,9 +36,9 @@ export function generateMetadata(): Metadata {
   return buildSocialMetadata({
     title: "About SiteSecura | Website Security Made Simple",
     description:
-      "Learn about SiteSecura, a website security platform based in Indore, India, helping businesses, developers and agencies understand website security through practical assessments and clear recommendations.",
+      "Learn about SiteSecura, a website security platform based in Indore, India, helping businesses, developers, and agencies audit and monitor web security.",
     path: "/about",
-    preset: "default",
+    preset: "company",
     absoluteTitle: true,
     keywords: [
       "About SiteSecura",
@@ -207,7 +207,7 @@ export default function AboutPage() {
             <div className="pt-3 flex flex-wrap gap-3">
               <Link
                 href="/"
-                className="inline-flex items-center gap-2 px-6 py-3.5 rounded-xl font-bold text-sm text-white bg-sky-600 hover:bg-sky-500 shadow-md shadow-sky-600/30 transition-all"
+                className="inline-flex items-center gap-2 px-6 py-3.5 rounded-xl font-bold text-sm text-white bg-sky-700 hover:bg-sky-600 shadow-md shadow-sky-600/30 transition-all"
               >
                 <span>Start a Free Security Scan</span>
                 <ArrowRight className="w-4 h-4" />
@@ -224,8 +224,8 @@ export default function AboutPage() {
           {/* Our Story Section */}
           <section className="bg-white rounded-3xl border border-slate-200 shadow-sm p-8 sm:p-12 space-y-8">
             <div className="max-w-3xl space-y-4">
-              <span className="text-xs font-bold uppercase tracking-wider text-sky-600 bg-sky-50 px-3 py-1 rounded-full border border-sky-100">
-                OUR STORY & PURPOSE
+              <span className="text-xs font-bold uppercase tracking-wider text-sky-700 bg-sky-50 px-3 py-1 rounded-full border border-sky-100">
+                OUR STORY &amp; PURPOSE
               </span>
               <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900">
                 Why Website Security Configuration Matters
@@ -283,7 +283,7 @@ export default function AboutPage() {
               <div className="w-12 h-12 rounded-2xl bg-sky-50 text-sky-600 border border-sky-100 flex items-center justify-center">
                 <Compass className="w-6 h-6" />
               </div>
-              <span className="text-xs font-bold uppercase tracking-wider text-sky-600">
+              <span className="text-xs font-bold uppercase tracking-wider text-sky-700">
                 OUR VISION
               </span>
               <h2 className="text-xl sm:text-2xl font-black text-slate-900">
@@ -298,7 +298,7 @@ export default function AboutPage() {
           {/* What SiteSecura Does */}
           <section className="space-y-8">
             <div className="text-center max-w-2xl mx-auto space-y-3">
-              <span className="text-xs font-bold uppercase tracking-wider text-sky-600 bg-sky-50 px-3 py-1 rounded-full border border-sky-100">
+              <span className="text-xs font-bold uppercase tracking-wider text-sky-700 bg-sky-50 px-3 py-1 rounded-full border border-sky-100">
                 CORE CAPABILITIES
               </span>
               <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900">
@@ -383,7 +383,7 @@ export default function AboutPage() {
           {/* Who We Serve Section */}
           <section className="space-y-8">
             <div className="text-center max-w-2xl mx-auto space-y-3">
-              <span className="text-xs font-bold uppercase tracking-wider text-sky-600 bg-sky-50 px-3 py-1 rounded-full border border-sky-100">
+              <span className="text-xs font-bold uppercase tracking-wider text-sky-700 bg-sky-50 px-3 py-1 rounded-full border border-sky-100">
                 TAILORED SOLUTIONS
               </span>
               <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900">
@@ -420,7 +420,7 @@ export default function AboutPage() {
                       </p>
                     </div>
 
-                    <div className="pt-4 mt-2 border-t border-slate-100 flex items-center gap-1 text-xs font-bold text-sky-600 group-hover:text-sky-700">
+                    <div className="pt-4 mt-2 border-t border-slate-100 flex items-center gap-1 text-xs font-bold text-sky-700 group-hover:text-sky-800">
                       <span>Explore solution</span>
                       <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
                     </div>
@@ -433,7 +433,7 @@ export default function AboutPage() {
           {/* Guiding Principles */}
           <section className="space-y-8">
             <div className="text-center max-w-2xl mx-auto space-y-3">
-              <span className="text-xs font-bold uppercase tracking-wider text-sky-600 bg-sky-50 px-3 py-1 rounded-full border border-sky-100">
+              <span className="text-xs font-bold uppercase tracking-wider text-sky-700 bg-sky-50 px-3 py-1 rounded-full border border-sky-100">
                 OUR CODE
               </span>
               <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900">
@@ -503,7 +503,7 @@ export default function AboutPage() {
             <div className="flex flex-col sm:flex-row justify-center gap-3 pt-2">
               <Link
                 href="/"
-                className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl font-bold text-sm text-white bg-sky-600 hover:bg-sky-500 shadow-md shadow-sky-600/30 transition-all"
+                className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl font-bold text-sm text-white bg-sky-700 hover:bg-sky-600 shadow-md shadow-sky-600/30 transition-all"
               >
                 <span>Start Free Scan</span>
                 <ArrowRight className="w-4 h-4" />
@@ -513,6 +513,12 @@ export default function AboutPage() {
                 className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl font-bold text-sm text-slate-200 bg-slate-800 hover:bg-slate-700 border border-slate-700 transition-all"
               >
                 <span>Explore Features</span>
+              </Link>
+              <Link
+                href="/docs/getting-started/understanding-security-scores"
+                className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl font-bold text-sm text-slate-200 bg-slate-800/80 hover:bg-slate-700 border border-slate-700 transition-all"
+              >
+                <span>Scoring Methodology</span>
               </Link>
             </div>
           </section>

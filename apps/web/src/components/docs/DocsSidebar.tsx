@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import {
   BookOpen,
   ShieldCheck,
@@ -12,12 +13,26 @@ import {
   Menu,
   X,
   FileText,
+  Search,
 } from "lucide-react";
-import { DOC_CATEGORY_METAS, getAllArticles, DocArticle } from "./docsArticles";
+
+export interface DocsSidebarArticleItem {
+  slug: string;
+  category: string;
+  title: string;
+}
+
+export interface DocsSidebarCategoryItem {
+  id: string;
+  slug: string;
+  title: string;
+}
 
 interface DocsSidebarProps {
   currentCategory: string;
   currentSlug: string;
+  articles?: DocsSidebarArticleItem[];
+  categoryMetas?: DocsSidebarCategoryItem[];
 }
 
 const CATEGORY_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
@@ -27,13 +42,19 @@ const CATEGORY_ICONS: Record<string, React.ComponentType<{ className?: string }>
   "agency": Building2,
 };
 
-import { DocsCommandPalette } from "./DocsCommandPalette";
-import { Search } from "lucide-react";
+const DocsCommandPalette = dynamic(
+  () => import("./DocsCommandPalette").then((mod) => mod.DocsCommandPalette),
+  { ssr: false }
+);
 
-export function DocsSidebar({ currentCategory, currentSlug }: DocsSidebarProps) {
+export function DocsSidebar({
+  currentCategory,
+  currentSlug,
+  articles = [],
+  categoryMetas = [],
+}: DocsSidebarProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const allArticles = getAllArticles();
 
   // Global Ctrl+K / Cmd+K listener
   useEffect(() => {
@@ -49,9 +70,9 @@ export function DocsSidebar({ currentCategory, currentSlug }: DocsSidebarProps) 
   }, []);
 
   // Group articles by category
-  const articlesByCategory = DOC_CATEGORY_METAS.map((cat) => ({
+  const articlesByCategory = categoryMetas.map((cat) => ({
     ...cat,
-    articles: allArticles.filter((a) => a.category === cat.slug),
+    articles: articles.filter((a) => a.category === cat.slug),
   }));
 
   const navContent = (
@@ -76,7 +97,7 @@ export function DocsSidebar({ currentCategory, currentSlug }: DocsSidebarProps) 
             <Search className="w-3.5 h-3.5 text-slate-400 group-hover:text-sky-600" />
             <span>Search docs...</span>
           </div>
-          <kbd className="text-[10px] font-semibold text-slate-400 group-hover:text-sky-600 bg-white px-1.5 py-0.5 rounded border border-slate-200">
+          <kbd className="text-[10px] font-semibold text-slate-600 group-hover:text-sky-700 bg-white px-1.5 py-0.5 rounded border border-slate-200">
             Ctrl K
           </kbd>
         </button>
@@ -145,7 +166,7 @@ export function DocsSidebar({ currentCategory, currentSlug }: DocsSidebarProps) 
           <span>Documentation Menu</span>
         </button>
         <span className="text-[11px] font-medium text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md">
-          {DOC_CATEGORY_METAS.find((c) => c.slug === currentCategory)?.title || "Docs"}
+          {categoryMetas.find((c) => c.slug === currentCategory)?.title || "Docs"}
         </span>
       </div>
 
@@ -183,11 +204,13 @@ export function DocsSidebar({ currentCategory, currentSlug }: DocsSidebarProps) 
         </div>
       </aside>
 
-      {/* Keyboard Command Palette Dialog */}
-      <DocsCommandPalette
-        isOpen={paletteOpen}
-        onClose={() => setPaletteOpen(false)}
-      />
+      {/* Keyboard Command Palette Dialog (lazy-loaded on open or Ctrl+K) */}
+      {paletteOpen && (
+        <DocsCommandPalette
+          isOpen={paletteOpen}
+          onClose={() => setPaletteOpen(false)}
+        />
+      )}
     </>
   );
 }

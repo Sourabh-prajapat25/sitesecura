@@ -3,18 +3,20 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { LegalPageLayout, LegalCallout, TocItem } from "@/components/legal/LegalPageLayout";
 import { LEGAL_CONFIG } from "@/lib/legal-config";
+import { buildSocialMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildSocialMetadata({
   title: "Cookie Policy | SiteSecura",
-  description: "Learn how SiteSecura uses cookies and similar technologies.",
+  description:
+    "Learn how SiteSecura uses essential session cookies, authentication tokens, preference storage, and optional telemetry across our security platform.",
+  path: "/cookies",
+  preset: "trust",
+  absoluteTitle: true,
   robots: {
     index: true,
     follow: true,
   },
-  alternates: {
-    canonical: "/cookies",
-  },
-};
+});
 
 const TOC: TocItem[] = [
   { id: "what-are-cookies", title: "1. What Are Cookies?" },

@@ -95,14 +95,6 @@ def override_get_sync_db():
         yield session
 
 
-app.dependency_overrides[get_db] = override_get_db
-app.dependency_overrides[get_sync_db] = override_get_sync_db
-session_module.get_db = override_get_db
-session_module.get_sync_db = override_get_sync_db
-session_module.AsyncSessionLocal = TestingAsyncSessionLocal
-session_module.SyncSessionLocal = TestingSyncSessionLocal
-
-
 @pytest.fixture(scope="session", autouse=True)
 def setup_test_db():
     if os.path.exists(TEST_DOCS_D3_DB_FILE):
@@ -122,17 +114,27 @@ def setup_test_db():
 
 
 @pytest.fixture(autouse=True)
-def clear_rate_limits():
+def prepare_d3_test_environment(monkeypatch):
+    app.dependency_overrides[get_db] = override_get_db
+    app.dependency_overrides[get_sync_db] = override_get_sync_db
+    monkeypatch.setattr(session_module, "AsyncSessionLocal", TestingAsyncSessionLocal)
+    monkeypatch.setattr(session_module, "SyncSessionLocal", TestingSyncSessionLocal)
     _memory_rate_limits.clear()
     try:
         import redis as sync_redis
         from app.core.config import settings
-        r = sync_redis.from_url(settings.REDIS_URL)
+        r = sync_redis.from_url(
+            settings.REDIS_URL,
+            socket_connect_timeout=0.25,
+            socket_timeout=0.5,
+        )
         keys = r.keys("doc_feedback:*") + r.keys("analytics:*")
         if keys:
             r.delete(*keys)
     except Exception:
         pass
+    yield
+    app.dependency_overrides.clear()
 
 
 @pytest.fixture
@@ -177,7 +179,7 @@ class TestDocsPhaseD3Frontend(unittest.TestCase):
             cls.web_dir, "src", "components", "docs", "DocsClient.tsx"
         )
         cls.sitemap_path = os.path.join(
-            cls.web_dir, "src", "app", "sitemap.ts"
+            cls.web_dir, "src", "app", "sitemap-docs.xml", "route.ts"
         )
         cls.docs_data_path = os.path.join(
             cls.web_dir, "src", "components", "docs", "docsData.ts"

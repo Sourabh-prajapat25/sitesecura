@@ -18,6 +18,7 @@ Verifies:
 import os
 import sys
 import time
+import uuid
 import subprocess
 import shutil
 import json
@@ -114,8 +115,18 @@ def test_beat_restart_and_persistence():
     print(f"Beat Process 1 started: PID={pid1} at {start_time_1.isoformat()}")
 
     # Wait for Beat to initialize schedule and publish at least 1 task
-    print("Waiting 12 seconds for Beat 1 to initialize schedule and publish tasks...")
-    time.sleep(12)
+    print("Waiting up to 25 seconds for Beat 1 to initialize schedule and publish tasks...")
+    deadline_1 = time.monotonic() + 25.0
+    tasks_1 = []
+    monitoring_tasks_1_probe = []
+    while time.monotonic() < deadline_1:
+        tasks_1 = get_published_tasks()
+        monitoring_tasks_1_probe = [
+            t for t in tasks_1 if "schedule_monitored_scans_task" in str(t.get("headers", {}).get("task", ""))
+        ]
+        if monitoring_tasks_1_probe:
+            break
+        time.sleep(0.5)
 
     # Verify schedule database created on disk
     created_files = os.listdir(SCHEDULE_DIR)
@@ -125,6 +136,13 @@ def test_beat_restart_and_persistence():
     # Verify task publication to Redis
     tasks_1 = get_published_tasks()
     print(f"Redis queue length after Beat 1 run: {len(tasks_1)}")
+    if not tasks_1:
+        try:
+            proc1.terminate()
+            proc1.wait(timeout=5)
+        except Exception:
+            proc1.kill()
+        clean_schedule_dir()
     assert len(tasks_1) >= 1, "Beat 1 failed to publish any tasks to Redis!"
     monitoring_tasks_1 = [t for t in tasks_1 if "schedule_monitored_scans_task" in str(t.get("headers", {}).get("task", ""))]
     print(f"Published monitoring scheduler tasks: {len(monitoring_tasks_1)}")
@@ -172,39 +190,45 @@ def test_beat_restart_and_persistence():
     # -------------------------------------------------------------------------
     print("\n--- STEP 4: Starting Replacement Beat Process 2 with Persisted Schedule ---")
     proc2 = run_beat_process(SCHEDULE_PATH)
-    pid2 = proc2.pid
-    start_time_2 = datetime.now(timezone.utc)
-    print(f"Beat Process 2 started: PID={pid2} at {start_time_2.isoformat()}")
-    assert pid1 != pid2, "PIDs must be distinct"
-
-    print("Waiting 12 seconds for Beat 2 to load existing schedule and resume publishing...")
-    time.sleep(12)
-
-    # Verify task publication resumed
-    tasks_2 = get_published_tasks()
-    print(f"Redis queue length after Beat 2 run: {len(tasks_2)}")
-    assert len(tasks_2) >= 1, "Beat 2 failed to publish tasks to Redis!"
-    monitoring_tasks_2 = [t for t in tasks_2 if "schedule_monitored_scans_task" in str(t.get("headers", {}).get("task", ""))]
-    print(f"Published monitoring scheduler tasks by Beat 2: {len(monitoring_tasks_2)}")
-    assert len(monitoring_tasks_2) >= 1, "Periodic monitoring task not resumed by Beat 2!"
-    print(f"Task 2 publication verified: task={monitoring_tasks_2[0]['headers']['task']} id={monitoring_tasks_2[0]['headers']['id']}")
-
-    # -------------------------------------------------------------------------
-    # STEP 5: Clean Up
-    # -------------------------------------------------------------------------
-    print("\n--- STEP 5: Terminating Beat Process 2 & Cleaning Up ---")
     try:
-        proc2.terminate()
-        proc2.wait(timeout=5)
-    except Exception:
-        proc2.kill()
-    print(f"Beat Process 2 (PID={pid2}) terminated cleanly.")
+        pid2 = proc2.pid
+        start_time_2 = datetime.now(timezone.utc)
+        print(f"Beat Process 2 started: PID={pid2} at {start_time_2.isoformat()}")
+        assert pid1 != pid2, "PIDs must be distinct"
 
-    # Verify decoy key remains untouched
-    assert r.get(decoy_key) == b"safe_unrelated_value", "Isolation failure: Decoy key wiped or altered!"
-    r.delete(decoy_key)
-    r.delete("celery")
-    clean_schedule_dir()
+        print("Waiting up to 25 seconds for Beat 2 to load existing schedule and resume publishing...")
+        deadline_2 = time.monotonic() + 25.0
+        tasks_2 = []
+        monitoring_tasks_2 = []
+        while time.monotonic() < deadline_2:
+            tasks_2 = get_published_tasks()
+            monitoring_tasks_2 = [
+                t for t in tasks_2 if "schedule_monitored_scans_task" in str(t.get("headers", {}).get("task", ""))
+            ]
+            if monitoring_tasks_2:
+                break
+            time.sleep(0.5)
+
+        print(f"Redis queue length after Beat 2 run: {len(tasks_2)}")
+        assert len(tasks_2) >= 1, "Beat 2 failed to publish tasks to Redis!"
+        print(f"Published monitoring scheduler tasks by Beat 2: {len(monitoring_tasks_2)}")
+        assert len(monitoring_tasks_2) >= 1, "Periodic monitoring task not resumed by Beat 2!"
+        print(f"Task 2 publication verified: task={monitoring_tasks_2[0]['headers']['task']} id={monitoring_tasks_2[0]['headers']['id']}")
+        assert r.get(decoy_key) == b"safe_unrelated_value", "Isolation failure: Decoy key wiped or altered!"
+    finally:
+        # -------------------------------------------------------------------------
+        # STEP 5: Clean Up
+        # -------------------------------------------------------------------------
+        print("\n--- STEP 5: Terminating Beat Process 2 & Cleaning Up ---")
+        try:
+            proc2.terminate()
+            proc2.wait(timeout=5)
+        except Exception:
+            proc2.kill()
+        print(f"Beat Process 2 (PID={pid2}) terminated cleanly.")
+        r.delete(decoy_key)
+        r.delete("celery")
+        clean_schedule_dir()
 
     print("\n" + "=" * 80)
     print("PHASE 3 RESULT: PASS — CELERY BEAT SCHEDULE PERSISTENCE & TASK PUBLISHING PROVEN")

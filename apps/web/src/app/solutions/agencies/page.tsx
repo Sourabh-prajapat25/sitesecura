@@ -39,7 +39,7 @@ export function generateMetadata(): Metadata {
     description:
       "Scale client security management with SiteSecura. Monitor up to 100 client domains, automate perimeter audits, and deliver branded white-label PDF security reports.",
     path: "/solutions/agencies",
-    preset: "pricing",
+    preset: "agency",
     absoluteTitle: true,
   });
 }
@@ -328,7 +328,7 @@ export default function AgencySolutionsPage() {
                       client-alpha.example.com
                     </td>
                     <td className="py-3">
-                      <span className="font-bold text-emerald-600">94 / 100</span>
+                      <span className="font-bold text-emerald-700">94 / 100</span>
                     </td>
                     <td className="py-3">
                       <span className="px-2 py-0.5 rounded font-semibold text-xs bg-emerald-100 text-emerald-800">
@@ -339,7 +339,7 @@ export default function AgencySolutionsPage() {
                       All checks passing • TLS 1.3
                     </td>
                     <td className="py-3 text-right">
-                      <span className="text-xs font-semibold text-sky-600 hover:text-sky-700 cursor-pointer">
+                      <span className="text-xs font-semibold text-sky-700 hover:text-sky-800 cursor-pointer">
                         Export PDF
                       </span>
                     </td>
@@ -351,18 +351,18 @@ export default function AgencySolutionsPage() {
                       client-beta.example.org
                     </td>
                     <td className="py-3">
-                      <span className="font-bold text-amber-600">72 / 100</span>
+                      <span className="font-bold text-amber-700">72 / 100</span>
                     </td>
                     <td className="py-3">
                       <span className="px-2 py-0.5 rounded font-semibold text-xs bg-amber-100 text-amber-800">
-                        Fair
+                        Medium
                       </span>
                     </td>
-                    <td className="py-3 text-amber-600 text-xs font-medium">
+                    <td className="py-3 text-amber-700 text-xs font-medium">
                       SSL Certificate expires in 8 days
                     </td>
                     <td className="py-3 text-right">
-                      <span className="text-xs font-semibold text-sky-600 hover:text-sky-700 cursor-pointer">
+                      <span className="text-xs font-semibold text-sky-700 hover:text-sky-800 cursor-pointer">
                         Export PDF
                       </span>
                     </td>
@@ -374,7 +374,7 @@ export default function AgencySolutionsPage() {
                       client-gamma.example.net
                     </td>
                     <td className="py-3">
-                      <span className="font-bold text-sky-600">88 / 100</span>
+                      <span className="font-bold text-sky-700">88 / 100</span>
                     </td>
                     <td className="py-3">
                       <span className="px-2 py-0.5 rounded font-semibold text-xs bg-sky-100 text-sky-800">
@@ -385,7 +385,7 @@ export default function AgencySolutionsPage() {
                       Missing Content-Security-Policy
                     </td>
                     <td className="py-3 text-right">
-                      <span className="text-xs font-semibold text-sky-600 hover:text-sky-700 cursor-pointer">
+                      <span className="text-xs font-semibold text-sky-700 hover:text-sky-800 cursor-pointer">
                         Export PDF
                       </span>
                     </td>
@@ -397,18 +397,18 @@ export default function AgencySolutionsPage() {
                       client-delta.example.com
                     </td>
                     <td className="py-3">
-                      <span className="font-bold text-rose-600">61 / 100</span>
+                      <span className="font-bold text-rose-700">61 / 100</span>
                     </td>
                     <td className="py-3">
                       <span className="px-2 py-0.5 rounded font-semibold text-xs bg-rose-100 text-rose-800">
                         Medium Risk
                       </span>
                     </td>
-                    <td className="py-3 text-rose-600 text-xs font-medium">
+                    <td className="py-3 text-rose-700 text-xs font-medium">
                       DMARC policy p=none & X-Frame-Options missing
                     </td>
                     <td className="py-3 text-right">
-                      <span className="text-xs font-semibold text-sky-600 hover:text-sky-700 cursor-pointer">
+                      <span className="text-xs font-semibold text-sky-700 hover:text-sky-800 cursor-pointer">
                         Export PDF
                       </span>
                     </td>
@@ -421,7 +421,7 @@ export default function AgencySolutionsPage() {
               <span>Showing 4 of 28 monitored client domains</span>
               <Link
                 href="/features/white-label-branding"
-                className="font-bold text-sky-600 hover:text-sky-700 inline-flex items-center gap-1"
+                className="font-bold text-sky-700 hover:text-sky-800 inline-flex items-center gap-1"
               >
                 Learn more about custom white-label reports <ArrowRight className="w-3.5 h-3.5" />
               </Link>
@@ -472,7 +472,7 @@ export default function AgencySolutionsPage() {
               <div className="shrink-0">
                 <Link
                   href="/features/white-label-branding"
-                  className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl font-bold text-sm text-white bg-sky-600 hover:bg-sky-500 shadow-md shadow-sky-600/20 transition-all"
+                  className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl font-bold text-sm text-white bg-sky-700 hover:bg-sky-600 shadow-md shadow-sky-600/20 transition-all"
                 >
                   <span>Explore White-Label Feature</span>
                   <ArrowRight className="w-4 h-4" />
@@ -545,7 +545,7 @@ export default function AgencySolutionsPage() {
               <div className="pt-4 flex flex-col sm:flex-row items-center justify-between gap-4">
                 <Link
                   href="/pricing"
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl font-bold text-sm text-white bg-sky-600 hover:bg-sky-500 shadow-md shadow-sky-600/30 transition-all"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl font-bold text-sm text-white bg-sky-700 hover:bg-sky-600 shadow-md shadow-sky-600/30 transition-all"
                 >
                   <span>Select Agency Plan</span>
                   <ArrowRight className="w-4 h-4" />

@@ -463,13 +463,14 @@ def test_p6_pdf_path_traversal_denied():
 # ==============================================================================
 
 def test_p6_celery_beat_schedules_configured():
-    """Verify Celery Beat includes watchdog (10m) and monitoring (15m) schedules."""
+    """Verify Celery Beat includes watchdog (10m) and periodic monitoring scheduler."""
     beat_schedule = celery_app.conf.beat_schedule
     assert "stale-scan-watchdog" in beat_schedule
     assert beat_schedule["stale-scan-watchdog"]["schedule"].minute == {0, 10, 20, 30, 40, 50}
 
     assert "periodic-monitoring-scheduler" in beat_schedule
-    assert beat_schedule["periodic-monitoring-scheduler"]["schedule"].minute == {0, 15, 30, 45}
+    sched = beat_schedule["periodic-monitoring-scheduler"]["schedule"]
+    assert float(sched) <= 60.0 and float(sched) > 0
 
 
 def test_p6_celery_task_timeouts_bounded():

@@ -115,6 +115,8 @@ if [[ -n "${COMPOSE_OVERRIDE_FILE}" ]]; then
     fi
 fi
 
+_CALLER_IMAGE_PREFIX="${IMAGE_PREFIX:-}"
+_CALLER_RELEASE_TAG="${RELEASE_TAG:-}"
 set -a
 # shellcheck disable=SC1090
 source "${ENV_FILE}"
@@ -151,6 +153,11 @@ source "${TARGET_META}"
 
 IMAGE_PREFIX="${IMAGE_PREFIX:-scanly}"
 TARGET_RELEASE_TAG="${RELEASE_TAG:-latest}"
+if [[ -n "${_CALLER_IMAGE_PREFIX}" && "${_CALLER_IMAGE_PREFIX}" != "${IMAGE_PREFIX}" ]]; then
+    echo "[ERROR] Provided IMAGE_PREFIX ('${_CALLER_IMAGE_PREFIX}') conflicts with release metadata IMAGE_PREFIX ('${IMAGE_PREFIX}')." >&2
+    exit 1
+fi
+export IMAGE_PREFIX RELEASE_TAG="${TARGET_RELEASE_TAG}"
 
 REQUIRED_VARS=(
     RELEASE_ID
@@ -256,7 +263,7 @@ if docker compose "${COMPOSE_ARGS[@]}" config --services 2>/dev/null | grep -qx 
     ROLLBACK_UP_SERVICES+=("${EMAIL_WORKER_SERVICE}")
 fi
 ROLLBACK_UP_SERVICES+=("${BEAT_SERVICE}" "${WEB_SERVICE}" "${NGINX_SERVICE}")
-RELEASE_TAG="${TARGET_RELEASE_TAG}" docker compose "${COMPOSE_ARGS[@]}" up -d --no-build --remove-orphans "${ROLLBACK_UP_SERVICES[@]}"
+IMAGE_PREFIX="${IMAGE_PREFIX}" RELEASE_TAG="${TARGET_RELEASE_TAG}" docker compose "${COMPOSE_ARGS[@]}" up -d --no-build --remove-orphans "${ROLLBACK_UP_SERVICES[@]}"
 
 # 4. Strict healthcheck gate
 echo "Step 4: Verifying rolled-back services health..."

@@ -101,24 +101,27 @@ except ImportError:
 
 
 @pytest.fixture(autouse=True)
-def prepare_d4_test_environment():
+def prepare_d4_test_environment(monkeypatch):
     app.dependency_overrides[get_db] = override_get_db
     app.dependency_overrides[get_sync_db] = override_get_sync_db
-    session_module.get_db = override_get_db
-    session_module.get_sync_db = override_get_sync_db
-    session_module.AsyncSessionLocal = TestingAsyncSessionLocal
-    session_module.SyncSessionLocal = TestingSyncSessionLocal
+    monkeypatch.setattr(session_module, "AsyncSessionLocal", TestingAsyncSessionLocal)
+    monkeypatch.setattr(session_module, "SyncSessionLocal", TestingSyncSessionLocal)
     _memory_rate_limits.clear()
     try:
         import redis as sync_redis
         from app.core.config import settings
-        r = sync_redis.from_url(settings.REDIS_URL)
+        r = sync_redis.from_url(
+            settings.REDIS_URL,
+            socket_connect_timeout=0.25,
+            socket_timeout=0.5,
+        )
         keys = r.keys("doc_feedback:*") + r.keys("analytics:*")
         if keys:
             r.delete(*keys)
     except Exception:
         pass
-        pass
+    yield
+    app.dependency_overrides.clear()
 
 
 @pytest.fixture
@@ -252,9 +255,17 @@ class TestDocsPhaseD4Integrity(unittest.TestCase):
             # Check markdown links
             md_links = re.findall(r'\[([^\]]+)\]\((/[^)]+)\)', meta["content"])
             for text, link in md_links:
-                # Must be a valid tool or docs link
+                # Must be a valid tool, docs, or canonical SiteSecura product/policy route
                 self.assertTrue(
-                    link.startswith("/tools/") or link.startswith("/docs/"),
+                    link == "/tools"
+                    or link == "/authorized-scanning"
+                    or link == "/security"
+                    or link.startswith("/tools/")
+                    or link.startswith("/docs/")
+                    or link.startswith("/blog/")
+                    or link.startswith("/features/")
+                    or link.startswith("/solutions/")
+                    or link.startswith("/glossary"),
                     f"Article {slug} contains unverified internal link: {link}"
                 )
 

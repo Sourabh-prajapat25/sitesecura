@@ -35,13 +35,12 @@ export const revalidate = 60; // ISR cache every 60 seconds
 
 export function generateMetadata(): Metadata {
   return buildSocialMetadata({
-    title: "Website Security Tools, Checklists & Guides | SiteSecura Resources",
+    title: "Website Security Guides & Checklists | SiteSecura",
     description:
       "Explore actionable website security implementation guides, hardening checklists, and free defensive web utilities from SiteSecura.",
     path: "/resources",
     preset: "docs",
     absoluteTitle: true,
-    twitterTitle: "Website Security Tools, Checklists & Guides | SiteSecura Resources",
   });
 }
 
@@ -257,7 +256,7 @@ export default async function ResourcesPage() {
               Need Additional Implementation Reference?
             </h3>
             <p className="text-xs sm:text-sm text-slate-600 leading-relaxed max-w-2xl">
-              Explore our comprehensive <Link href="/glossary" className="text-sky-600 font-bold hover:underline">Cybersecurity Glossary</Link> with 65+ technical terms explained, browse all 9 free diagnostic testing utilities in the <Link href="/tools" className="text-sky-600 font-bold hover:underline">Security Tools Directory</Link>, or read our in-depth tutorials on the <Link href="/blog" className="text-sky-600 font-bold hover:underline">SiteSecura Blog</Link>.
+              Explore our comprehensive <Link href="/glossary" className="text-sky-700 font-bold hover:underline">Cybersecurity Glossary</Link> with 65 technical terms explained, browse all 9 free diagnostic testing utilities in the <Link href="/tools" className="text-sky-700 font-bold hover:underline">Security Tools Directory</Link>, inspect automated workflows in <Link href="/features" className="text-sky-700 font-bold hover:underline">Platform Features</Link> and <Link href="/solutions/agencies" className="text-sky-700 font-bold hover:underline">Agency Solutions</Link>, or compare <Link href="/pricing" className="text-sky-700 font-bold hover:underline">Plans &amp; Pricing</Link> alongside our <Link href="/blog" className="text-sky-700 font-bold hover:underline">Security Blog</Link>.
             </p>
           </section>
 

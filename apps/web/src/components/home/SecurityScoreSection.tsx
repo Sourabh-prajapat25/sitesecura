@@ -20,7 +20,7 @@ export function SecurityScoreSection() {
       weight: 25,
       description:
         "Evaluates browser defenses including Content-Security-Policy (CSP), Strict-Transport-Security (HSTS), and frame protection.",
-      sampleDeductions: "Missing CSP (-10 pts), Missing HSTS (-8 pts), Missing X-Frame-Options (-5 pts)",
+      sampleDeductions: "Missing CSP (-8 pts), Missing HSTS (-8 pts), Missing X-Frame-Options (-4 pts)",
       color: "bg-blue-500",
       textColor: "text-blue-700",
       borderColor: "border-blue-200",
@@ -30,8 +30,8 @@ export function SecurityScoreSection() {
       name: "DNS & Email Authentication",
       weight: 20,
       description:
-        "Assesses domain integrity through SPF record syntax, DMARC enforcement policies (p=reject vs p=none), and DNSSEC signing.",
-      sampleDeductions: "No DMARC record (-8 pts), Permissive p=none policy (-6 pts), Malformed SPF (-6 pts)",
+        "Assesses domain integrity through SPF record syntax, DMARC enforcement policies, and DNSSEC signing.",
+      sampleDeductions: "Missing DMARC (-8 pts), Missing SPF (-7 pts)",
       color: "bg-sky-500",
       textColor: "text-sky-700",
       borderColor: "border-sky-200",
@@ -41,8 +41,8 @@ export function SecurityScoreSection() {
       name: "Server Hygiene & Information Exposure",
       weight: 15,
       description:
-        "Checks for banner suppression, unauthenticated directory listings, redundant redirects, and software version disclosures.",
-      sampleDeductions: "Exposed detailed server version (-6 pts), Directory listing enabled (-15 pts)",
+        "Checks server banner disclosure and Referrer-Policy response headers for clean perimeter posture.",
+      sampleDeductions: "Exposed server banner (-3 pts), Missing Referrer-Policy (-2 pts)",
       color: "bg-indigo-500",
       textColor: "text-indigo-700",
       borderColor: "border-indigo-200",
@@ -53,7 +53,7 @@ export function SecurityScoreSection() {
       weight: 10,
       description:
         "Verifies that session identifiers and tracking cookies carry Secure, HttpOnly, and SameSite attributes.",
-      sampleDeductions: "Missing Secure flag (-5 pts), Missing HttpOnly flag (-5 pts), Missing SameSite (-3 pts)",
+      sampleDeductions: "Missing Secure (-5 pts), Missing HttpOnly (-3 pts), Missing SameSite (-2 pts)",
       color: "bg-amber-500",
       textColor: "text-amber-700",
       borderColor: "border-amber-200",
@@ -62,7 +62,7 @@ export function SecurityScoreSection() {
   ];
 
   const riskLevels = [
-    { range: "90 – 100", label: "Low Risk", posture: "Strong defensive posture across all vectors", color: "text-emerald-700 bg-emerald-50 border-emerald-200" },
+    { range: "90 – 100", label: "Excellent", posture: "Strong defensive posture across all vectors", color: "text-emerald-700 bg-emerald-50 border-emerald-200" },
     { range: "75 – 89", label: "Good", posture: "Solid baseline; minor configuration gaps to address", color: "text-sky-700 bg-sky-50 border-sky-200" },
     { range: "60 – 74", label: "Medium", posture: "Moderate exposure; missing primary security headers", color: "text-amber-700 bg-amber-50 border-amber-200" },
     { range: "40 – 59", label: "High Risk", posture: "Significant vulnerabilities requiring prompt action", color: "text-orange-700 bg-orange-50 border-orange-200" },
@@ -103,7 +103,7 @@ export function SecurityScoreSection() {
                 100 Base Points — Fixed Deductions = Your Score
               </h3>
               <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                Every website begins with a theoretical perfect baseline of 100 points. As our scanner evaluates your domain across 24 specific checks, verified gaps subtract defined penalty points.
+                Every website begins with a theoretical perfect baseline of 100 points. As our scanner evaluates your domain across passive perimeter security checks, verified gaps subtract defined penalty points.
               </p>
               <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
                 <span className="text-xs font-bold text-slate-900 block">

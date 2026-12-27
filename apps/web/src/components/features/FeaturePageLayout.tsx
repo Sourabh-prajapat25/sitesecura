@@ -47,6 +47,17 @@ export function FeaturePageLayout({ feature, siteUrl }: FeaturePageLayoutProps) 
     ],
   };
 
+  const { free, basic, pro } = feature.planAvailability;
+  const availableTiers = [
+    free !== false ? { price: "0" } : null,
+    basic !== false ? { price: "9" } : null,
+    pro !== false ? { price: "49" } : null,
+    feature.planAvailability.agency !== false ? { price: "99" } : null,
+  ].filter(Boolean) as Array<{ price: string }>;
+
+  const lowestOfferPrice = availableTiers.length > 0 ? availableTiers[0].price : "0";
+  const featureOfferCount = String(availableTiers.length || 1);
+
   // Software Application Feature Schema
   const softwareAppSchema = {
     "@context": "https://schema.org",
@@ -59,9 +70,9 @@ export function FeaturePageLayout({ feature, siteUrl }: FeaturePageLayoutProps) 
     offers: {
       "@type": "AggregateOffer",
       priceCurrency: "USD",
-      lowPrice: "0",
+      lowPrice: lowestOfferPrice,
       highPrice: "99",
-      offerCount: "4",
+      offerCount: featureOfferCount,
     },
   };
 

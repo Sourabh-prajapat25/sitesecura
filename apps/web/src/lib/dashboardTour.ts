@@ -32,119 +32,90 @@ export interface DashboardTourStep {
   preferredPlacement: DashboardTourPlacement;
 }
 
-export const DASHBOARD_TOUR_STEPS: readonly DashboardTourStep[] = [
-  {
-    id: "add-website",
-    stepNumber: 1,
-    categoryLabel: "QUICK START",
-    target: "add-domain",
-    unionTargets: ["add-website"],
-    title: "Start by Adding Your Website",
-    description:
-      "Protect your website with SiteSecura. Add your domain or website to begin a security assessment and bring it into your security workspace.",
-    supportingPoints: [
-      "Enter a domain in Add Domain to register it immediately",
-      "Or select Add Website for the full registration workflow",
-      "Registered sites appear automatically inside Protected Websites",
-    ],
-    preferredPlacement: "bottom",
-  },
-  {
-    id: "overview-kpis",
-    stepNumber: 2,
-    categoryLabel: "SECURITY POSTURE",
-    target: "overview-kpis",
-    title: "Your Security Overview",
-    description:
-      "Get a quick snapshot of your website security posture from one place. Track your average security score, protected websites, critical issues and SSL expiration alerts.",
-    supportingPoints: [
-      "Average Posture Score across assessed domains",
-      "Protected Websites count & active monitoring summary",
-      "Active Critical Issues & SSL Expiration Alerts",
-    ],
-    preferredPlacement: "bottom",
-  },
-  {
-    id: "protected-websites",
-    stepNumber: 3,
-    categoryLabel: "PORTFOLIO",
-    target: "protected-websites",
-    title: "Manage Your Protected Websites",
-    description:
-      "View your registered websites, review their latest security scores, check monitoring status and open detailed security information whenever you need it.",
-    supportingPoints: [
-      "Latest security score, monitoring state & last scan date",
-      "Click Inspect on any domain or View All to manage every site",
-    ],
-    preferredPlacement: "top",
-  },
-  {
-    id: "reports-alerts",
-    stepNumber: 4,
-    categoryLabel: "REPORTING & ALERTS",
-    target: "reports-nav",
-    secondaryTarget: "notification-bell",
-    fallbackTarget: "notification-bell",
-    isSidebarTarget: true,
-    title: "Reports & Security Alerts",
-    description:
-      "Review your website security reports, access available PDF reports and stay informed about important security findings through your notification center.",
-    supportingPoints: [
-      "Reports holds scan history & downloadable PDF exports",
-      "Alerts highlights security findings and renewal warnings",
-      "The notification bell gives instant access to recent alerts",
-    ],
-    preferredPlacement: "right",
-  },
-  {
-    id: "monitoring",
-    stepNumber: 5,
-    categoryLabel: "AUTOMATION",
-    target: "monitoring-nav",
-    isSidebarTarget: true,
-    title: "Continuous Website Monitoring",
-    description:
-      "Keep track of your website's security over time. Configure automatic security checks, review upcoming scans and monitor the activity of your protected websites.",
-    supportingPoints: [
-      "View active vs paused monitoring status per domain",
-      "Track upcoming scheduled scans, frequency & activity logs",
-    ],
-    preferredPlacement: "right",
-  },
-  {
-    id: "team",
-    stepNumber: 6,
-    categoryLabel: "COLLABORATION",
-    target: "team-nav",
-    isSidebarTarget: true,
-    title: "Collaborate With Your Team",
-    description:
-      "Invite your teammates and manage workspace access from one place. Depending on your plan and permissions, you can manage team members, invitations and roles.",
-    supportingPoints: [
-      "Manage workspace members, pending invitations & access roles",
-      "Seat capacity and invite permissions scale with your plan",
-    ],
-    preferredPlacement: "right",
-  },
-  {
-    id: "white-label",
-    stepNumber: 7,
-    categoryLabel: "BRANDING",
-    target: "white-label-nav",
-    isSidebarTarget: true,
-    title: "Make SiteSecura Your Own",
-    description:
-      "Customize supported branding options for your security reports and create a more professional experience for your clients using White Label settings.",
-    supportingPoints: [
-      "Configure organization name, logo, accent color & report footer",
-      "Available white-label capabilities depend on your active plan",
-    ],
-    completionTitle: "You're Ready to Secure Your Websites!",
-    completionDescription:
-      "You're all set. Explore your SiteSecura workspace, add your websites and start monitoring their security.",
-    preferredPlacement: "right",
-  },
-] as const;
+function normalizeTourPlan(plan?: string | null): "free" | "basic" | "pro" | "agency" | "admin" {
+  const normalized = (plan || "free").trim().toLowerCase();
+  if (normalized === "basic" || normalized === "pro" || normalized === "agency" || normalized === "admin") {
+    return normalized;
+  }
+  return "free";
+}
+
+export function getDashboardTourSteps(plan?: string | null): DashboardTourStep[] {
+  const tier = normalizeTourPlan(plan);
+  const isFree = tier === "free";
+
+  return [
+    {
+      id: "add-website",
+      stepNumber: 1,
+      categoryLabel: "QUICK START",
+      target: "add-domain",
+      unionTargets: ["add-website"],
+      title: "Add Your Website",
+      description:
+        "Register your domain in Add Domain or click Add Website to run your first security scan.",
+      supportingPoints: [],
+      preferredPlacement: "bottom",
+    },
+    {
+      id: "overview-kpis",
+      stepNumber: 2,
+      categoryLabel: "POSTURE",
+      target: "overview-kpis",
+      title: "Security Overview",
+      description:
+        "Track your average security score, protected websites, critical issues, and SSL alerts at a glance.",
+      supportingPoints: [],
+      preferredPlacement: "bottom",
+    },
+    {
+      id: "protected-websites",
+      stepNumber: 3,
+      categoryLabel: "WEBSITES",
+      target: "protected-websites",
+      title: "Protected Websites & Scans",
+      description:
+        "Select any website to run manual scans, inspect check results, and review actionable fixes.",
+      supportingPoints: [],
+      preferredPlacement: "top",
+    },
+    {
+      id: "reports-alerts",
+      stepNumber: 4,
+      categoryLabel: "REPORTS & ALERTS",
+      target: "reports-nav",
+      secondaryTarget: "notification-bell",
+      fallbackTarget: "notification-bell",
+      isSidebarTarget: true,
+      title: "Reports & Security Alerts",
+      description: isFree
+        ? "View scan history in Reports and stay updated on security findings via Alerts and the notification bell."
+        : "Download PDF reports in Reports and track real-time security findings in Alerts or the notification bell.",
+      supportingPoints: [],
+      preferredPlacement: "right",
+    },
+    {
+      id: "monitoring",
+      stepNumber: 5,
+      categoryLabel: "AUTOMATION",
+      target: "monitoring-nav",
+      isSidebarTarget: true,
+      title: "Continuous Monitoring",
+      description: isFree
+        ? "Upgrade in Billing anytime to unlock automated scheduled scans, team access, and custom branding."
+        : tier === "basic"
+        ? "Schedule weekly automated scans, track uptime alerts, and verify your sites continuously."
+        : "Schedule daily automated scans, manage team access, and customize reports from your workspace.",
+      supportingPoints: [],
+      completionTitle: "You're All Set",
+      completionDescription:
+        "Restart this guide anytime from your account menu or Support.",
+      preferredPlacement: "right",
+    },
+  ];
+}
+
+export const DASHBOARD_TOUR_STEPS: readonly DashboardTourStep[] = getDashboardTourSteps("free");
 
 export function getTourStorageKey(
   userId: string,
@@ -337,11 +308,18 @@ export function calculateTourPopoverPosition(params: {
     }
   }
 
-  // Fallback for tall targets: anchor cleanly at the bottom edge of the viewport without clipping.
+  // Fallback for tall/edge targets: pick whichever vertical half leaves maximum clearance from targetRect.
+  const spaceAbove = Math.max(0, targetRect.top - margin - gap);
+  const spaceBelow = Math.max(0, viewport.height - margin - (targetRect.bottom + gap));
+  const preferTop = spaceAbove > spaceBelow && spaceAbove >= Math.min(popover.height, 140);
+  const fallbackTop = preferTop
+    ? clampTop(targetRect.top - gap - popover.height)
+    : clampTop(viewport.height - popover.height - margin);
+
   return {
-    top: Math.round(clampTop(viewport.height - popover.height - margin)),
+    top: Math.round(fallbackTop),
     left: Math.round(clampLeft(targetRect.left + targetRect.width / 2 - popover.width / 2)),
-    placement: "bottom",
+    placement: preferTop ? "top" : "bottom",
     centered: false,
   };
 }

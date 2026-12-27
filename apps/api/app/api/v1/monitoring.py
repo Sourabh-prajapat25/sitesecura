@@ -89,6 +89,8 @@ async def get_monitoring_overview(
     monitoring_active = 0
     monitoring_paused = 0
     monitoring_failing = 0
+    monitoring_running = 0
+    monitoring_overdue = 0
     not_enrolled = 0
     upcoming_scheduled_scans = 0
 
@@ -122,6 +124,10 @@ async def get_monitoring_overview(
                 monitoring_active += 1
                 if mon.status in ("failing", "error") or mon.execution_state in ("failed", "retry_pending"):
                     monitoring_failing += 1
+                if mon.execution_state in ("queued", "running"):
+                    monitoring_running += 1
+                if item.monitoring and item.monitoring.is_overdue:
+                    monitoring_overdue += 1
                 next_run = as_utc(mon.next_run_at)
                 if next_run is not None and next_run > now:
                     upcoming_scheduled_scans += 1
@@ -286,6 +292,8 @@ async def get_monitoring_overview(
             monitoring_active=monitoring_active,
             monitoring_paused=monitoring_paused,
             monitoring_failing=monitoring_failing,
+            monitoring_running=monitoring_running,
+            monitoring_overdue=monitoring_overdue,
             not_enrolled=not_enrolled,
             upcoming_scheduled_scans=upcoming_scheduled_scans,
             coverage_percent=coverage_percent,

@@ -323,7 +323,7 @@ export const FEATURES_DATA: Record<string, FeatureItem> = {
     technicalSpecs: [
       { label: "Notification Channels", value: "Direct Email (SMTP via transactional relay)" },
       { label: "SSL Expiry Alert Windows", value: "30 days, 14 days, 7 days, 1 day" },
-      { label: "Score Drop Sensitivity", value: "Configurable threshold (default >= 10 points)" },
+      { label: "Score Drop Sensitivity", value: "Automated alert on >= 5 point score decrease" },
       { label: "Email Format", value: "Responsive HTML + Plain Text with direct dashboard deep links" },
     ],
     faqs: [
@@ -358,9 +358,9 @@ export const FEATURES_DATA: Record<string, FeatureItem> = {
     categorySlug: "monitoring",
     iconName: "Zap",
     seoTitle: "Website Security Change Notifications | SiteSecura",
-    seoDescription: "Track every website configuration change in real time. Get notified immediately when security headers, DNS records, or SSL ciphers change between scans.",
-    eyebrow: "Real-Time Posture Tracking",
-    headline: "Detect Security Changes the Instant They Happen",
+    seoDescription: "Track website configuration changes between scheduled scans. Get emailed when security headers, DNS records, or SSL status change across audits.",
+    eyebrow: "Scheduled Posture Drift Tracking",
+    headline: "Detect Security Changes Between Consecutive Scans",
     tagline: "Pinpoint exact header deletions, DNS modifications, and cipher adjustments between consecutive scans.",
     summary:
       "SiteSecura Instant Change Notifications track and highlight configuration deltas between consecutive scans. Rather than sifting through pages of technical output, your engineering team receives precise alerts showing what was added, modified, or removed across your headers, DNS records, and SSL/TLS configuration.",
@@ -384,21 +384,21 @@ export const FEATURES_DATA: Record<string, FeatureItem> = {
       ],
     },
     solution: {
-      title: "Granular Delta Detection & Real-Time Notification",
+      title: "Automated Drift Detection & Alert Dispatch",
       description:
-        "Our engine compares previous and current raw inspection signals byte-by-byte to present an exact changelog of what moved.",
+        "Our comparison engine evaluates consecutive completed scans to present a clear summary of what changed.",
       points: [
         {
-          title: "Exact Signal Diffing",
-          text: "Isolates the specific directive that changed—e.g., 'frame-ancestors directive removed from Content-Security-Policy'.",
+          title: "Security Header & Finding Diffs",
+          text: "Highlights specific header pass/fail regressions—such as a missing HSTS or Content-Security-Policy header—after a deploy.",
         },
         {
-          title: "Instant Alert Dispatch",
-          text: "Available with instant dispatch latency on Pro and Agency plans, catching misconfigurations within minutes of a daily scan.",
+          title: "Immediate Post-Scan Alert Dispatch",
+          text: "Dispatches email alerts right after daily (Pro/Agency) or weekly (Basic) scheduled scans complete and detect drift.",
         },
         {
           title: "Clear Attribution to Risk",
-          text: "Translates technical changes directly into their impact on your 100-point deterministic security score.",
+          text: "Translates detected changes directly into their impact on your 100-point deterministic security score.",
         },
       ],
     },
@@ -452,7 +452,7 @@ export const FEATURES_DATA: Record<string, FeatureItem> = {
       pro: "Instant",
       agency: "Instant",
       recommendedPlan: "pro",
-      notes: "Standard notification processing is provided on Basic; instant real-time change dispatch is enabled on Pro and Agency tiers.",
+      notes: "Standard notification processing runs after weekly scans on Basic; daily post-scan change alerts are enabled on Pro and Agency tiers.",
     },
     technicalSpecs: [
       { label: "Diff Engine", value: "Structural JSON Delta Tree Comparison" },
@@ -739,7 +739,7 @@ export const FEATURES_DATA: Record<string, FeatureItem> = {
       },
       {
         question: "Does the diff show raw header changes?",
-        answer: "Yes. In addition to high-level finding diffs, you can expand individual checks to view exact before-and-after HTTP header strings.",
+        answer: "In addition to score deltas, Scan Comparison highlights which individual checks (SSL/TLS, HSTS, CSP, XFO, XCTO, Referrer-Policy, SPF/DMARC, and cookies) moved from pass to fail or resolved between the two selected scans.",
       },
       {
         question: "Is this feature available on the Free or Basic plan?",
@@ -894,12 +894,12 @@ export const FEATURES_DATA: Record<string, FeatureItem> = {
     categorySlug: "reporting",
     iconName: "BadgeCheck",
     seoTitle: "SiteSecura Verified Security Trust Badge | SiteSecura",
-    seoDescription: "Display a live, verified website security badge to increase visitor trust and boost conversion rates. Embeddable SVG badge with real-time score verification.",
+    seoDescription: "Display a live, verified website security badge backed by your latest passing scan. Embeddable SVG trust badge verifying HTTPS posture and a 70+ score.",
     eyebrow: "Public Trust & Social Proof",
     headline: "Display the SiteSecura Verified Security Badge to Build Immediate Customer Trust",
-    tagline: "Turn strong website security into a visible marketing asset that reassures visitors and increases conversion rates.",
+    tagline: "Turn strong website security into a visible asset that shows visitors your latest verified score status.",
     summary:
-      "The SiteSecura Verified Badge is an embeddable, live SVG trust seal for your website footer, checkout flow, or signup page. Backed by regular automated security audits, the badge demonstrates to customers and enterprise prospects that your website adheres to strict HTTPS encryption, DNS security, and defensive web standards.",
+      "The SiteSecura Verified Badge is an embeddable, live SVG trust seal for your website footer, checkout flow, or signup page. Backed by your latest completed audit, the badge shows customers and enterprise prospects that your website meets HTTPS encryption and a 70+ security score threshold.",
     problem: {
       title: "Visitor Hesitation & Distrust Cause Cart Abandonment",
       description:
@@ -920,9 +920,9 @@ export const FEATURES_DATA: Record<string, FeatureItem> = {
       ],
     },
     solution: {
-      title: "Dynamic, Cryptographically Verified Trust Seal",
+      title: "Dynamic, Token-Verified Security Status Seal",
       description:
-        "The SiteSecura Verified Badge is a lightweight, tamper-resistant SVG badge that verifies your active domain security posture in real time.",
+        "The SiteSecura Verified Badge is a lightweight SVG badge driven by a unique server-issued token that reflects your latest completed passing scan.",
       points: [
         {
           title: "Live Posture Verification",
@@ -942,7 +942,7 @@ export const FEATURES_DATA: Record<string, FeatureItem> = {
       {
         stepNumber: 1,
         title: "Achieve Passing Score",
-        description: "Run an audit on your website and ensure it attains a passing security score (Grade B / 75+ or higher) with valid SSL.",
+        description: "Run an audit on your website and ensure it attains a passing security score (70+ or higher) with valid SSL.",
       },
       {
         stepNumber: 2,
@@ -1301,7 +1301,7 @@ export const FEATURES_DATA: Record<string, FeatureItem> = {
     headline: "Automated Monthly Security Digest for Your Domain Portfolio",
     tagline: "A concise monthly executive email summarizing security health, resolved risks, and upcoming SSL renewals.",
     summary:
-      "The SiteSecura Monthly Security Digest delivers an automated, high-level executive summary directly to your inbox on the first of every month. It aggregates portfolio-wide security scores, highlights newly resolved issues, itemizes persistent vulnerabilities, and alerts you to any SSL certificates expiring in the next 60 days.",
+      "The SiteSecura Security Digest delivers automated portfolio executive summaries directly to your inbox via scheduled recurring dispatches (weekly on Monday UTC in our current worker schedule). It aggregates portfolio-wide security scores, highlights newly resolved issues, and flags SSL certificates nearing expiration.",
     problem: {
       title: "Busy Stakeholders Don't Log In to Dashboards Every Day",
       description:
@@ -1324,7 +1324,7 @@ export const FEATURES_DATA: Record<string, FeatureItem> = {
     solution: {
       title: "Consolidated, Inbox-Ready Portfolio Intelligence",
       description:
-        "Every 30 days, our background scheduler compiles your entire portfolio's telemetry into a clean, beautifully formatted email report.",
+        "Our scheduled background worker compiles your portfolio's latest completed scans into a clean, readable email digest (dispatched automatically on a recurring Monday schedule).",
       points: [
         {
           title: "Portfolio Health Score",
@@ -1348,8 +1348,8 @@ export const FEATURES_DATA: Record<string, FeatureItem> = {
       },
       {
         stepNumber: 2,
-        title: "End-of-Month Aggregation",
-        description: "On the last day of each calendar month, our Celery analytics worker compiles aggregate statistics for your account.",
+        title: "Scheduled Portfolio Aggregation",
+        description: "On each scheduled digest window (currently Monday 08:00 UTC), our Celery beat worker compiles aggregate posture statistics for your organization.",
       },
       {
         stepNumber: 3,

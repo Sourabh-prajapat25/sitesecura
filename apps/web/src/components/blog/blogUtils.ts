@@ -149,3 +149,53 @@ export function formatDate(dateString?: string | null): string {
     return "";
   }
 }
+
+export type HeadingTagName = "h1" | "h2" | "h3" | "h4" | "h5" | "h6";
+
+/**
+ * Detects whether Markdown contains a top-level `# Heading` outside fenced code blocks.
+ */
+export function hasTopLevelMarkdownH1(content?: string | null): boolean {
+  if (!content) return false;
+  let inCodeBlock = false;
+  for (const line of content.split("\n")) {
+    const trimmed = line.trim();
+    if (trimmed.startsWith("```") || trimmed.startsWith("~~~")) {
+      inCodeBlock = !inCodeBlock;
+      continue;
+    }
+    if (!inCodeBlock && /^#\s+\S/.test(trimmed)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Resolves the safe semantic HTML heading tag (`h2`..`h6` when `allowH1` is false)
+ * so Markdown bodies rendered below a page `<h1>` never produce duplicate H1 elements
+ * and only shift `##`/`###` when top-level `#` headings are present or an explicit offset is set.
+ */
+export function resolveMarkdownHeadingLevel(
+  markdownLevel: 1 | 2 | 3 | 4,
+  options?: {
+    allowH1?: boolean;
+    headingOffset?: number;
+    hasTopLevelH1?: boolean;
+  }
+): HeadingTagName {
+  const allowH1 = Boolean(options?.allowH1);
+  const offset =
+    typeof options?.headingOffset === "number"
+      ? Math.max(0, Math.floor(options.headingOffset))
+      : allowH1
+      ? 0
+      : options?.hasTopLevelH1
+      ? 1
+      : 0;
+  let resolved = Math.min(6, markdownLevel + offset);
+  if (!allowH1 && resolved < 2) {
+    resolved = 2;
+  }
+  return `h${resolved}` as HeadingTagName;
+}

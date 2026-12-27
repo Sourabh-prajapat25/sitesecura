@@ -93,7 +93,7 @@ export function DashboardOverviewHeader({
             <button
               type="submit"
               disabled={addingDomain}
-              className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 h-10 px-4 rounded-xl bg-[var(--dashboard-primary)] hover:bg-[var(--dashboard-primary-hover)] text-white text-sm font-semibold shadow-xs transition-colors disabled:opacity-60 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--dashboard-focus-ring)] shrink-0"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 min-h-[40px] h-10 px-4 rounded-xl bg-[var(--dashboard-primary)] hover:bg-[var(--dashboard-primary-hover)] text-white text-sm font-semibold shadow-xs transition-colors disabled:opacity-60 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--dashboard-focus-ring)] shrink-0"
             >
               {addingDomain ? (
                 <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />

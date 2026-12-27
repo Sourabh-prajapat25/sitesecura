@@ -896,6 +896,12 @@ async def bulk_import_websites(
     db: AsyncSession = Depends(get_db),
 ):
     """Agency feature: Bulk imports websites from CSV (format: domain,name)."""
+    if auth.role == "viewer":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"error": {"code": "INSUFFICIENT_PERMISSIONS", "message": "Viewers cannot bulk-import websites."}},
+        )
+
     require_feature(auth.plan, "bulk_import")
 
     content = await file.read()

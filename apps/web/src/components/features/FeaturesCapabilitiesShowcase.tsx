@@ -113,11 +113,11 @@ export function FeaturesCapabilitiesShowcase() {
                   </div>
                   <div>
                     <p className="text-xs font-extrabold text-[#0B1733]">Scheduled Monitoring Controls</p>
-                    <p className="text-[11px] text-[#64748B]">Illustrative UI preview</p>
+                    <p className="text-[11px] text-[#475569]">Illustrative UI preview</p>
                   </div>
                 </div>
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-[#16A34A] border border-emerald-200 text-xs font-bold">
-                  <span className="w-2 h-2 rounded-full bg-[#16A34A]" aria-hidden="true" />
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-[#15803D] border border-emerald-200 text-xs font-bold">
+                  <span className="w-2 h-2 rounded-full bg-[#15803D]" aria-hidden="true" />
                   Active Schedule
                 </span>
               </div>
@@ -154,7 +154,7 @@ export function FeaturesCapabilitiesShowcase() {
           </div>
 
           <div className="lg:col-span-6 order-1 lg:order-2 space-y-5 min-w-0">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-xs font-bold text-[#16A34A]">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-xs font-bold text-[#15803D]">
               <Activity className="w-3.5 h-3.5" aria-hidden="true" />
               <span>SCHEDULED MONITORING</span>
             </div>
@@ -300,7 +300,7 @@ export function FeaturesCapabilitiesShowcase() {
                   <div className="space-y-2.5 text-xs text-[#475569]">
                     <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-[#F8FBFF] border border-[#DCE7F5]">
                       <span>1. Category Score Breakdown (5 Pillars)</span>
-                      <span className="font-semibold text-[#16A34A]">Included</span>
+                      <span className="font-semibold text-[#15803D]">Included</span>
                     </div>
                     <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-[#F8FBFF] border border-[#DCE7F5]">
                       <span>2. Technical Evidence &amp; Fix Commands</span>
@@ -331,7 +331,7 @@ export function FeaturesCapabilitiesShowcase() {
                   </div>
                   <div>
                     <p className="text-xs font-extrabold text-[#0B1733]">Workspace Governance &amp; Scale</p>
-                    <p className="text-[11px] text-[#64748B]">Entitlement-backed features</p>
+                    <p className="text-[11px] text-[#475569]">Entitlement-backed features</p>
                   </div>
                 </div>
               </div>

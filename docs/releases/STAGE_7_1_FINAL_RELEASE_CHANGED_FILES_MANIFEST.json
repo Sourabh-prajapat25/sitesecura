@@ -1,0 +1,133 @@
+{
+  "stage": "STAGE_7_1_FINAL_RELEASE_CLOSURE",
+  "release_candidate_workspace": "D:\\Sitesecura\\scanly-rc-2026-12",
+  "rc_branch": "release/sitesecura-consolidated-2026-12",
+  "rc_base_head": "b68fa8ac91c4991d75ac7d1abd4aac1d19211c6d",
+  "rc_head_unchanged": true,
+  "commit_and_push_executed": false,
+  "commit_and_push_hold_reason": "Section 13 gate is CONDITIONALLY READY - OWNER DECISION REQUIRED (open critical GHSA-2xp9-vwfh-vxw4 on next@14.2.35, pending VPS Firebase verification, unverified live TLS)",
+  "alembic_head": "031_featured_badges",
+  "protected_source_workspace": "D:\\Sitesecura\\scanly",
+  "protected_source_dirty_count": 1174,
+  "protected_source_modified": false,
+  "verdict": "CONDITIONALLY READY - OWNER DECISION REQUIRED",
+  "blk_001_status": "OUT OF SCOPE - EXCLUDED BY POLICY",
+  "rc_total_dirty_entries_before_self": 340,
+  "rc_total_dirty_entries_with_self": 341,
+  "unaccounted_paths": [],
+  "forbidden_artifact_hits": [],
+  "reconciliation_counts": {
+    "stage_4_allowlist": 294,
+    "stage_5_docs": 9,
+    "stage_6_changed_and_docs": 12,
+    "stage_7_changed_and_docs_plus_manifest": 16,
+    "stage_7_1_code_config_tests": 7,
+    "stage_7_1_docs_including_self": 10
+  },
+  "stage_7_1_changed_files": [
+    {
+      "path": "apps/api/app/core/config.py",
+      "classification": "PRODUCTION_CONFIG",
+      "change_type": "modified",
+      "reason": "Add NEXT_PUBLIC_FIREBASE_* validation, staging/prod mismatch checks, explicit FIREBASE_AUTH_DOMAIN conflict detection, and legacy default warnings",
+      "size_bytes": 51836,
+      "sha256": "03579f58a8d795467167ee0308892aa4677b2b2b9bb7e6b24db83aec769316f3"
+    },
+    {
+      "path": "apps/web/next.config.mjs",
+      "classification": "FRONTEND_CONFIG_HEADERS",
+      "change_type": "modified",
+      "reason": "Align X-Frame-Options to DENY and CSPReportOnly frame-ancestors to 'none'",
+      "size_bytes": 5145,
+      "sha256": "ad99ac2fa01ac3af31785aaabe68583f514d5803dd78029ddd29221e34a9626b"
+    },
+    {
+      "path": "infra/nginx.prod.conf",
+      "classification": "INFRASTRUCTURE_PROXY",
+      "change_type": "modified",
+      "reason": "Hide upstream X-Powered-By and upstream duplicate security headers before Nginx authoritative add_header directives",
+      "size_bytes": 7663,
+      "sha256": "1eb6f1fff46ac88170b07178d3a19b2a5e1217f71472b1365f815fad86d12c1e"
+    },
+    {
+      "path": "apps/web/src/components/auth/AuthPageFooter.tsx",
+      "classification": "FRONTEND_UI_ACCESSIBILITY",
+      "change_type": "modified",
+      "reason": "Improve link and disclaimer contrast (text-slate-600/700, text-sky-700) to eliminate WCAG AA failures on /login & /register",
+      "size_bytes": 2876,
+      "sha256": "113de07c324229ba16d5b758719a9a3e4ff38a6c3195aa247df4746ee1a9eaac"
+    },
+    {
+      "path": "apps/web/src/app/login/page.tsx",
+      "classification": "FRONTEND_UI_ACCESSIBILITY",
+      "change_type": "modified",
+      "reason": "Improve button, divider, and forgot-password link contrast (bg-sky-700, text-sky-700, text-slate-600) to achieve 0 Axe contrast violations",
+      "size_bytes": 10313,
+      "sha256": "268cd6d709350aaf80bc61335b0ebcd7ce33cab05710d863db3d2a0978b37f4a"
+    },
+    {
+      "path": "apps/web/src/app/register/page.tsx",
+      "classification": "FRONTEND_UI_ACCESSIBILITY",
+      "change_type": "modified",
+      "reason": "Improve divider, terms/privacy links, and submit button contrast to achieve 0 Axe contrast violations",
+      "size_bytes": 16905,
+      "sha256": "2cf0e84afe8eec22e1faa7aa7c26f5ce966f7ca839c78f3fdafa6586a7c44114"
+    },
+    {
+      "path": "tests/test_stage7_1_firebase_and_transaction_contract.py",
+      "classification": "TEST_ONLY",
+      "change_type": "added",
+      "reason": "Ephemeral synthetic RSA Firebase SA init/mismatch/503 tests, Firebase config validation tests, and monitoring probe internal-commit/rollback contract test",
+      "size_bytes": 11075,
+      "sha256": "04ed25a15fe676dc996fa72ca8e7107197677af60a78d0fa658bbe38c93dc12e"
+    }
+  ],
+  "stage_7_1_documentation_files": [
+    {
+      "path": "docs/releases/STAGE_7_1_DEPENDENCY_SECURITY_CLOSURE.md",
+      "size_bytes": 4970,
+      "sha256": "cb64766f228608eaae84c394ae72c4f819bbfd21a6a17b9b87fed72b90f8bbdb"
+    },
+    {
+      "path": "docs/releases/STAGE_7_1_FIREBASE_CONFIGURATION_CLOSURE.md",
+      "size_bytes": 3841,
+      "sha256": "2e4ee00a67f5cf6dfc7da7b0b58033a4624a4795beb0786f89b3253c38dbfe01"
+    },
+    {
+      "path": "docs/releases/STAGE_7_1_BACKEND_REGRESSION_RECONCILIATION.md",
+      "size_bytes": 5057,
+      "sha256": "bef5fbdac5141e15dcdbdf19060e4c22ab2d15e116536fc7a64b4b5c4cf249aa"
+    },
+    {
+      "path": "docs/releases/STAGE_7_1_POSTGRESQL_TRANSACTION_CONTRACT.md",
+      "size_bytes": 3472,
+      "sha256": "8cdd0b4b5503cf93acfa6d7e2ee99c4633bb8366e92b8966021602ab3679ee35"
+    },
+    {
+      "path": "docs/releases/STAGE_7_1_NGINX_AND_BROWSER_HEADERS.md",
+      "size_bytes": 3506,
+      "sha256": "4923bc13d0aff5005f712a08d73a94a12d1ccf0db79ada07d2da696853c0c3d2"
+    },
+    {
+      "path": "docs/releases/FINAL_RELEASE_REGRESSION_REPORT.md",
+      "size_bytes": 5125,
+      "sha256": "bbee0de4bebcbec592a099337f3032a2b193f3892ee05908ce252d2de0c98abe"
+    },
+    {
+      "path": "docs/releases/FINAL_RELEASE_SECURITY_SIGNOFF.md",
+      "size_bytes": 3553,
+      "sha256": "d6569ecdb343d819386efb552044ee57b81b7f431f61f977e150690fb7e1d3ff"
+    },
+    {
+      "path": "docs/releases/FINAL_RELEASE_GIT_COMMIT_AND_PUSH_REPORT.md",
+      "size_bytes": 2408,
+      "sha256": "5cba558be08370d245c9744ea16b5c4fc6def2cc7ce889836c57e6c98d03fc07"
+    },
+    {
+      "path": "docs/releases/FINAL_RELEASE_BLOCKERS_AND_OWNER_ACTIONS.md",
+      "size_bytes": 3882,
+      "sha256": "2b39d99f215b164a7af6721e2c877450bf3bd548db268a9f87f5b5b27a935a59"
+    }
+  ],
+  "self_file_excluded_from_self_hash": "docs/releases/FINAL_RELEASE_CHANGED_FILES_MANIFEST.json"
+}

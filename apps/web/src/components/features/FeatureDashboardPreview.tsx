@@ -1,5 +1,3 @@
-"use client";
-
 import React from "react";
 import {
   Shield,
@@ -53,29 +51,29 @@ export function FeatureDashboardPreview({ featureId }: FeatureDashboardPreviewPr
             <div className="bg-slate-950/60 p-3 rounded-xl border border-slate-800">
               <div className="text-[11px] text-slate-400 uppercase font-mono">Current Score</div>
               <div className="text-xl font-extrabold text-emerald-400 mt-0.5">94 / 100</div>
-              <div className="text-[10px] text-slate-500">Grade: Excellent</div>
+              <div className="text-[10px] text-slate-400">Grade: Excellent</div>
             </div>
             <div className="bg-slate-950/60 p-3 rounded-xl border border-slate-800">
               <div className="text-[11px] text-slate-400 uppercase font-mono">SSL Expiration</div>
               <div className="text-xl font-extrabold text-sky-400 mt-0.5">78 Days</div>
-              <div className="text-[10px] text-slate-500">Valid & Active</div>
+              <div className="text-[10px] text-slate-400">Valid & Active</div>
             </div>
             <div className="bg-slate-950/60 p-3 rounded-xl border border-slate-800">
               <div className="text-[11px] text-slate-400 uppercase font-mono">Last Scanned</div>
               <div className="text-sm font-bold text-slate-200 mt-1">Today 04:15 UTC</div>
-              <div className="text-[10px] text-slate-500">Automated run</div>
+              <div className="text-[10px] text-slate-400">Automated run</div>
             </div>
             <div className="bg-slate-950/60 p-3 rounded-xl border border-slate-800">
               <div className="text-[11px] text-slate-400 uppercase font-mono">Next Scan</div>
               <div className="text-sm font-bold text-slate-200 mt-1">In 19h 45m</div>
-              <div className="text-[10px] text-slate-500">Celery queue</div>
+              <div className="text-[10px] text-slate-400">Celery queue</div>
             </div>
           </div>
 
           <div className="space-y-2 bg-slate-950/80 p-3 rounded-xl border border-slate-800/80">
             <div className="text-xs font-semibold text-slate-300 flex items-center justify-between">
               <span>Recent Automated Checks</span>
-              <span className="text-[10px] text-slate-500 font-mono">5 of 5 Passed</span>
+              <span className="text-[10px] text-slate-400 font-mono">5 of 5 Passed</span>
             </div>
             <div className="text-xs space-y-1.5 pt-1">
               <div className="flex items-center justify-between text-slate-400">

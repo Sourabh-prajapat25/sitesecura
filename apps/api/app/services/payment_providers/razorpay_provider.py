@@ -116,8 +116,8 @@ class RazorpayPaymentProvider(PaymentProvider):
         )
 
         if is_mock:
-            if settings.ENVIRONMENT.lower() in ("production", "prod"):
-                logger.error("Razorpay keys are unconfigured in production.")
+            if settings.ENVIRONMENT.lower() in ("production", "prod", "staging"):
+                logger.error("Razorpay keys are unconfigured in %s.", settings.ENVIRONMENT)
                 raise HTTPException(
                     status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                     detail={"error": {"code": "PAYMENT_NOT_CONFIGURED", "message": "Live payment processing via Razorpay is currently deferred and unconfigured."}},
@@ -215,21 +215,36 @@ class RazorpayPaymentProvider(PaymentProvider):
             logger.warning(f"No Razorpay subscription ID for subscription {subscription.id}")
             return False
 
-        is_mock = (
-            sub_id.startswith("sub_mock_")
-            or not settings.RAZORPAY_KEY_SECRET
-            or settings.RAZORPAY_KEY_SECRET.startswith("rzp_test_placeholder")
-        )
-
         client = self._client
-        if client is None and settings.RAZORPAY_KEY_ID and settings.RAZORPAY_KEY_SECRET:
+        if client is None and not _is_missing_or_placeholder_secret(settings.RAZORPAY_KEY_ID) and not _is_missing_or_placeholder_secret(settings.RAZORPAY_KEY_SECRET):
             try:
                 client = razorpay.Client(auth=(settings.RAZORPAY_KEY_ID, settings.RAZORPAY_KEY_SECRET))
             except Exception as e:
                 logger.warning(f"Failed to initialize Razorpay Client: {e}")
                 client = None
 
-        if is_mock or client is None:
+        is_mock = (
+            sub_id.startswith("sub_mock_")
+            or (
+                client is None
+                and (
+                    _is_missing_or_placeholder_secret(settings.RAZORPAY_KEY_ID)
+                    or _is_missing_or_placeholder_secret(settings.RAZORPAY_KEY_SECRET)
+                )
+            )
+        )
+
+        if client is None or is_mock:
+            if settings.ENVIRONMENT.lower() in ("production", "prod", "staging"):
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail={
+                        "error": {
+                            "code": "PAYMENT_NOT_CONFIGURED",
+                            "message": "Razorpay credentials are not configured; gateway cancellation unavailable.",
+                        }
+                    },
+                )
             subscription.cancel_at_period_end = cancel_at_period_end
             if not cancel_at_period_end:
                 subscription.status = "canceled"

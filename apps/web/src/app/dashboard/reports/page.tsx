@@ -13,6 +13,7 @@ import { ReportGenerationModal } from "@/components/reports/ReportGenerationModa
 import { useAuth } from "@/components/auth/AuthProvider";
 import { api } from "@/lib/api";
 import { canDownloadPdf } from "@/lib/entitlements";
+import { canMutateWorkspaceResources, isWorkspaceViewer } from "@/lib/permissions";
 import type {
   ReportDetailResponse,
   ReportPortfolioItem,
@@ -22,9 +23,9 @@ import type {
 const PAGE_SIZE = 15;
 
 export default function ReportsPage() {
-  const { user, profile, plan, loading: authLoading } = useAuth();
-  const isViewer = (profile?.role || "").toLowerCase() === "viewer";
-  const canMutate = !isViewer;
+  const { user, profile, plan, membershipRole, loading: authLoading } = useAuth();
+  const isViewer = isWorkspaceViewer(profile, membershipRole);
+  const canMutate = canMutateWorkspaceResources(profile, membershipRole);
 
   // Query state
   const [searchInput, setSearchInput] = useState("");

@@ -5,6 +5,7 @@ export interface DocArticle {
   category: string; // "getting-started" | "security-checks" | "monitoring" | "agency"
   categoryTitle: string;
   title: string;
+  seoTitle?: string;
   description: string;
   summary: string;
   lastUpdated: string;
@@ -71,6 +72,7 @@ export const DOC_ARTICLES: DocArticle[] = [
     category: "getting-started",
     categoryTitle: "Getting Started",
     title: "Running Your First Website Security Scan",
+    seoTitle: "Running Your First Website Security Scan | SiteSecura Docs",
     description: "Learn how SiteSecura performs safe, non-intrusive perimeter security audits in 60 seconds without disrupting production traffic.",
     summary: "Step-by-step walkthrough of initiating a passive security assessment, understanding the scan lifecycle, and reviewing executive findings.",
     lastUpdated: "2026-03-20",
@@ -155,6 +157,7 @@ It is essential to understand the technical boundary of a passive perimeter audi
     category: "getting-started",
     categoryTitle: "Getting Started",
     title: "Understanding SiteSecura Security Scores & Severity Grades",
+    seoTitle: "Understanding Security Scores & Severity Grades | SiteSecura",
     description: "Learn how SiteSecura calculates 0–100 security scores, assigns risk tiers, and calculates severity deductions.",
     summary: "Comprehensive mathematical breakdown of the SiteSecura scoring algorithm, penalty weights for Critical, High, Medium, and Low findings, and risk levels.",
     lastUpdated: "2026-03-22",
@@ -178,43 +181,48 @@ SiteSecura uses a **deterministic deduction-based scoring formula**. Every scann
 
 ---
 
-## Severity Weights and Deduction Penalty Matrix
+## Category Weights and Deterministic Deductions
 
-SiteSecura categorizes findings into five standardized severity levels:
+SiteSecura evaluates public websites across five weighted categories totaling **100 maximum points**:
 
-| Severity Level | Point Deduction | Typical Findings | Remediation Urgency |
+| Category | Max Weight | Evaluated Signals | Exact Deductions Observed on Missing / Weak Checks |
 | :--- | :---: | :--- | :--- |
-| **Critical** | **-30 points** | Expired SSL certificate, cleartext HTTP on port 80 without HTTPS redirection, self-signed certificate on public domain | Immediate (within 24 hours) |
-| **High** | **-15 points** | Missing HSTS header, missing Content-Security-Policy (CSP), missing DMARC record, TLS 1.0 or 1.1 enabled | High priority (within 7 days) |
-| **Medium** | **-5 points** | Missing X-Frame-Options (clickjacking), missing X-Content-Type-Options (\`nosniff\`), DMARC policy set to \`p=none\` | Standard sprint task |
-| **Low** | **-2 points** | Suboptimal Referrer-Policy, missing Permissions-Policy, missing CAA DNS record, certificate expiring within 30 days | Best-practice hardening |
-| **Informational** | **0 points** | Server banner disclosure, TLS 1.3 supported, valid SPF record found | Informational / No deduction |
+| **HTTPS & SSL/TLS Encryption** | **30 pts** | Certificate trust, expiry window, HTTP-to-HTTPS redirect | Certificate validation error (\`-25\`), TLS connection failure (\`-20\`), expiring \`<=14\` days (\`-10\`), missing or incomplete HTTP→HTTPS redirect |
+| **HTTP Security Headers** | **25 pts** | HSTS, CSP, X-Frame-Options, X-Content-Type-Options, Referrer-Policy | Missing HSTS (\`-8\`), missing CSP (\`-8\`), missing X-Frame-Options / \`frame-ancestors\` (\`-4\`), missing X-Content-Type-Options (\`-3\`), missing Referrer-Policy (\`-2\`) |
+| **DNS & Email Authentication** | **20 pts** | A/AAAA/NS/MX resolution, SPF, DMARC, DNSSEC, DKIM status | Missing DMARC (\`-8\`), missing SPF (\`-7\`), DNSSEC missing/misconfigured; DKIM reported as \`UNKNOWN\` (\`0\` pts — selectors are not guessed) |
+| **Server Hygiene & Exposure** | **15 pts** | Detailed \`Server\` / \`X-Powered-By\` banner suppression | Versioned \`Server\` digits or \`X-Powered-By\` banner disclosed (\`-3\`) |
+| **Cookie Security & Isolation** | **10 pts** | \`Secure\`, \`HttpOnly\`, \`SameSite\` attributes on \`Set-Cookie\` | Missing \`Secure\` (\`-5\`), missing \`HttpOnly\` (\`-3\`), missing \`SameSite\` (\`-2\`), unparsed cookie header (\`-10\`) |
 
-### Scoring Floor and Multi-Finding Cap
-- **Score Floor**: The minimum possible score is **0**. A score cannot be negative.
-- **Independent Accumulation**: Each distinct security vulnerability applies its full deduction penalty. For example, a website with an expired SSL certificate (-30) and missing HSTS (-15) receives an initial deduction of 45 points, yielding a score of 55.
+### Scoring Floor and Rule Precedence
+- **Score Floor & Cap**: Scores are clamped cleanly between **0** and **100**.
+- **Zero-Deduction Statuses**: Checks evaluated as \`PASS\`, \`INFO\`, \`UNKNOWN\` (such as DKIM selector checks), or \`NOT_APPLICABLE\` (no cookies set) subtract **0 points**.
+- **DMARC \`p=none\` & \`Permissions-Policy\`**: DMARC records configured with monitoring mode (\`p=none\`) are flagged for policy strengthening without an automatic score penalty; \`Permissions-Policy\` is inspected and displayed for informational hardening.
 
 ---
 
-## Risk Tiers and Letter Grades
+## Numerical Risk Classifications
 
-Based on the final computed numeric score, SiteSecura assigns a corresponding letter grade and executive risk classification:
+Based on the final computed numeric score, SiteSecura assigns one of five objective risk levels:
 
-### 1. Grade A+ / A (Score: 85–100) — Low Risk
-- **Posture**: Excellent defensive posture. Transport encryption is modern (TLS 1.2+), HTTPS is strictly enforced with HSTS, comprehensive HTTP security headers are deployed, and email domain records (SPF, DMARC) prevent spoofing.
-- **Action**: Maintain automated continuous monitoring to prevent configuration drift.
+### 1. Score: 90–100 — Excellent
+- **Posture**: Strong defensive baseline. Valid HTTPS and SSL/TLS certificates are enforced, key HTTP security headers (including HSTS and CSP) are deployed, and email authentication records (SPF and DMARC) are present.
+- **Action**: Enable scheduled monitoring (Basic, Pro, or Agency) to catch certificate renewals or header drift.
 
-### 2. Grade B / C (Score: 70–84) — Medium Risk
-- **Posture**: Adequate foundational encryption, but missing secondary defensive controls. Commonly caused by missing clickjacking headers, permissive DMARC policies (\`p=none\`), or absent MIME-sniffing protections.
-- **Action**: Implement missing security headers in reverse proxy configurations.
+### 2. Score: 75–89 — Good
+- **Posture**: Solid foundational transport security with minor header or cookie hardening improvements available. Also satisfies the minimum score threshold (**70+**) required for the Verified Security Badge on paid plans.
+- **Action**: Address remaining medium/low items such as \`Referrer-Policy\`, cookie \`SameSite\`, or \`X-Frame-Options\`.
 
-### 3. Grade D (Score: 50–69) — High Risk
-- **Posture**: Significant perimeter deficiencies. Multiple high-severity checks failed, such as absent HSTS, cleartext transmission windows, or legacy TLS protocol negotiation.
-- **Action**: Prioritize transport layer enforcement and web server header directives.
+### 3. Score: 60–74 — Medium
+- **Posture**: Moderate exposure — core HTTPS works, but primary browser or email defenses (such as HSTS, CSP, SPF, or DMARC) are missing or incomplete.
+- **Action**: Prioritize missing \`-7\` and \`-8\` point controls using our [HTTP Security Headers Guide](/docs/security-checks/http-security-headers) or [Security Config Generator](/docs/tools/security-config-generator).
 
-### 4. Grade F (Score: < 50) — Critical Risk
-- **Posture**: Immediate exploitation or browser warning hazard. The target has one or more Critical failures (e.g. invalid certificate, broken redirect chain, or complete absence of transport protection).
-- **Action**: Immediate remediation required to prevent browser security warnings and data interception.
+### 4. Score: 40–59 — High Risk
+- **Posture**: Significant perimeter gaps across multiple modules (missing transport enforcement, headers, and/or DNS email authentication).
+- **Action**: Follow the prioritized findings roadmap in your scan report immediately.
+
+### 5. Score: 0–39 — Critical
+- **Posture**: Multiple severe transport or configuration failures (such as invalid SSL/TLS certificates, broken TLS handshakes, and missing defensive headers).
+- **Action**: Immediate remediation required to prevent browser trust warnings and unencrypted connections.
 
 ---
 
@@ -234,12 +242,13 @@ By applying calibrated deductions for these defensive omissions, SiteSecura enco
     slug: "adding-and-verifying-domains",
     category: "getting-started",
     categoryTitle: "Getting Started",
-    title: "Adding and Verifying Domain Targets in SiteSecura",
-    description: "How to register domain assets in your dashboard, configure DNS TXT or meta-tag verification, and unlock recurring audits.",
-    summary: "Guide to registering web assets, verifying domain ownership for automated monitoring, and managing multi-tenant workspaces.",
+    title: "Adding and Managing Domain Targets in SiteSecura",
+    seoTitle: "Adding & Managing Domain Targets | SiteSecura Docs",
+    description: "Learn how to register websites in your SiteSecura dashboard, enforce authorized scanning rules, import domains via CSV, and enable scheduled monitoring.",
+    summary: "Step-by-step guide to adding domain targets in /dashboard/websites, plan website quotas, CSV bulk import format, and authorized scanning compliance.",
     lastUpdated: "2026-03-18",
-    readingTimeMinutes: 4,
-    keywords: ["domain verification", "DNS TXT verification", "asset management", "scheduled monitoring", "multi-tenant"],
+    readingTimeMinutes: 5,
+    keywords: ["add domain", "website targets", "authorized scanning", "scheduled monitoring", "CSV import", "quotas"],
     published: true,
     relatedArticles: [
       { slug: "first-security-scan", category: "getting-started", title: "Running Your First Website Security Scan" },
@@ -250,68 +259,47 @@ By applying calibrated deductions for these defensive omissions, SiteSecura enco
       { title: "DNS Lookup Tool", href: "/tools/dns-checker", badge: "DNS Check" },
       { title: "Website Security Checker", href: "/tools/website-security-checker", badge: "Scanner" },
     ],
-    content: `## Why Domain Verification Matters
+    content: `## Registering Domains in Your Workspace
 
-While anyone can run an ad-hoc public perimeter scan from the SiteSecura homepage, registering a domain within an authenticated workspace unlocks persistent capabilities:
-- **Automated Scheduled Audits**: Weekly or daily background scans to catch regressions.
-- **Historical Drift Tracking**: Comparative charts showing score changes over time.
-- **SSL Certificate Expiration Alerts**: Automated early warning notifications 30, 14, and 7 days prior to certificate expiry.
-- **Executive PDF Reports**: Downloadable white-label audit exports for executive leadership and compliance auditors.
-
-To ensure that scheduled background monitoring and domain alert routing are authorized by legitimate asset owners, SiteSecura requires **Domain Ownership Verification**.
+Anyone can run up to **3 ad-hoc public scans per 24 hours** from the SiteSecura homepage or free [Security Tools](/tools). Signing up and registering a domain inside your authenticated dashboard (\`/dashboard/websites\`) unlocks persistent history and scheduled workflows:
+- **Automated Scheduled Scans**: Weekly scans on Basic, or daily/weekly scans on Pro and Agency.
+- **Historical Drift Tracking**: Compare scan scores across 7 days (Free), 30 days (Basic), 90 days (Pro), or 365 days (Agency).
+- **Automated Expiry & Score Alerts**: Receive email notifications when certificates near expiry (\`<=14\` days) or scores drop by **5+ points**.
+- **PDF Security Reports & AI Guidance**: Export clean PDF reports (all paid plans) and request plain-English AI remediation plans (Pro and Agency).
 
 ---
 
-## Supported Verification Methods
+## Adding a Website Target Step-by-Step
 
-SiteSecura supports three standard ownership verification workflows:
-
-### Method 1: DNS TXT Record (Recommended)
-This is the most reliable method for enterprise infrastructure, CDNs, and multi-region deployments.
-
-1. In your SiteSecura dashboard, navigate to **Domains** > **Add Domain**.
-2. Enter your domain name (e.g. \`example.com\`).
-3. The dashboard generates a unique cryptographic verification token:
-   \`\`\`
-   sitesecura-site-verification=sec_vfy_9a8b7c6d5e4f3a2b1c
-   \`\`\`
-4. Open your DNS provider (e.g., Cloudflare, Route 53, Namecheap, GoDaddy).
-5. Add a new **TXT** record at the root apex (\`@\`) or subdomain:
-   - **Type**: \`TXT\`
-   - **Name / Host**: \`@\` (or your specific subdomain)
-   - **Value**: \`sitesecura-site-verification=sec_vfy_9a8b7c6d5e4f3a2b1c\`
-   - **TTL**: \`Auto\` or \`300\`
-6. Return to SiteSecura and click **Verify DNS Record**.
-
-### Method 2: HTML Meta Tag
-For content management systems (WordPress, Shopify, Webflow) where editing DNS records is restricted:
-
-1. Copy the generated HTML verification meta tag:
-   \`\`\`html
-   <meta name="sitesecura-verification" content="sec_vfy_9a8b7c6d5e4f3a2b1c" />
-   \`\`\`
-2. Paste the tag into the \`<head>\` section of your homepage.
-3. Save and publish your website changes.
-4. Click **Verify Meta Tag** in the SiteSecura dashboard.
-
-### Method 3: Well-Known File Upload
-For static sites or custom application servers:
-
-1. Create a plain-text file named \`sitesecura-verification.txt\` containing your verification token.
-2. Upload the file to your root web server under:
-   \`\`\`
-   https://example.com/.well-known/sitesecura-verification.txt
-   \`\`\`
-3. Verify that the file returns an HTTP \`200 OK\` status code over HTTPS.
-4. Click **Verify File** in the SiteSecura dashboard.
+1. Sign in to your account and open **Websites** in the left navigation.
+2. Click **Add Website** and provide:
+   - **Domain / URL**: Enter your domain (e.g., \`example.com\`) or full origin URL (\`https://app.example.com\`). SiteSecura sanitizes protocols, trims trailing paths, and enforces SSRF protection so private/loopback IPs cannot be targeted.
+   - **Display Name**: Optional friendly label to identify client or environment assets quickly.
+3. Confirm compliance with SiteSecura's [Authorized Scanning Policy](/authorized-scanning) before triggering scans on targets you own or have explicit permission to evaluate.
+4. Choose whether to trigger an immediate perimeter scan or configure a recurring monitoring cadence (Basic/Pro/Agency).
 
 ---
 
-## Managing Multi-Tenant Workspaces
+## Plan Website Quotas & Capabilities
 
-In SiteSecura, domains belong to specific **Workspaces**:
-- **Personal Workspaces**: Best for single founders or small teams managing up to 5 properties.
-- **Agency Workspaces**: Provide client grouping, custom branded PDF reports, and role-based access control (RBAC) across multiple team members.
+| Plan Tier | Website Quota | Monthly Scan Cap | Automated Monitoring | Deep Passive Crawl |
+| :--- | :---: | :---: | :--- | :--- |
+| **Free** | **1 website** | 10 scans / month | Not included | Standard scan only |
+| **Basic** | **2 websites** | 100 scans / month | **Weekly** | Standard scan only |
+| **Pro** | **10 websites** | 500 scans / month | **Daily** or Weekly | Up to **50 pages** (Depth 2) |
+| **Agency** | **100 websites** | 3,000 scans / month | **Daily** or Weekly | Up to **100 pages** (Depth 2) |
+
+---
+
+## Onboarding Multiple Domains via CSV (Pro & Agency)
+
+Teams migrating multiple client sites can upload a two-column CSV (\`domain,name\`) directly inside the dashboard without entering websites one by one:
+\`\`\`csv
+domain,name
+example.com,Acme Marketing Site
+app.example.com,Acme Customer Portal
+\`\`\`
+For workspace permissions (Owner, Admin, Member, Viewer) and agency branding options, see the [Agency White-Labeling & Team Roles Guide](/docs/agency/team-roles-and-whitelabeling).
 `,
   },
 
@@ -323,6 +311,7 @@ In SiteSecura, domains belong to specific **Workspaces**:
     category: "security-checks",
     categoryTitle: "Security Checks Catalog",
     title: "SSL/TLS Certificate Validity, Handshakes & Renewal Thresholds",
+    seoTitle: "SSL/TLS Certificate Validity & Renewal Checks | SiteSecura",
     description: "How SiteSecura audits cryptographic protocol negotiation (TLS 1.2/1.3), trust chains, SAN coverage, and certificate renewal windows.",
     summary: "Technical documentation on TLS handshake auditing, expiration warning thresholds (30, 14, 7 days), and web server configuration examples.",
     lastUpdated: "2026-03-24",
@@ -445,6 +434,7 @@ After reloading your web server configuration, test your endpoint immediately us
     category: "security-checks",
     categoryTitle: "Security Checks Catalog",
     title: "Defensive HTTP Security Headers Configuration Guide",
+    seoTitle: "HTTP Security Headers Configuration | SiteSecura Docs",
     description: "Configure Strict-Transport-Security (HSTS), X-Content-Type-Options, X-Frame-Options, and Referrer-Policy to harden web servers.",
     summary: "Complete technical specification on defensive response headers evaluated by SiteSecura, risk severity ratings, and server directives.",
     lastUpdated: "2026-03-25",
@@ -567,6 +557,7 @@ After deploying these headers, run a targeted scan with the [Security Headers Ch
     category: "security-checks",
     categoryTitle: "Security Checks Catalog",
     title: "Content Security Policy (CSP) Directives & XSS Mitigation",
+    seoTitle: "Content Security Policy (CSP) & XSS Guide | SiteSecura Docs",
     description: "How SiteSecura inspects Content-Security-Policy headers, evaluates directive strengths, and detects dangerous bypass tokens.",
     summary: "Technical guide to auditing CSP directives, eliminating 'unsafe-inline' and 'unsafe-eval', deploying report-only mode, and establishing defense-in-depth.",
     lastUpdated: "2026-03-26",
@@ -670,6 +661,7 @@ Paste your active or proposed policy into the SiteSecura [CSP Policy Analyzer](/
     category: "security-checks",
     categoryTitle: "Security Checks Catalog",
     title: "DNS Email Authentication: SPF Records & DMARC Enforcement",
+    seoTitle: "DNS Email Security: SPF & DMARC Guide | SiteSecura Docs",
     description: "Protect your domain against spoofing and phishing with authoritative SPF TXT records, DKIM key alignment, and DMARC policies.",
     summary: "Technical documentation on how SiteSecura queries DNS records to evaluate email authentication, policy strengths (none, quarantine, reject), and DNSSEC.",
     lastUpdated: "2026-03-27",
@@ -758,6 +750,7 @@ Test your DNS and email authentication setup using SiteSecura's free tools:
     category: "security-checks",
     categoryTitle: "Security Checks Catalog",
     title: "Cookie Security Attributes: Secure, HttpOnly & SameSite Flags",
+    seoTitle: "Cookie Security: Secure, HttpOnly & SameSite | SiteSecura",
     description: "Audit and enforce Secure, HttpOnly, and SameSite attributes on HTTP cookies to prevent session hijacking and cross-site request forgery.",
     summary: "Guidance on cookie security flags inspected by SiteSecura, attack vectors (XSS theft, packet sniffing, CSRF), and server configurations.",
     lastUpdated: "2026-03-28",
@@ -858,6 +851,7 @@ proxy_cookie_flags ~* secure httponly samesite=lax;
     category: "monitoring",
     categoryTitle: "Automated Monitoring & Alerts",
     title: "Automated Scheduled Scans & Security Regression Alerts",
+    seoTitle: "Scheduled Scans & Regression Alerts | SiteSecura Docs",
     description: "Configure automated recurring audits, monitor SSL certificate expiration, and receive alerts when security scores drop.",
     summary: "Operational guide to setting up automated weekly or daily audits, change detection between scan runs, and notification preferences.",
     lastUpdated: "2026-03-22",
@@ -888,40 +882,36 @@ SiteSecura solves this through **Automated Continuous Monitoring**.
 
 Scheduled scans run as background jobs managed by our Celery task worker pipeline:
 
-| Plan Tier | Scan Frequency | Notification Channels | Scope |
+| Plan Tier | Scan Frequency | Notification Channels | Monitored Websites |
 | :--- | :--- | :--- | :--- |
-| **Free / Starter** | Ad-hoc manual scans | Email on manual completion | 1 domain |
-| **Pro** | **Weekly automated scans** | Immediate email on score drop | Up to 5 verified domains |
-| **Agency** | **Daily automated scans** | Real-time webhook & team email alerts | Unlimited client domains |
+| **Free** | Ad-hoc manual scans | In-dashboard findings & previews | Up to **1 website** |
+| **Basic** | **Weekly automated scans** | Email alerts on SSL expiry & score drops | Up to **2 websites** |
+| **Pro** | **Daily** or Weekly automated scans | Priority email alerts & scheduled security digests | Up to **10 websites** |
+| **Agency** | **Daily** or Weekly automated scans | Priority email alerts, client grouping & scheduled digests | Up to **100 websites** |
 
 ---
 
 ## Automated Alert Triggers
 
-SiteSecura monitors two primary threat conditions across all registered domains:
+SiteSecura checks two primary risk conditions across monitored domains:
 
 ### 1. SSL/TLS Certificate Expiration Alerts
-Certificate outages cause severe browser warning screens and immediately destroy user trust. SiteSecura sends automated warning notifications at three critical thresholds:
-- **30-Day Warning**: First proactive notification advising your team to verify automated renewal hooks (e.g. Certbot, AWS ACM).
-- **14-Day Warning**: Escalated notification indicating renewal has not completed.
-- **7-Day Urgent Alert**: High-priority alert sent to all workspace administrators.
+Certificate outages cause browser trust warnings and immediate traffic loss:
+- **Scan Comparison Alerts**: During consecutive scans, SiteSecura detects certificates entering the **30-day**, **14-day**, **7-day**, or expired windows.
+- **Scheduled Weekly Expiry Sweep**: A weekly background check scans monitored domains for certificates expiring within **14 days** so renewal failures are caught ahead of downtime.
 
-### 2. Security Score Drop & Regression Notifications
-Whenever a scheduled audit runs, the engine compares the newly computed score against your domain's historical baseline:
-- If a new Critical or High finding is discovered (e.g., an HSTS header disappeared, or TLS 1.0 was enabled), SiteSecura triggers an immediate **Security Regression Notification**.
-- The email notification itemizes the exact delta, explaining which header or setting changed and providing actionable remediation steps.
+### 2. Security Score Drop & Header Regression Notifications
+Whenever a scheduled audit completes, SiteSecura compares the new assessment against the website's prior baseline:
+- If the score drops by **5 or more points**, or key controls (\`HSTS\`, \`CSP\`, \`X-Frame-Options\`, \`X-Content-Type-Options\`, \`Referrer-Policy\`) regress from pass to fail, an automated **email alert** itemizing the change is dispatched.
 
 ---
 
-## Configuring Notification Preferences
+## Configuring Monitoring & Alerts
 
-To configure notification settings for your workspace:
-1. Log in to your SiteSecura dashboard and select **Settings** > **Notifications**.
-2. Set your primary security alert email address (or distribution list).
-3. Toggle alert thresholds:
-   - *Notify on any score decrease* (recommended for staging and mission-critical production).
-   - *Notify only on Critical/High severity changes*.
-4. Click **Save Alert Preferences**.
+To manage automated monitoring and alert notifications:
+1. Open **Monitoring** (\`/dashboard/monitoring\`) in your dashboard to enable weekly or daily schedules per website.
+2. Open **Alerts** (\`/dashboard/alerts\`) and **Settings** (\`/dashboard/settings\`) to review triggered warnings and confirm notification delivery.
+3. For team notification access across developers or client stakeholders, see [Team Roles & White-Labeling](/docs/agency/team-roles-and-whitelabeling).
 `,
   },
 
@@ -933,6 +923,7 @@ To configure notification settings for your workspace:
     category: "agency",
     categoryTitle: "Agency & White-Labeling",
     title: "Agency White-Labeling, Team Permissions & PDF Reports",
+    seoTitle: "Agency White-Labeling, Roles & PDF Reports | SiteSecura Docs",
     description: "Configure agency brand identity, customize PDF security reports with your logo and palette, manage RBAC seats, and import bulk domains.",
     summary: "Technical walkthrough of SiteSecura's agency capabilities: custom logo and hex color styling, RBAC permissions (Owner, Admin, Member, Viewer), and CSV bulk import.",
     lastUpdated: "2026-03-20",
@@ -974,39 +965,36 @@ To maintain organizational security and enforce the principle of least privilege
 Agency workspaces can replace all SiteSecura branding in exported audit materials:
 
 ### 1. Custom Agency Logo
-- Upload a high-resolution PNG or SVG logo (recommended dimensions: \`400x100px\`).
-- Your agency logo appears in the primary header of all exported PDF audit reports and shared client dashboards.
+- Upload a crisp PNG or SVG logo to personalize exported client deliverables.
+- Your agency logo replaces SiteSecura branding in the header of exported PDF audit reports.
 
 ### 2. Custom Brand Color Palette
 - Configure your primary brand hex color (e.g. \`#087fe8\` or \`#10b981\`).
-- The PDF generator styles headings, score gauges, risk badges, and divider lines using your brand palette.
+- Exported PDF audit reports style key headings, accent dividers, and badges using your brand palette.
 
-### 3. Custom Report Header & Disclaimers
-- Customize the audit report cover page, including:
-  - Custom subtitle (e.g. *"Prepared for Acme Corporation by Apex Digital Agency"*).
-  - Custom advisory disclaimer and support contact URL.
+### 3. Custom Report Subtitles & Disclaimers
+- Customize exported report titles and footer advisory notes (such as *"Prepared by Your Agency Name"* and your support contact URL).
 
 ---
 
 ## Bulk Domain Import via CSV
 
-When onboarding an agency client with multiple digital properties, manually adding domains is inefficient. The agency dashboard provides structured CSV bulk import:
+Agencies onboarding multiple client domains can import websites in bulk from **Websites > Import CSV** (\`/dashboard/websites\`).
 
 ### CSV File Format:
-Prepare a standard comma-separated file named \`domains.csv\`:
+Prepare a comma-separated file with \`domain\` (column 1) and an optional \`name\` (column 2):
 
 \`\`\`csv
-domain,client_name,tags
-example.com,Acme Corp,production;ecommerce
-app.example.com,Acme Corp,production;portal
-blog.example.com,Acme Corp,marketing;wordpress
+domain,name
+example.com,Acme Marketing Site
+app.example.com,Acme Customer Portal
+blog.example.com,Acme Blog
 \`\`\`
 
 ### Upload Procedure:
-1. Navigate to **Domains** in your agency workspace.
-2. Click **Import CSV**.
-3. Select your \`domains.csv\` file.
-4. SiteSecura validates each domain name against RFC syntax standards and queues verification tokens for all imported targets.
+1. Navigate to **Websites** (\`/dashboard/websites\`) in your Agency or Pro workspace.
+2. Click **Import CSV** and select your \`.csv\` file.
+3. SiteSecura validates each hostname against SSRF and RFC syntax standards and registers valid domains within your workspace quota (10 websites on Pro, 100 websites on Agency).
 `,
   },
 ];

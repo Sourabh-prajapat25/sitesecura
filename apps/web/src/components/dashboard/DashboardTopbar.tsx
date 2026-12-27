@@ -132,9 +132,9 @@ export function DashboardTopbar({
   return (
     <>
       <header className="sticky top-0 z-30 h-16 border-b border-[var(--dashboard-border)] bg-[var(--dashboard-topbar)] backdrop-blur-md">
-        <div className="h-full max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-8 flex items-center justify-between gap-2 sm:gap-4">
+        <div className="h-full max-w-[1440px] mx-auto px-2.5 sm:px-6 lg:px-8 flex items-center justify-between gap-1.5 sm:gap-4">
           {/* Left: Mobile drawer trigger + brand on <lg OR section context on lg+ */}
-          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               ref={mobileTriggerRef}
               type="button"
@@ -142,16 +142,21 @@ export function DashboardTopbar({
               aria-label="Open navigation menu"
               aria-expanded={mobileNavOpen}
               aria-controls="dashboard-mobile-drawer"
-              className="lg:hidden inline-flex items-center justify-center w-10 h-10 rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)] text-[var(--dashboard-text-primary)] hover:bg-[var(--dashboard-card-hover)] transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--dashboard-focus-ring)] shrink-0"
+              className="lg:hidden inline-flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)] text-[var(--dashboard-text-primary)] hover:bg-[var(--dashboard-card-hover)] transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--dashboard-focus-ring)] shrink-0"
             >
               <Menu className="w-5 h-5" aria-hidden="true" />
             </button>
 
             <Link
               href="/dashboard"
-              className="lg:hidden inline-flex items-center rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--dashboard-focus-ring)]"
+              aria-label="SiteSecura Dashboard"
+              className="lg:hidden inline-flex items-center min-h-[36px] rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--dashboard-focus-ring)] shrink-0"
             >
-              <BrandLogo size="sm" variant="default" />
+              <BrandLogo
+                size="sm"
+                variant="default"
+                className="max-[409px]:[&_span]:hidden sm:[&_span]:text-lg"
+              />
             </Link>
 
             <div className="hidden lg:flex flex-col min-w-0">
@@ -165,7 +170,7 @@ export function DashboardTopbar({
           </div>
 
           {/* Right: Search trigger + Notification center + Theme toggle + Compact account menu */}
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {/* Desktop / Tablet Search Bar Trigger */}
             <button
               type="button"
@@ -187,7 +192,7 @@ export function DashboardTopbar({
               type="button"
               onClick={() => setSearchOpen(true)}
               aria-label="Open global search"
-              className="md:hidden inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)] text-[var(--dashboard-text-secondary)] hover:text-[var(--dashboard-text-primary)] hover:bg-[var(--dashboard-card-hover)] transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--dashboard-focus-ring)]"
+              className="md:hidden inline-flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)] text-[var(--dashboard-text-secondary)] hover:text-[var(--dashboard-text-primary)] hover:bg-[var(--dashboard-card-hover)] transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--dashboard-focus-ring)]"
             >
               <Search className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -196,17 +201,17 @@ export function DashboardTopbar({
             <NotificationCenter isAuthenticated={isAuthenticated} />
 
             {/* Compact Theme Toggle */}
-            <ThemeToggle compact />
+            <ThemeToggle compact className="h-9 w-9 sm:h-10 sm:w-10" />
 
-            {/* Compact User Profile Menu */}
-            <div ref={accountMenuRef} className="relative hidden sm:block">
+            {/* Compact User Profile Menu (available on desktop & mobile) */}
+            <div ref={accountMenuRef} className="relative">
               <button
                 type="button"
                 onClick={() => setAccountMenuOpen((prev) => !prev)}
                 aria-label="Account menu"
                 aria-expanded={accountMenuOpen}
                 aria-haspopup="menu"
-                className="inline-flex items-center gap-2 h-10 pl-1.5 pr-2.5 rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)] hover:bg-[var(--dashboard-card-hover)] hover:border-[var(--dashboard-border-strong)] transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--dashboard-focus-ring)]"
+                className="inline-flex items-center justify-center sm:justify-start gap-2 w-9 h-9 sm:w-auto sm:h-10 sm:pl-1.5 sm:pr-2.5 rounded-xl border border-[var(--dashboard-border)] bg-[var(--dashboard-card-elevated)] hover:bg-[var(--dashboard-card-hover)] hover:border-[var(--dashboard-border-strong)] transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--dashboard-focus-ring)]"
               >
                 <span className="w-7 h-7 rounded-lg bg-gradient-to-br from-[#0969F5] to-[#19B9E8] text-white text-xs font-bold flex items-center justify-center">
                   {avatarLetter}
@@ -215,7 +220,7 @@ export function DashboardTopbar({
                   {displayName}
                 </span>
                 <ChevronDown
-                  className={`w-3.5 h-3.5 text-[var(--dashboard-text-muted)] transition-transform ${
+                  className={`hidden sm:block w-3.5 h-3.5 text-[var(--dashboard-text-muted)] transition-transform ${
                     accountMenuOpen ? "rotate-180" : ""
                   }`}
                   aria-hidden="true"
@@ -226,7 +231,7 @@ export function DashboardTopbar({
                 <div
                   role="menu"
                   aria-label="User account actions"
-                  className="absolute right-0 mt-2 w-60 z-50 rounded-2xl border border-[var(--dashboard-border)] bg-[var(--dashboard-modal)] text-[var(--dashboard-text-primary)] shadow-[var(--dashboard-shadow)] overflow-hidden"
+                  className="absolute right-0 mt-2 w-60 max-w-[calc(100vw-1rem)] z-50 rounded-2xl border border-[var(--dashboard-border)] bg-[var(--dashboard-modal)] text-[var(--dashboard-text-primary)] shadow-[var(--dashboard-shadow)] overflow-hidden"
                 >
                   <div className="px-3.5 py-3 border-b border-[var(--dashboard-border)] bg-[var(--dashboard-card)]">
                     <p className="text-xs font-semibold text-[var(--dashboard-text-primary)] truncate">

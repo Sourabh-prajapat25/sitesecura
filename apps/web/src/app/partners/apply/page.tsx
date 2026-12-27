@@ -14,7 +14,7 @@ export function generateMetadata(): Metadata {
     description:
       "Submit your agency or freelance business details to apply for the SiteSecura Agency Partner Program.",
     path: "/partners/apply",
-    preset: "pricing",
+    preset: "partners",
     absoluteTitle: true,
     robots: {
       index: false,

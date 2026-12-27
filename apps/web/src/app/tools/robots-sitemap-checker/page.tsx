@@ -36,7 +36,7 @@ export const metadata: Metadata = buildSocialMetadata({
   description:
     "Free online robots.txt and XML sitemap validator. Test crawler directives under RFC 9309, simulate path access, and validate XML sitemap structure safely.",
   path: "/tools/robots-sitemap-checker",
-  preset: "scanner",
+  preset: "tools",
   absoluteTitle: true,
   twitterDescription:
     "Validate robots.txt directives under RFC 9309, simulate path access, and inspect XML sitemaps safely over HTTPS.",
@@ -859,7 +859,7 @@ export default function RobotsSitemapCheckerPage() {
               Ready for a Complete Security Assessment?
             </h2>
             <p className="text-slate-300 text-sm sm:text-base max-w-2xl mx-auto leading-relaxed">
-              Robots.txt and sitemaps define crawlability, but what about SSL misconfigurations, open ports, missing HTTP security headers, and domain spoofing risks?
+              Robots.txt and sitemaps define crawlability, but what about SSL misconfigurations, insecure cookies, missing HTTP security headers, and SPF/DMARC domain spoofing risks?
             </p>
             <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
               <Link

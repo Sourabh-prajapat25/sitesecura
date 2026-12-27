@@ -1,7 +1,10 @@
 # ==============================================================================
-# SiteSecura — Isolated Staging Docker Compose Override (Phase 11)
+# SiteSecura — Isolated Staging Docker Compose Override (Phase OG6C Hardened)
 # Usage:
-#   COMPOSE_PROJECT_NAME=sitesecura-staging docker compose \
+#   COMPOSE_PROJECT_NAME=sitesecura-staging \
+#   IMAGE_PREFIX=scanly-staging \
+#   RELEASE_TAG=staging-<release_id> \
+#   docker compose \
 #     --env-file .env.staging \
 #     -f docker-compose.prod.yml \
 #     -f docker-compose.staging.override.yml <command>
@@ -9,16 +12,18 @@
 # Purpose:
 # - Clears fixed `scanly-prod-*` container_name values so Compose project scoping
 #   prevents collisions and shares zero containers/networks/volumes with prod.
-# - Overrides hardcoded `ENVIRONMENT: production` in docker-compose.prod.yml
-#   with `staging` on `api`, `worker`, `email_worker`, and `beat`.
-# - Remaps Nginx ports away from host 80/443 onto loopback staging ports
-#   (for reverse proxy / Cloudflare Tunnel / SSH port-forward without prod conflicts).
+# - Enforces explicit immutable `RELEASE_TAG` & unified `IMAGE_PREFIX` across api/worker/web.
+# - Mounts host Firebase service-account secrets read-only ONLY on `api` and `worker`.
+# - Applies initial staging container memory/CPU limits sized for 2 vCPU / 4 GB RAM + 2 GB swap.
+# - Remaps Nginx ports away from host 80/443 onto loopback staging ports.
 # - Mounts `./infra/nginx.staging.conf` enforcing `X-Robots-Tag: noindex, nofollow`.
 # ==============================================================================
 
 services:
   postgres:
     container_name: !reset null
+    mem_limit: 512m
+    cpus: 0.75
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-postgres_staging}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Staging database password required}
@@ -26,55 +31,77 @@ services:
 
   redis:
     container_name: !reset null
+    mem_limit: 192m
+    cpus: 0.25
 
   api:
-    image: scanly-staging-api:${RELEASE_TAG:-staging}
+    image: ${IMAGE_PREFIX:-scanly-staging}-api:${RELEASE_TAG:?Explicit immutable RELEASE_TAG is required for staging}
     container_name: !reset null
-    env_file:
+    mem_limit: 640m
+    cpus: 1.0
+    env_file: !override
       - ${ENV_FILE:-.env.staging}
     environment:
       ENVIRONMENT: staging
       DODO_ENVIRONMENT: test_mode
       POSTGRES_DB: ${POSTGRES_DB:-scanly_staging}
+    volumes:
+      - ${STAGING_SECRETS_DIR:-./secrets}:/app/secrets:ro
 
   worker:
-    image: scanly-staging-worker:${RELEASE_TAG:-staging}
+    image: ${IMAGE_PREFIX:-scanly-staging}-worker:${RELEASE_TAG:?Explicit immutable RELEASE_TAG is required for staging}
     container_name: !reset null
-    env_file:
+    mem_limit: 640m
+    cpus: 1.0
+    env_file: !override
       - ${ENV_FILE:-.env.staging}
     environment:
       ENVIRONMENT: staging
       DODO_ENVIRONMENT: test_mode
       POSTGRES_DB: ${POSTGRES_DB:-scanly_staging}
+    volumes:
+      - ${STAGING_SECRETS_DIR:-./secrets}:/app/secrets:ro
 
   email_worker:
-    image: scanly-staging-worker:${RELEASE_TAG:-staging}
+    image: ${IMAGE_PREFIX:-scanly-staging}-worker:${RELEASE_TAG:?Explicit immutable RELEASE_TAG is required for staging}
     container_name: !reset null
-    env_file:
+    mem_limit: 320m
+    cpus: 0.50
+    env_file: !override
       - ${ENV_FILE:-.env.staging}
     environment:
       ENVIRONMENT: staging
       DODO_ENVIRONMENT: test_mode
       POSTGRES_DB: ${POSTGRES_DB:-scanly_staging}
+      GOOGLE_APPLICATION_CREDENTIALS: ""
+      FIREBASE_CREDENTIALS_PATH: ""
 
   beat:
-    image: scanly-staging-worker:${RELEASE_TAG:-staging}
+    image: ${IMAGE_PREFIX:-scanly-staging}-worker:${RELEASE_TAG:?Explicit immutable RELEASE_TAG is required for staging}
     container_name: !reset null
-    env_file:
+    mem_limit: 256m
+    cpus: 0.25
+    env_file: !override
       - ${ENV_FILE:-.env.staging}
     environment:
       ENVIRONMENT: staging
       DODO_ENVIRONMENT: test_mode
       POSTGRES_DB: ${POSTGRES_DB:-scanly_staging}
+      GOOGLE_APPLICATION_CREDENTIALS: ""
+      FIREBASE_CREDENTIALS_PATH: ""
 
   web:
-    image: scanly-staging-web:${RELEASE_TAG:-staging}
+    image: ${IMAGE_PREFIX:-scanly-staging}-web:${RELEASE_TAG:?Explicit immutable RELEASE_TAG is required for staging}
     container_name: !reset null
+    mem_limit: 640m
+    cpus: 1.0
     environment:
       INTERNAL_API_URL: http://api:8000/api/v1
 
   nginx:
     container_name: !reset null
+    mem_limit: 128m
+    cpus: 0.25
     ports: !override
       - "${STAGING_BIND_HOST:-127.0.0.1}:${STAGING_HTTP_PORT:-8080}:80"
     volumes: !override

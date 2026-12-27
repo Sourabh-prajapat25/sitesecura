@@ -23,10 +23,17 @@ services:
     image: redis:7-alpine
     container_name: scanly-redis
     restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
     ports:
       - "6379:6379"
     volumes:
       - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
 
   api:
     build:
@@ -42,15 +49,18 @@ services:
       REDIS_URL: redis://redis:6379/0
       CELERY_BROKER_URL: redis://redis:6379/0
       CELERY_RESULT_BACKEND: redis://redis:6379/0
+      STORAGE_PATH: /storage/reports
+      MEDIA_ROOT: /app/storage/media
     ports:
       - "8000:8000"
     depends_on:
       postgres:
         condition: service_healthy
       redis:
-        condition: service_started
+        condition: service_healthy
     volumes:
       - storage_reports:/storage/reports
+      - storage_media:/app/storage/media
 
   worker:
     build:
@@ -68,13 +78,16 @@ services:
       REDIS_URL: redis://redis:6379/0
       CELERY_BROKER_URL: redis://redis:6379/0
       CELERY_RESULT_BACKEND: redis://redis:6379/0
+      STORAGE_PATH: /storage/reports
+      MEDIA_ROOT: /app/storage/media
     depends_on:
       postgres:
         condition: service_healthy
       redis:
-        condition: service_started
+        condition: service_healthy
     volumes:
       - storage_reports:/storage/reports
+      - storage_media:/app/storage/media
 
   email_worker:
     build:
@@ -96,7 +109,7 @@ services:
       postgres:
         condition: service_healthy
       redis:
-        condition: service_started
+        condition: service_healthy
 
   beat:
     build:
@@ -104,25 +117,37 @@ services:
       dockerfile: infra/Dockerfile.worker
     container_name: scanly-beat
     restart: unless-stopped
-    command: celery -A app.tasks.celery_app.celery_app beat --loglevel=info
+    command: celery -A app.tasks.celery_app.celery_app beat --loglevel=info -s /var/lib/celery/beat-schedule
     env_file:
       - .env.example
     environment:
+      DATABASE_URL: postgresql+asyncpg://postgres:postgrespassword@postgres:5432/scanly
       DATABASE_URL_SYNC: postgresql://postgres:postgrespassword@postgres:5432/scanly
       REDIS_URL: redis://redis:6379/0
       CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/0
+      CELERYBEAT_SCHEDULE_FILENAME: /var/lib/celery/beat-schedule
+    volumes:
+      - celerybeat_data:/var/lib/celery
     depends_on:
-      - redis
-      - postgres
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
 
   web:
     build:
       context: .
       dockerfile: infra/Dockerfile.web
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000/api/v1}
+        NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-http://localhost:3000}
+        NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-http://localhost:3000}
     container_name: scanly-web
     restart: unless-stopped
     environment:
-      NEXT_PUBLIC_API_URL: http://localhost:8000/api/v1
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000/api/v1}
+      INTERNAL_API_URL: http://api:8000/api/v1
     ports:
       - "3000:3000"
     depends_on:
@@ -144,3 +169,5 @@ volumes:
   postgres_data:
   redis_data:
   storage_reports:
+  storage_media:
+  celerybeat_data:

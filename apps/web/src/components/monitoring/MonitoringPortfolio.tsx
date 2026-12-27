@@ -17,8 +17,12 @@ import {
 import {
   formatMonitoringLastScan,
   formatMonitoringScoreText,
+  formatMonitoringTimestamp,
   formatScheduledTimestamp,
+  getExecutionStateLabel,
+  getWebsiteExecutionState,
   getWebsiteMonitoringState,
+  isMonitoringSiteOverdue,
   type MonitoringStateKey,
 } from "@/lib/monitoring";
 import { DashboardLoadError, DashboardLoadErrorBanner } from "@/components/dashboard/DashboardLoadErrorBanner";
@@ -78,6 +82,22 @@ const STATE_BADGE_MAP: Record<
       "bg-[var(--dashboard-card-elevated)] text-[var(--dashboard-text-muted)] border-[var(--dashboard-border)]",
     Icon: Clock,
   },
+};
+
+const EXEC_TONE_CLASS_MAP: Record<
+  "neutral" | "info" | "success" | "warning" | "critical",
+  string
+> = {
+  neutral:
+    "bg-[var(--dashboard-card-elevated)] text-[var(--dashboard-text-muted)] border-[var(--dashboard-border)]",
+  info:
+    "bg-[var(--dashboard-info-bg)] text-[var(--dashboard-cyan)] border-[var(--dashboard-info-border)]",
+  success:
+    "bg-[var(--dashboard-success-bg)] text-[var(--dashboard-success)] border-[var(--dashboard-success-border)]",
+  warning:
+    "bg-[var(--dashboard-warning-bg)] text-[var(--dashboard-warning)] border-[var(--dashboard-warning-border)]",
+  critical:
+    "bg-[var(--dashboard-critical-bg)] text-[var(--dashboard-critical)] border-[var(--dashboard-critical-border)]",
 };
 
 export function MonitoringPortfolio({
@@ -231,6 +251,9 @@ export function MonitoringPortfolio({
                 const meta = STATE_BADGE_MAP[state];
                 const StateIcon = meta.Icon;
                 const freq = site.monitoring?.frequency || site.monitoring_frequency;
+                const execState = getWebsiteExecutionState(site);
+                const execMeta = getExecutionStateLabel(site);
+                const overdue = isMonitoringSiteOverdue(site);
                 const isBusy = busyWebsiteId === site.id;
 
                 return (
@@ -249,8 +272,15 @@ export function MonitoringPortfolio({
                         <p className="text-[11px] font-mono text-[var(--dashboard-text-muted)] truncate">
                           {site.normalized_domain}
                         </p>
-                        {state === "failing" && site.monitoring?.last_error && (
-                          <p className="text-[11px] text-[var(--dashboard-critical)] line-clamp-1">
+                        {site.monitoring?.last_error && (state === "failing" || state === "paused") && (
+                          <p
+                            title={site.monitoring.last_error}
+                            className={`text-[11px] line-clamp-1 ${
+                              state === "failing"
+                                ? "text-[var(--dashboard-critical)]"
+                                : "text-[var(--dashboard-warning)]"
+                            }`}
+                          >
                             {site.monitoring.last_error}
                           </p>
                         )}
@@ -258,12 +288,27 @@ export function MonitoringPortfolio({
                     </td>
 
                     <td className="py-4 px-4">
-                      <span
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${meta.badgeClass}`}
-                      >
-                        <StateIcon className="w-3 h-3" aria-hidden="true" />
-                        <span>{meta.label}</span>
-                      </span>
+                      <div className="flex flex-col items-start gap-1.5">
+                        <span
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${meta.badgeClass}`}
+                        >
+                          <StateIcon className="w-3 h-3" aria-hidden="true" />
+                          <span>{meta.label}</span>
+                        </span>
+                        {state !== "not_enrolled" && state !== "paused" && (
+                          <span
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] font-semibold ${EXEC_TONE_CLASS_MAP[execMeta.tone]}`}
+                          >
+                            {(execState === "queued" || execState === "running") && (
+                              <span
+                                className="w-1.5 h-1.5 rounded-full bg-current animate-pulse"
+                                aria-hidden="true"
+                              />
+                            )}
+                            <span>{execMeta.label}</span>
+                          </span>
+                        )}
+                      </div>
                     </td>
 
                     <td className="py-4 px-4 capitalize text-[var(--dashboard-text-secondary)] font-medium">
@@ -271,11 +316,33 @@ export function MonitoringPortfolio({
                     </td>
 
                     <td className="py-4 px-4 text-[var(--dashboard-text-secondary)]">
-                      {formatMonitoringLastScan(site)}
+                      <div className="space-y-0.5">
+                        <div>{formatMonitoringLastScan(site)}</div>
+                        {site.monitoring?.last_failure_at &&
+                          (!site.monitoring?.last_success_at ||
+                            new Date(site.monitoring.last_failure_at).getTime() >=
+                              new Date(site.monitoring.last_success_at).getTime()) && (
+                            <div className="text-[10px] text-[var(--dashboard-critical)]">
+                              Failed attempt:{" "}
+                              {formatMonitoringTimestamp(site.monitoring.last_failure_at, "Unknown")}
+                            </div>
+                          )}
+                      </div>
                     </td>
 
                     <td className="py-4 px-4 text-[var(--dashboard-text-secondary)]">
-                      {formatScheduledTimestamp(site)}
+                      <div className="space-y-0.5">
+                        <div className={overdue ? "text-[var(--dashboard-warning)] font-semibold" : ""}>
+                          {formatScheduledTimestamp(site)}
+                        </div>
+                        {(execState === "queued" || execState === "running") &&
+                          site.monitoring?.last_dispatched_at && (
+                            <div className="text-[10px] text-[var(--dashboard-text-muted)]">
+                              Dispatched{" "}
+                              {formatMonitoringTimestamp(site.monitoring.last_dispatched_at, "")}
+                            </div>
+                          )}
+                      </div>
                     </td>
 
                     <td className="py-4 px-4 tabular-nums">
@@ -356,6 +423,9 @@ export function MonitoringPortfolio({
             const meta = STATE_BADGE_MAP[state];
             const StateIcon = meta.Icon;
             const freq = site.monitoring?.frequency || site.monitoring_frequency;
+            const execState = getWebsiteExecutionState(site);
+            const execMeta = getExecutionStateLabel(site);
+            const overdue = isMonitoringSiteOverdue(site);
             const isBusy = busyWebsiteId === site.id;
 
             return (
@@ -393,6 +463,20 @@ export function MonitoringPortfolio({
                     <span>{meta.label}</span>
                   </span>
 
+                  {state !== "not_enrolled" && state !== "paused" && (
+                    <span
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] font-semibold ${EXEC_TONE_CLASS_MAP[execMeta.tone]}`}
+                    >
+                      {(execState === "queued" || execState === "running") && (
+                        <span
+                          className="w-1.5 h-1.5 rounded-full bg-current animate-pulse"
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span>{execMeta.label}</span>
+                    </span>
+                  )}
+
                   {state !== "not_enrolled" && freq && (
                     <span className="px-2 py-0.5 rounded-md bg-[var(--dashboard-card-elevated)] text-[var(--dashboard-text-secondary)] text-[11px] font-medium capitalize">
                       {freq}
@@ -413,14 +497,26 @@ export function MonitoringPortfolio({
                   </div>
                   <div>
                     <span className="block text-[10px] uppercase tracking-wider">Next Scheduled</span>
-                    <span className="text-[var(--dashboard-text-secondary)] font-medium">
+                    <span
+                      className={`font-medium ${
+                        overdue
+                          ? "text-[var(--dashboard-warning)]"
+                          : "text-[var(--dashboard-text-secondary)]"
+                      }`}
+                    >
                       {formatScheduledTimestamp(site)}
                     </span>
                   </div>
                 </div>
 
-                {state === "failing" && site.monitoring?.last_error && (
-                  <p className="text-xs text-[var(--dashboard-critical)] bg-[var(--dashboard-critical-bg)] border border-[var(--dashboard-critical-border)] rounded-lg px-2.5 py-1.5">
+                {site.monitoring?.last_error && (state === "failing" || state === "paused") && (
+                  <p
+                    className={`text-xs rounded-lg px-2.5 py-1.5 border ${
+                      state === "failing"
+                        ? "text-[var(--dashboard-critical)] bg-[var(--dashboard-critical-bg)] border-[var(--dashboard-critical-border)]"
+                        : "text-[var(--dashboard-warning)] bg-[var(--dashboard-warning-bg)] border-[var(--dashboard-warning-border)]"
+                    }`}
+                  >
                     {site.monitoring.last_error}
                   </p>
                 )}

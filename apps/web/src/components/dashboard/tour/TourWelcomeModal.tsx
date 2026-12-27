@@ -5,11 +5,17 @@ import { ArrowRight, Compass, ShieldCheck, Sparkles, X } from "lucide-react";
 
 export interface TourWelcomeModalProps {
   open: boolean;
+  totalSteps?: number;
   onTakeTour: () => void;
   onSkip: () => void;
 }
 
-export function TourWelcomeModal({ open, onTakeTour, onSkip }: TourWelcomeModalProps) {
+export function TourWelcomeModal({
+  open,
+  totalSteps = 5,
+  onTakeTour,
+  onSkip,
+}: TourWelcomeModalProps) {
   const takeTourButtonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -50,7 +56,7 @@ export function TourWelcomeModal({ open, onTakeTour, onSkip }: TourWelcomeModalP
         aria-modal="true"
         aria-labelledby="welcome-tour-title"
         aria-describedby="welcome-tour-description"
-        className="relative w-full max-w-[500px] rounded-2xl border border-[var(--dashboard-border-strong)] bg-[var(--dashboard-modal)] text-[var(--dashboard-text-primary)] shadow-[var(--dashboard-shadow)] overflow-hidden"
+        className="relative w-full max-w-[460px] max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl border border-[var(--dashboard-border-strong)] bg-[var(--dashboard-modal)] text-[var(--dashboard-text-primary)] shadow-[var(--dashboard-shadow)]"
       >
         {/* Subtle top brand gradient bar */}
         <div
@@ -58,7 +64,7 @@ export function TourWelcomeModal({ open, onTakeTour, onSkip }: TourWelcomeModalP
           className="h-1.5 w-full bg-gradient-to-r from-[#0969F5] via-[#19B9E8] to-[#0969F5]"
         />
 
-        <div className="p-6 sm:p-8 space-y-6">
+        <div className="p-5 sm:p-7 space-y-5">
           <button
             type="button"
             onClick={onSkip}
@@ -91,9 +97,8 @@ export function TourWelcomeModal({ open, onTakeTour, onSkip }: TourWelcomeModalP
             id="welcome-tour-description"
             className="text-sm leading-relaxed text-[var(--dashboard-text-secondary)]"
           >
-            Your website security command center is ready. Let&apos;s take a quick 7-step tour to
-            help you add your domain, understand your security posture, enable monitoring and explore
-            key workspace tools.
+            Take a quick {totalSteps}-step tour to add your domain, read your security overview, and
+            find reports, alerts, and monitoring.
           </p>
 
           {/* Action Hierarchy */}

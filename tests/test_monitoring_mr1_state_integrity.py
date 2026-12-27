@@ -212,15 +212,20 @@ def test_01_create_website_with_monitoring_enabled_initializes_complete_state():
         assert mon.retry_count == 0
         assert mon.next_run_at is not None
         next_utc = to_utc(mon.next_run_at)
-        assert next_utc > before + timedelta(hours=23)
-        assert next_utc < datetime.now(timezone.utc) + timedelta(days=1, minutes=1)
+        assert next_utc >= before - timedelta(seconds=5)
+        assert next_utc <= datetime.now(timezone.utc) + timedelta(seconds=5)
 
-    # Immediate Beat tick must NOT dispatch a duplicate monitoring scan
+    # First Beat tick dispatches initial baseline ONCE; second immediate tick creates ZERO duplicates
     with patch("app.tasks.worker.run_monitoring_scan_task.delay") as mock_delay:
         sched = schedule_monitored_scans_task()
     dispatched_site_ids = [call[0][0] for call in mock_delay.call_args_list]
-    assert str(site_id) not in dispatched_site_ids
-    assert sched["scheduled_count"] == 0 or str(site_id) not in dispatched_site_ids
+    assert str(site_id) in dispatched_site_ids
+    assert sched["scheduled_count"] >= 1
+
+    with patch("app.tasks.worker.run_monitoring_scan_task.delay") as mock_delay_2:
+        schedule_monitored_scans_task()
+    dispatched_site_ids_2 = [call[0][0] for call in mock_delay_2.call_args_list]
+    assert str(site_id) not in dispatched_site_ids_2
 
     # Basic plan clamps requested daily frequency to weekly on create
     t_basic = create_tenant("basic")
@@ -238,7 +243,7 @@ def test_01_create_website_with_monitoring_enabled_initializes_complete_state():
     assert b_body["monitoring_enabled"] is True
     assert b_body["monitoring_frequency"] == "weekly"
     assert b_body["monitoring"]["frequency"] == "weekly"
-    assert to_utc(datetime.fromisoformat(b_body["monitoring"]["next_run_at"])) > before + timedelta(days=6)
+    assert to_utc(datetime.fromisoformat(b_body["monitoring"]["next_run_at"])) <= datetime.now(timezone.utc) + timedelta(seconds=5)
 
     # Free plan leaves monitoring disabled without creating Monitoring row
     t_free = create_tenant("free")
@@ -307,7 +312,12 @@ def test_02_update_website_synchronizes_monitoring_table():
     assert enable_data["monitoring"]["next_run_at"] is not None
     daily_next = datetime.fromisoformat(enable_data["monitoring"]["next_run_at"])
 
-    # Change frequency via PATCH /websites/{id} -> updates both tables and recalculates next_run_at
+    # Change frequency via PATCH /websites/{id} -> updates both tables; with baseline set, recalculates next_run_at
+    with TestSyncSessionLocal() as db:
+        mon = db.execute(select(Monitoring).where(Monitoring.website_id == site_id)).scalar_one()
+        mon.last_run_at = datetime.now(timezone.utc) - timedelta(hours=1)
+        db.commit()
+
     freq_res = t["client"].patch(
         f"/api/v1/websites/{site_id}",
         json={"monitoring_frequency": "weekly"},
@@ -432,6 +442,7 @@ def test_04_frequency_change_recalculates_next_run_at():
     )
 
     now = datetime.now(timezone.utc)
+    # Without baseline (last_run_at=None), changing weekly -> daily keeps initial baseline prompt (<= now)
     patch_daily = t["client"].patch(
         f"/api/v1/websites/{site_id}/monitoring",
         json={"frequency": "daily"},
@@ -441,9 +452,7 @@ def test_04_frequency_change_recalculates_next_run_at():
     d_data = patch_daily.json()
     assert d_data["frequency"] == "daily"
     next_daily = to_utc(datetime.fromisoformat(d_data["next_run_at"]))
-    # Must be ~1 day away, NOT stuck at +7 days
-    assert next_daily < now + timedelta(days=2)
-    assert next_daily > now + timedelta(hours=20)
+    assert next_daily <= datetime.now(timezone.utc) + timedelta(seconds=5)
 
     # With historical last_run_at = 6 hours ago, switching back to weekly sets ~6d18h out
     with TestSyncSessionLocal() as db:
@@ -459,6 +468,17 @@ def test_04_frequency_change_recalculates_next_run_at():
     assert patch_weekly.status_code == 200
     next_weekly = to_utc(datetime.fromisoformat(patch_weekly.json()["next_run_at"]))
     assert next_weekly > now + timedelta(days=6, hours=12)
+
+    # Switching from weekly -> daily when baseline last_run_at exists sets ~18h out (<2 days)
+    patch_daily_after = t["client"].patch(
+        f"/api/v1/websites/{site_id}/monitoring",
+        json={"frequency": "daily"},
+        headers={"Authorization": t["auth_header"]},
+    )
+    assert patch_daily_after.status_code == 200
+    next_daily_after = to_utc(datetime.fromisoformat(patch_daily_after.json()["next_run_at"]))
+    assert next_daily_after < now + timedelta(days=2)
+    assert next_daily_after > now + timedelta(hours=12)
 
     bad_freq = t["client"].patch(
         f"/api/v1/websites/{site_id}/monitoring",
@@ -513,7 +533,7 @@ def test_05_reenable_resets_stale_error_state_and_preserves_live_running_scan():
     assert r_data["execution_state"] == "idle"
     assert r_data["retry_count"] == 0
     assert r_data["last_error"] is None
-    assert to_utc(datetime.fromisoformat(r_data["next_run_at"])) > now + timedelta(days=6)
+    assert to_utc(datetime.fromisoformat(r_data["next_run_at"])) <= datetime.now(timezone.utc) + timedelta(seconds=5)
 
     with TestSyncSessionLocal() as db:
         mon = db.execute(select(Monitoring).where(Monitoring.website_id == site_id)).scalar_one()

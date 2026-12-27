@@ -775,7 +775,7 @@ export function CspPolicyResults({
             Need comprehensive website security verification?
           </h3>
           <p className="text-xs md:text-sm text-slate-300 leading-relaxed">
-            Content Security Policy is one layer of your defense. SiteSecura scans your full web presence across TLS/SSL cipher suites, DNSSEC, email authentication (SPF, DKIM, DMARC), HSTS, and HTTP headers in under 60 seconds.
+            Content Security Policy is one layer of your defense. SiteSecura passively scans your web perimeter across TLS/SSL certificates, DNSSEC, SPF/DMARC email authentication, HSTS, HTTP headers, and cookie flags in under 60 seconds.
           </p>
           <div className="pt-2 flex flex-wrap items-center gap-3">
             <Link
@@ -786,7 +786,7 @@ export function CspPolicyResults({
               <ArrowRight className="w-3.5 h-3.5" />
             </Link>
             <Link
-              href="/resources"
+              href="/tools"
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-white text-xs font-semibold transition-colors"
             >
               Explore All Security Utilities

@@ -31,7 +31,7 @@ class TestDocsPhaseD2(unittest.TestCase):
         cls.articles_ts_path = os.path.join(
             cls.web_dir, "src", "components", "docs", "docsArticles.ts"
         )
-        cls.sitemap_path = os.path.join(cls.web_dir, "src", "app", "sitemap.ts")
+        cls.sitemap_path = os.path.join(cls.web_dir, "src", "app", "sitemap-docs.xml", "route.ts")
         cls.route_page_path = os.path.join(
             cls.web_dir, "src", "app", "docs", "[category]", "[slug]", "page.tsx"
         )
@@ -118,11 +118,15 @@ class TestDocsPhaseD2(unittest.TestCase):
 
     def test_article_metadata_and_technical_accuracy(self):
         """Verify articles contain accurate technical details grounded in SiteSecura codebase."""
-        # Score calculation deductions (-30, -15, -5, -2)
-        self.assertIn("-30 points", self.articles_content)
-        self.assertIn("-15 points", self.articles_content)
-        self.assertIn("-5 points", self.articles_content)
-        self.assertIn("-2 points", self.articles_content)
+        # Category weights & real deterministic deductions from scanner/scoring.py + checks
+        self.assertIn("30 pts", self.articles_content)
+        self.assertIn("25 pts", self.articles_content)
+        self.assertIn("20 pts", self.articles_content)
+        self.assertIn("-25", self.articles_content)
+        self.assertIn("-15", self.articles_content)
+        self.assertIn("-8", self.articles_content)
+        self.assertIn("-5", self.articles_content)
+        self.assertIn("-2", self.articles_content)
 
         # SSL/TLS protocols and expiration warnings
         self.assertIn("TLS 1.3", self.articles_content)
@@ -170,6 +174,7 @@ class TestDocsPhaseD2(unittest.TestCase):
             "/tools/ssl-checker",
             "/tools/security-headers-checker",
             "/tools/email-security-checker",
+            "/tools/dns-checker",
             "/tools/dns-lookup",
             "/tools/http-status-checker",
             "/tools/security-txt-validator",
@@ -215,15 +220,15 @@ class TestDocsPhaseD2(unittest.TestCase):
             self.assertIn(f"export function {name}", content)
 
     def test_sitemap_includes_doc_articles(self):
-        """Verify sitemap.ts dynamically includes published documentation articles."""
+        """Verify sitemap-docs.xml route dynamically includes published documentation articles."""
         with open(self.sitemap_path, "r", encoding="utf-8") as f:
             content = f.read()
 
         self.assertIn("getAllArticles", content)
-        self.assertIn("docEntries", content)
-        self.assertIn("article.category", content)
-        self.assertIn("article.slug", content)
-        self.assertIn("article.lastUpdated", content)
+        self.assertIn("articles.map", content)
+        self.assertIn(".category", content)
+        self.assertIn(".slug", content)
+        self.assertIn(".lastUpdated", content)
 
     def test_homepage_topics_link_to_dedicated_articles(self):
         """Verify docsData.ts category topics link to dedicated /docs/[category]/[slug] routes."""

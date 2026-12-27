@@ -5,13 +5,21 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Check, Copy, Terminal, Code2 } from "lucide-react";
 import { resolveMediaUrl } from "@/lib/utils";
-import { slugify, extractTextFromNode, isSafeMarkdownUrl } from "@/components/blog/blogUtils";
+import {
+  slugify,
+  extractTextFromNode,
+  isSafeMarkdownUrl,
+  hasTopLevelMarkdownH1,
+  resolveMarkdownHeadingLevel,
+} from "@/components/blog/blogUtils";
 
 export interface MarkdownRendererProps {
   content: string;
   className?: string;
   theme?: "light" | "dark";
   variant?: "article" | "compact";
+  allowH1?: boolean;
+  headingOffset?: number;
 }
 
 /**
@@ -139,11 +147,19 @@ export function MarkdownRenderer({
   className = "",
   theme = "light",
   variant = "article",
+  allowH1 = false,
+  headingOffset,
 }: MarkdownRendererProps) {
   if (!content) return null;
 
   const isDark = theme === "dark";
   const isCompact = variant === "compact";
+  const hasTopH1 = hasTopLevelMarkdownH1(content);
+  const headingOpts = { allowH1, headingOffset, hasTopLevelH1: hasTopH1 };
+  const H1Tag = resolveMarkdownHeadingLevel(1, headingOpts);
+  const H2Tag = resolveMarkdownHeadingLevel(2, headingOpts);
+  const H3Tag = resolveMarkdownHeadingLevel(3, headingOpts);
+  const H4Tag = resolveMarkdownHeadingLevel(4, headingOpts);
 
   return (
     <MarkdownErrorBoundary fallbackText={content} className={className}>
@@ -157,32 +173,39 @@ export function MarkdownRenderer({
           urlTransform={(url) => (isSafeUrl(url) ? url : "")}
           components={{
             // Headings
-            h1: ({ children }) =>
-              isCompact ? (
-                <h1 className={`text-sm sm:text-base font-bold tracking-tight mt-3 mb-1.5 ${isDark ? "text-white" : "text-slate-900"}`}>
-                  {children}
-                </h1>
-              ) : (
-                <h1
-                  className={`text-2xl sm:text-3xl font-extrabold tracking-tight mt-8 mb-4 ${
-                    isDark ? "text-white" : "text-slate-900"
-                  }`}
-                >
-                  {children}
-                </h1>
-              ),
-            h2: ({ children }) => {
+            h1: ({ children }) => {
               if (isCompact) {
                 return (
-                  <h2 className={`text-xs sm:text-sm font-bold tracking-tight mt-2.5 mb-1 ${isDark ? "text-white" : "text-slate-900"}`}>
+                  <H1Tag className={`text-sm sm:text-base font-bold tracking-tight mt-3 mb-1.5 ${isDark ? "text-white" : "text-slate-900"}`}>
                     {children}
-                  </h2>
+                  </H1Tag>
                 );
               }
               const rawText = extractTextFromNode(children);
               const id = slugify(rawText);
               return (
-                <h2
+                <H1Tag
+                  id={H1Tag === "h2" && id ? id : undefined}
+                  className={`scroll-mt-24 text-2xl sm:text-3xl font-extrabold tracking-tight mt-8 mb-4 ${
+                    isDark ? "text-white" : "text-slate-900"
+                  }`}
+                >
+                  {children}
+                </H1Tag>
+              );
+            },
+            h2: ({ children }) => {
+              if (isCompact) {
+                return (
+                  <H2Tag className={`text-xs sm:text-sm font-bold tracking-tight mt-2.5 mb-1 ${isDark ? "text-white" : "text-slate-900"}`}>
+                    {children}
+                  </H2Tag>
+                );
+              }
+              const rawText = extractTextFromNode(children);
+              const id = slugify(rawText);
+              return (
+                <H2Tag
                   id={id || undefined}
                   className={`group scroll-mt-24 text-xl sm:text-2xl font-bold tracking-tight mt-8 mb-3 flex items-center gap-2 ${
                     isDark ? "text-white" : "text-slate-900"
@@ -198,21 +221,21 @@ export function MarkdownRenderer({
                       #
                     </a>
                   )}
-                </h2>
+                </H2Tag>
               );
             },
             h3: ({ children }) => {
               if (isCompact) {
                 return (
-                  <h3 className={`text-xs font-bold tracking-tight mt-2 mb-1 ${isDark ? "text-slate-100" : "text-slate-900"}`}>
+                  <H3Tag className={`text-xs font-bold tracking-tight mt-2 mb-1 ${isDark ? "text-slate-100" : "text-slate-900"}`}>
                     {children}
-                  </h3>
+                  </H3Tag>
                 );
               }
               const rawText = extractTextFromNode(children);
               const id = slugify(rawText);
               return (
-                <h3
+                <H3Tag
                   id={id || undefined}
                   className={`group scroll-mt-24 text-lg sm:text-xl font-bold tracking-tight mt-6 mb-2.5 flex items-center gap-2 ${
                     isDark ? "text-slate-100" : "text-slate-800"
@@ -228,17 +251,17 @@ export function MarkdownRenderer({
                       #
                     </a>
                   )}
-                </h3>
+                </H3Tag>
               );
             },
             h4: ({ children }) => (
-              <h4
+              <H4Tag
                 className={`${isCompact ? "text-xs font-semibold mt-1.5 mb-1" : "text-base font-semibold mt-4 mb-2"} ${
                   isDark ? "text-slate-200" : "text-slate-800"
                 }`}
               >
                 {children}
-              </h4>
+              </H4Tag>
             ),
 
             // Paragraphs

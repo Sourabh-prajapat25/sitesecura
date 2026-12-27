@@ -290,8 +290,8 @@ class DodoPaymentProvider(PaymentProvider):
             )
         return dodo_env
 
-    def _get_client(self) -> DodoPayments:
-        if not settings.ENABLE_DODO:
+    def _get_client(self, *, require_enabled: bool = True) -> DodoPayments:
+        if require_enabled and not settings.ENABLE_DODO:
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail={"error": {"code": "DODO_DISABLED", "message": "Dodo Payments gateway is currently disabled."}},
@@ -707,7 +707,7 @@ class DodoPaymentProvider(PaymentProvider):
                 detail={"error": {"code": "INVALID_SUBSCRIPTION_PROVIDER", "message": "Valid Dodo subscription ID is required for cancellation."}},
             )
 
-        client = self._get_client()
+        client = self._get_client(require_enabled=False)
         try:
             if cancel_at_period_end:
                 client.subscriptions.update(

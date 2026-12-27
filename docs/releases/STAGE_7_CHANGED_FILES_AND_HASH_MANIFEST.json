@@ -1,0 +1,136 @@
+{
+  "stage": "STAGE_7",
+  "release_candidate_workspace": "D:\\Sitesecura\\scanly-rc-2026-12",
+  "rc_branch": "release/sitesecura-consolidated-2026-12",
+  "rc_base_head": "b68fa8ac91c4991d75ac7d1abd4aac1d19211c6d",
+  "alembic_head": "031_featured_badges",
+  "source_workspace_readonly": "D:\\Sitesecura\\scanly",
+  "source_branch": "restore/original-homepage-design",
+  "source_head": "b68fa8ac91c4991d75ac7d1abd4aac1d19211c6d",
+  "source_status_uall_lines": 1174,
+  "source_modified_during_stage_7": false,
+  "verdict": "CONDITIONALLY READY",
+  "blk_001_status": "OUT OF SCOPE \u2014 EXCLUDED BY POLICY",
+  "stage_4_6_7_integration_status": "AWAITING OWNER APPROVAL",
+  "firebase_owner_verification_status": "PENDING OWNER VERIFICATION",
+  "tls_verification_status": "PRODUCTION TLS TERMINATION NOT VERIFIED",
+  "stage_7_changed_files": [
+    {
+      "path": "apps/web/src/components/Navbar.tsx",
+      "classification": "FRONTEND_UI_ACCESSIBILITY",
+      "change_type": "modified",
+      "reason": "Replace invalid Tailwind opacity token bg-white/92 with valid bg-white/95 to eliminate dark /tools header contrast failures",
+      "pre_stage7_rc_sha256": "130ba25a3e7941e6f5386318ef11b41d6b9a2bafa3abdd82b838df26bbe55983",
+      "after_sha256": "318f328d4d592a22da3494fd27cdcf0d77549149c91ed6e3dc4c39ab45095505"
+    },
+    {
+      "path": "apps/web/src/app/tools/page.tsx",
+      "classification": "FRONTEND_UI_ACCESSIBILITY",
+      "change_type": "modified",
+      "reason": "Darken CTA button surfaces bg-sky-600 -> bg-sky-700 hover:bg-sky-600 for WCAG AA white text contrast (>=4.5:1)",
+      "pre_stage7_rc_sha256": "019ab38e8b27e8965ed1fe6b2b42c9fb4b011871c264b0d3cb1b5ec878111c0d",
+      "after_sha256": "04c45577f42dbe6de3e2f5cdbf86176fdb808ad16780c30ef76f0052101851b1"
+    },
+    {
+      "path": "apps/web/src/components/features/RemediationSnippetPreview.tsx",
+      "classification": "FRONTEND_UI_ACCESSIBILITY",
+      "change_type": "modified",
+      "reason": "Darken active snippet tab bg-sky-600 -> bg-sky-700 for WCAG AA contrast",
+      "pre_stage7_rc_sha256": "2c1d7b305456ff4207ab0dff9c0c68c8d68f22a1313df9d58e75eba662a9d759",
+      "after_sha256": "9c5dfd36503313f1ce1009fb60a2436ac11401500740b6a78aefb9d356eaadf2"
+    },
+    {
+      "path": "apps/web/src/components/features/FeaturesLandingHero.tsx",
+      "classification": "FRONTEND_UI_ACCESSIBILITY",
+      "change_type": "modified",
+      "reason": "Darken green accents #16A34A -> #15803D and dark footer muted text text-slate-500 -> text-slate-400",
+      "pre_stage7_rc_sha256": "2e61ea6359886b6f622ce583dc8912d02b7454793960cf886d044da3fcbdb6e8",
+      "after_sha256": "66c9070b6caf5b36963e40c0c78141b24bc9e52b1a256db704b1420ecda1a578"
+    },
+    {
+      "path": "apps/web/src/components/features/FeaturesCapabilitiesShowcase.tsx",
+      "classification": "FRONTEND_UI_ACCESSIBILITY",
+      "change_type": "modified",
+      "reason": "Darken green accents #16A34A -> #15803D and #64748B -> #475569 on #F3F7FF",
+      "pre_stage7_rc_sha256": "76875d534fa4ac3d94ca7c9b54c94f8f2a762669d2ef74d54616dd81ae90e08f",
+      "after_sha256": "56bb97b15320d4981d9d294d25df6fefcf4945d1c983f816ccb77cc01843d651"
+    },
+    {
+      "path": "apps/web/src/components/home/DashboardShowcase.tsx",
+      "classification": "FRONTEND_UI_ACCESSIBILITY",
+      "change_type": "modified",
+      "reason": "Darken Product Showcase badge text #0866E9 -> #0652BD on #EAF2FF to achieve >=4.5:1 contrast",
+      "pre_stage7_rc_sha256": "413c1dc34637f3290121336dc05d5114afd9d3d70c25788b9859e87e7e18d33e",
+      "after_sha256": "4a1618d5f46c4ceed5e2fde5f83d5ac779f3b5411f0e0c0a51a52de05fb728e4"
+    },
+    {
+      "path": "apps/web/package.json",
+      "classification": "FRONTEND_DEV_DEPENDENCY_METADATA",
+      "change_type": "modified",
+      "reason": "devDependencies.typescript range '^5.5.4' aligned to locked '5.9.3'; zero production dependencies modified",
+      "pre_stage7_rc_sha256": "ed6f1affdc7d08549ce603838c32ae353588fd9e1520f2b4978bc1ddee5f3081",
+      "after_sha256": "3941bdfebaa72fbd270be2d693d0c5f242247aae47c206283508be9195dba017"
+    },
+    {
+      "path": "apps/web/package-lock.json",
+      "classification": "FRONTEND_DEPENDENCY_LOCKFILE",
+      "change_type": "modified",
+      "reason": "Safe non-breaking npm audit fix --omit=dev upgrading websocket-driver (0.7.5->0.8.3), websocket-extensions (0.1.4->0.3.0), source-map-js (1.2.1->1.3.0), and protobufjs (7.6.5->7.6.6), reducing prod advisories 16 -> 13",
+      "pre_stage7_rc_sha256": "c2f938e04eb55d36185276eb8472bcad87e7f1f1c7081598d163781fbf7c4926",
+      "after_sha256": "3284a631fa8c8760cdaeab2342108a54d430b5eee16f8788d8a7429cb6c1e83b"
+    }
+  ],
+  "stage_7_new_documentation_files": [
+    {
+      "path": "docs/releases/STAGE_7_ACCESSIBILITY_REMEDIATION_REPORT.md",
+      "sha256": "d6a8658db6e49011a5fe317d87525d105b230c8285c89f8fd4c4d7b85a43a775"
+    },
+    {
+      "path": "docs/releases/STAGE_7_DEPENDENCY_SECURITY_AUDIT.md",
+      "sha256": "d0253f9c147317bd2ee06854ccc31cc5df2f745dab3f422aa3b623d4caced67b"
+    },
+    {
+      "path": "docs/releases/STAGE_7_POSTGRESQL_CONCURRENCY_REVIEW.md",
+      "sha256": "1e7d9221188d0b33aea438e2d7b0ed1d0084011db779032cfae012e7ef3dd0b7"
+    },
+    {
+      "path": "docs/releases/STAGE_7_FIREBASE_AND_PRODUCTION_CONFIGURATION.md",
+      "sha256": "bea7a0c03bc3b9042841dc3c74533c3760e95fd34199b7fafc04fa579398072e"
+    },
+    {
+      "path": "docs/releases/STAGE_7_NGINX_TLS_AND_CONTAINER_SECURITY.md",
+      "sha256": "c155b713d3d0bb7545e791df395a603642835a2ca2f516254baa2ab52dc8150a"
+    },
+    {
+      "path": "docs/releases/STAGE_7_APPLICATION_SECURITY_REGRESSION.md",
+      "sha256": "1c0617bd3406dc7d4db370738bc73e3057353c6d651ffd65843a4a47d5c1a030"
+    },
+    {
+      "path": "docs/releases/STAGE_7_FINAL_SECURITY_AND_RELEASE_RISK_REPORT.md",
+      "sha256": "70cbcd555d50cc51d7907406718913a21bcd6cc74a5b7cedd0a7a5b3684c4d1b"
+    }
+  ],
+  "stage_6_allowlist_reverification": {
+    "all_match_stage6": true,
+    "paths": [
+      "tests/test_mr10_deploy_rollback_recovery.py",
+      "tests/test_monitoring_mr21_integration.py",
+      "apps/api/app/services/monitoring_incident_service.py",
+      "infra/Dockerfile.web"
+    ]
+  },
+  "stage_4_allowlist_reverification": {
+    "all_match_stage4_and_stage6": true,
+    "paths": [
+      "scripts/export_staging_release.py",
+      "tests/test_og6c_staging_release_gate.py",
+      "apps/api/app/core/rate_limit.py",
+      "tests/test_rate_limit_timeout.py",
+      "apps/api/alembic/env.py",
+      "tests/frontend_featured_badges.test.ts",
+      "tests/test_pay6_admin_subscriptions_and_schema.py",
+      "tests/test_docs_phase_d3.py",
+      "tests/test_docs_phase_d4.py"
+    ]
+  }
+}

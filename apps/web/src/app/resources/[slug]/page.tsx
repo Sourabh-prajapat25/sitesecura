@@ -1,15 +1,16 @@
-import React from "react";
+import React, { cache } from "react";
 import { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
-import { MarkdownRenderer } from "@/components/MarkdownRenderer";
+import { ServerMarkdownRenderer } from "@/components/ServerMarkdownRenderer";
 import { BlogCTA, BlogCTAVariant } from "@/components/blog/BlogCTA";
 import { NewsletterSignup } from "@/components/blog/NewsletterSignup";
 import { JsonLd } from "@/components/JsonLd";
 import { api } from "@/lib/api";
-import { buildSocialMetadata } from "@/lib/seo";
+import { buildSocialMetadata, isRasterSocialImageUrl } from "@/lib/seo";
+import { buildDynamicResourceOgPath } from "@/lib/og/dynamicOgHelpers";
 import { Resource } from "@/types";
 import {
   ChevronRight,
@@ -34,47 +35,68 @@ interface ResourcePageProps {
 
 export const revalidate = 60;
 
-export async function generateMetadata({ params }: ResourcePageProps): Promise<Metadata> {
+const getPublishedResource = cache(async function getPublishedResource(
+  slug: string
+): Promise<Resource | null> {
   try {
-    const resource = await api.getResource(params.slug);
-    if (!resource || resource.status !== "published") {
-      return {
-        title: "Resource Not Found | SiteSecura",
-        robots: { index: false, follow: false },
-      };
-    }
-
-    const title = `${resource.title} | SiteSecura Resources`;
-    const description = resource.description || "Defensive cybersecurity guide and technical documentation.";
-
-    return buildSocialMetadata({
-      title,
-      description,
-      path: `/resources/${resource.slug}`,
-      preset: "docs",
-      type: "article",
-      image: resource.featured_image,
-      imageAlt: resource.title,
-      publishedTime: resource.published_at || undefined,
+    const resource = await api.getResource(slug, {
+      next: { revalidate: 60, tags: ["resources", `resource:${slug}`] },
     });
+    if (!resource || (resource.status || "").toLowerCase() !== "published") {
+      return null;
+    }
+    if (resource.published_at) {
+      const pubMs = Date.parse(resource.published_at);
+      if (Number.isFinite(pubMs) && pubMs > Date.now()) {
+        return null;
+      }
+    }
+    return resource;
   } catch {
+    return null;
+  }
+});
+
+export async function generateMetadata({ params }: ResourcePageProps): Promise<Metadata> {
+  const resource = await getPublishedResource(params.slug);
+  if (!resource) {
     return {
-      title: "Resource Not Found | SiteSecura",
+      title: { absolute: "Resource Not Found | SiteSecura" },
       robots: { index: false, follow: false },
     };
   }
+
+  const baseTitle = resource.title.trim();
+  const withResources = `${baseTitle} | SiteSecura Resources`;
+  const title = withResources.length <= 65 ? withResources : `${baseTitle} | SiteSecura`;
+  const description = resource.description || "Defensive cybersecurity guide and technical documentation.";
+
+  const selectedImage =
+    (resource.featured_media?.public_url && isRasterSocialImageUrl(resource.featured_media.public_url)
+      ? resource.featured_media.public_url
+      : null) ||
+    (resource.featured_image && isRasterSocialImageUrl(resource.featured_image)
+      ? resource.featured_image
+      : null) ||
+    buildDynamicResourceOgPath(resource.slug);
+
+  return buildSocialMetadata({
+    title,
+    description,
+    path: `/resources/${resource.slug}`,
+    preset: "docs",
+    type: "article",
+    image: selectedImage,
+    imageAlt: resource.title,
+    publishedTime: resource.published_at || undefined,
+    absoluteTitle: true,
+  });
 }
 
 export default async function ResourceDetailPage({ params }: ResourcePageProps) {
-  let resource: Resource | null = null;
+  const resource = await getPublishedResource(params.slug);
 
-  try {
-    resource = await api.getResource(params.slug);
-  } catch {
-    notFound();
-  }
-
-  if (!resource || resource.status !== "published") {
+  if (!resource) {
     notFound();
   }
 
@@ -238,7 +260,7 @@ export default async function ResourceDetailPage({ params }: ResourcePageProps) 
           {/* Body Content */}
           {resource.content ? (
             <div className="py-2 bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/90 shadow-2xs">
-              <MarkdownRenderer content={resource.content} theme="light" />
+              <ServerMarkdownRenderer content={resource.content} theme="light" />
             </div>
           ) : (
             <div className="p-8 rounded-2xl bg-white border border-slate-200 text-slate-600 text-sm shadow-2xs">

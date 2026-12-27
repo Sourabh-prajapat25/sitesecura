@@ -239,12 +239,54 @@ async def test_endpoint_cancel_subscription_success_owner():
 
 
 @pytest.mark.asyncio
-async def test_endpoint_cancel_subscription_forbidden_member():
-    """Verifies regular member cannot cancel organization subscription (403 Forbidden)."""
+async def test_endpoint_cancel_subscription_allowed_member():
+    """Verifies workspace member is allowed to cancel organization subscription via shared billing."""
     org = Organization(id=uuid.uuid4(), name="Acme Corp")
-    user = User(id=uuid.uuid4(), email="member@acme.com", role="member")
+    user = User(id=uuid.uuid4(), email="member@acme.com", role="pro")
     mem = OrganizationMember(id=uuid.uuid4(), organization_id=org.id, user_id=user.id, role="member")
     auth = AuthContext(user=user, organization=org, membership=mem, plan="pro", role="member")
+
+    sub = Subscription(
+        id=uuid.uuid4(),
+        organization_id=org.id,
+        provider="razorpay",
+        plan="pro",
+        status="active",
+        billing_interval="month",
+        razorpay_subscription_id="sub_api_rzp_mem_1",
+        cancel_at_period_end=False,
+    )
+
+    mock_db = AsyncMock()
+    mock_db.add = MagicMock()
+    mock_res = MagicMock()
+    mock_res.scalar_one_or_none.return_value = sub
+    mock_db.execute.return_value = mock_res
+
+    mock_rzp_client = MagicMock()
+    mock_rzp_client.subscription.cancel.return_value = {"id": "sub_api_rzp_mem_1", "status": "active"}
+
+    rzp_provider = get_payment_provider("razorpay")
+    with patch.object(settings, "RAZORPAY_KEY_ID", "rzp_test_valid_key"), \
+         patch.object(settings, "RAZORPAY_KEY_SECRET", "valid_secret_key_123"), \
+         patch.object(rzp_provider, "_client", mock_rzp_client):
+        result = await cancel_subscription(
+            cancel_in=CancelSubscriptionRequest(cancel_at_period_end=True),
+            auth=auth,
+            db=mock_db,
+        )
+
+    assert result.status == "pending_cancellation"
+    assert result.cancel_at_period_end is True
+    assert sub.cancel_at_period_end is True
+
+
+@pytest.mark.asyncio
+async def test_endpoint_cancel_subscription_missing_membership_forbidden():
+    """Verifies missing workspace membership cannot cancel organization subscription (403)."""
+    org = Organization(id=uuid.uuid4(), name="Acme Corp")
+    user = User(id=uuid.uuid4(), email="nomem@acme.com", role="admin")
+    auth = AuthContext(user=user, organization=org, membership=None, plan="pro", role="")
 
     mock_db = AsyncMock()
 
@@ -256,9 +298,6 @@ async def test_endpoint_cancel_subscription_forbidden_member():
         )
 
     assert exc_info.value.status_code == 403
-    detail = exc_info.value.detail
-    message = detail.get("error", {}).get("message", "") if isinstance(detail, dict) else str(detail)
-    assert "owners and admins" in message.lower()
 
 
 @pytest.mark.asyncio

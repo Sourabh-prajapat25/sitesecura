@@ -470,7 +470,7 @@ export default function SupportPage() {
                   key={tab.id}
                   type="button"
                   onClick={() => setTicketStatusFilter(tab.id)}
-                  className={`px-3 py-1.5 rounded-xl border text-xs font-semibold cursor-pointer ${
+                  className={`min-h-[36px] px-3 py-1.5 rounded-xl border text-xs font-semibold cursor-pointer ${
                     ticketStatusFilter === tab.id
                       ? "bg-[var(--dashboard-primary)] text-white border-[var(--dashboard-primary)]"
                       : "bg-[var(--dashboard-card-elevated)] text-[var(--dashboard-text-secondary)] border-[var(--dashboard-border)]"

@@ -89,7 +89,23 @@ async def get_admin_dashboard_stats(db: AsyncSession) -> AdminDashboardStats:
     # Organizations & Websites
     total_orgs = (await db.execute(select(func.count(Organization.id)))).scalar() or 0
     total_sites = (await db.execute(select(func.count(Website.id)))).scalar() or 0
-    monitored_sites = (await db.execute(select(func.count(Monitoring.id)).where(Monitoring.is_active == True))).scalar() or 0
+    monitored_sites_stmt = (
+        select(func.count(func.distinct(Website.id)))
+        .select_from(Monitoring)
+        .join(Website, Website.id == Monitoring.website_id)
+        .join(Organization, Organization.id == Website.organization_id)
+        .where(
+            Website.status == "active",
+            Website.monitoring_enabled == True,
+            Monitoring.enabled == True,
+            or_(Monitoring.status.is_(None), Monitoring.status != "paused"),
+            or_(
+                Monitoring.organization_id.is_(None),
+                Monitoring.organization_id == Website.organization_id,
+            ),
+        )
+    )
+    monitored_sites = (await db.execute(monitored_sites_stmt)).scalar() or 0
 
     # Scans
     total_scans = (await db.execute(select(func.count(Scan.id)))).scalar() or 0
@@ -742,14 +758,25 @@ def _build_subscription_capabilities(
         if provider == "dodo"
         else ("active", "trialing", "past_due")
     )
+    is_non_dev = settings.ENVIRONMENT.lower() in ("production", "prod", "staging")
     if plan == "free" or provider == "none":
         cancel_reason = "Organization is currently on the Free plan."
     elif provider == "stripe" and (
-        not getattr(settings, "ENABLE_STRIPE", False)
+        is_non_dev
+        or not getattr(settings, "ENABLE_STRIPE", False)
         or not settings.STRIPE_SECRET_KEY
         or settings.STRIPE_SECRET_KEY.startswith("sk_test_placeholder")
-    ):
+    ) and (not settings.STRIPE_SECRET_KEY or settings.STRIPE_SECRET_KEY.startswith("sk_test_placeholder") or not getattr(settings, "ENABLE_STRIPE", False)):
         cancel_reason = "Legacy Stripe cancellation is disabled without active Stripe API credentials."
+    elif provider == "dodo" and (not settings.DODO_API_KEY or "placeholder" in str(settings.DODO_API_KEY).lower()):
+        cancel_reason = "Dodo Payments credentials are not configured; gateway cancellation unavailable."
+    elif provider == "razorpay" and is_non_dev and (
+        not settings.RAZORPAY_KEY_ID
+        or not settings.RAZORPAY_KEY_SECRET
+        or "placeholder" in str(settings.RAZORPAY_KEY_ID).lower()
+        or "placeholder" in str(settings.RAZORPAY_KEY_SECRET).lower()
+    ):
+        cancel_reason = "Razorpay credentials are not configured; gateway cancellation unavailable."
     elif sub_status not in allowed_cancel_statuses:
         cancel_reason = f"Subscription status '{sub.status}' is not eligible for active cancellation."
     else:
@@ -2445,7 +2472,7 @@ async def get_admin_system_health(db: AsyncSession) -> AdminSystemHealth:
             "beat_heartbeat_age_seconds": beat_heartbeat_age_seconds,
             "watchdog_heartbeat_age_seconds": watchdog_heartbeat_age_seconds,
             "active_workers": worker_count,
-            "queues": subscribed_queues or ["celery"],
+            "queues": subscribed_queues,
             "consuming_expected_queue": consuming_expected_queue,
             "redis_queue_depth": redis_queue_depth if redis_status == "connected" else "unknown",
             "last_scheduler_dispatch_at": last_scheduler_dispatch_at,

@@ -11,6 +11,7 @@ import {
   getPrevNextArticles,
 } from "@/components/docs/docsArticles";
 import { getSiteUrl, buildSocialMetadata } from "@/lib/seo";
+import { buildDynamicDocsOgPath } from "@/lib/og/dynamicOgHelpers";
 
 interface PageProps {
   params: {
@@ -32,18 +33,23 @@ export function generateMetadata({ params }: PageProps): Metadata {
 
   if (!article) {
     return {
-      title: "Article Not Found | SiteSecura Documentation",
+      title: { absolute: "Article Not Found | SiteSecura Docs" },
       description: "The requested documentation guide could not be located.",
       robots: { index: false, follow: false },
     };
   }
 
+  const resolvedTitle = article.seoTitle || `${article.title} | SiteSecura Docs`;
+  const dynamicDocsImage = buildDynamicDocsOgPath(article.category, article.slug);
+
   return buildSocialMetadata({
-    title: `${article.title} | SiteSecura Documentation`,
+    title: resolvedTitle,
     description: article.description,
     path: `/docs/${article.category}/${article.slug}`,
     preset: "docs",
     type: "article",
+    image: dynamicDocsImage,
+    imageAlt: article.title,
     absoluteTitle: true,
   });
 }
@@ -58,6 +64,14 @@ export default function DocArticlePage({ params }: PageProps) {
   const siteUrl = getSiteUrl();
   const articleUrl = `${siteUrl}/docs/${article.category}/${article.slug}`;
   const { prev, next } = getPrevNextArticles(params.category, params.slug);
+
+  const DOCS_SECTION_ANCHORS: Record<string, string> = {
+    "getting-started": "getting-started",
+    "security-checks": "security-checks-catalog",
+    monitoring: "monitoring-and-alerts",
+    agency: "agency-and-whitelabeling",
+  };
+  const categoryAnchor = DOCS_SECTION_ANCHORS[article.category] || article.category;
 
   const breadcrumbsSchema = {
     "@context": "https://schema.org",
@@ -79,7 +93,7 @@ export default function DocArticlePage({ params }: PageProps) {
         "@type": "ListItem",
         position: 3,
         name: article.categoryTitle,
-        item: `${siteUrl}/docs#${article.category}`,
+        item: `${siteUrl}/docs#${categoryAnchor}`,
       },
       {
         "@type": "ListItem",
@@ -98,6 +112,11 @@ export default function DocArticlePage({ params }: PageProps) {
     url: articleUrl,
     datePublished: article.lastUpdated,
     dateModified: article.lastUpdated,
+    author: {
+      "@type": "Organization",
+      name: "SiteSecura Security Engineering",
+      url: siteUrl,
+    },
     publisher: {
       "@type": "Organization",
       name: "SiteSecura",

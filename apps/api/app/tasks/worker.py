@@ -351,10 +351,44 @@ def run_monitoring_scan_task(self, website_id_str: str, execution_id_str: str = 
         )
         raise
     except Exception as exc:
+        safe_exc = sanitize_monitoring_error(str(exc))
         logger.error(
             f"Task run_monitoring_scan_task attempt {self.request.retries + 1}/{self.max_retries + 1} "
-            f"failed for website_id={website_id}: {sanitize_monitoring_error(str(exc))}"
+            f"failed for website_id={website_id} execution_id={execution_id}: {safe_exc}"
         )
+
+        # Check if run_monitored_website_scan already cleanly recorded this execution failure,
+        # refunded quota, and scheduled bounded retry_pending/failed state so we do not trigger
+        # a conflicting Celery self.retry on a Scan already marked terminal 'failed'.
+        already_handled = False
+        if execution_id is not None:
+            try:
+                db.rollback()
+            except Exception:
+                pass
+            try:
+                handled_scan = db.execute(select(Scan).where(Scan.id == execution_id)).scalar_one_or_none()
+                handled_mon = db.execute(select(Monitoring).where(Monitoring.website_id == website_id)).scalar_one_or_none()
+                if (
+                    handled_scan is not None
+                    and handled_scan.status == "failed"
+                    and handled_scan.completed_at is not None
+                    and handled_mon is not None
+                    and handled_mon.current_execution_id is None
+                    and handled_mon.execution_state in ("retry_pending", "failed", "idle")
+                ):
+                    already_handled = True
+            except Exception:
+                already_handled = False
+
+        if already_handled:
+            return {
+                "status": "failed",
+                "website_id": str(website_id),
+                "execution_id": str(execution_id),
+                "error": safe_exc,
+            }
+
         has_task_id = bool(getattr(self.request, "id", None))
         if has_task_id:
             try:
@@ -368,7 +402,7 @@ def run_monitoring_scan_task(self, website_id_str: str, execution_id_str: str = 
                     db,
                     website_id,
                     execution_id,
-                    f"Monitoring scan task failed after maximum retries: {exc}",
+                    f"Monitoring scan task failed after maximum retries: {safe_exc}",
                     get_current_time(simulated_now),
                     force_failed_state=True,
                     audit_action="MONITORING_SCAN_FAILED",
@@ -383,7 +417,7 @@ def run_monitoring_scan_task(self, website_id_str: str, execution_id_str: str = 
                 db,
                 website_id,
                 execution_id,
-                f"Monitoring scan task execution failed: {exc}",
+                f"Monitoring scan task execution failed: {safe_exc}",
                 get_current_time(simulated_now),
                 force_failed_state=False,
                 audit_action="MONITORING_SCAN_FAILED",
@@ -995,7 +1029,10 @@ def recover_stale_scans_task(
                         website = db.execute(
                             select(Website).where(Website.id == scan.website_id)
                         ).scalar_one_or_none()
-                        if mon and (mon.current_execution_id == scan.id or mon.execution_state in ("queued", "running")):
+                        if mon and (
+                            mon.current_execution_id == scan.id
+                            or (mon.current_execution_id is None and mon.execution_state in ("queued", "running"))
+                        ):
                             record_monitoring_failure_sync(
                                 db,
                                 mon,

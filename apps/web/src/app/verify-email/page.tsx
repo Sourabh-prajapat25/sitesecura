@@ -207,18 +207,13 @@ function VerifyEmailContent() {
   const userEmail = user?.email || "your registered email address";
 
   return (
-    <AuthSplitLayout
-      heading="Verify your email address"
-      subheading="A verification link has been sent to your inbox to protect your security scanning rights."
-      badgeText="Identity Confirmation Required"
-    >
-      <div className="space-y-6">
+    <div className="space-y-6">
         {/* Verification Icon Box */}
         <div className="flex flex-col items-center justify-center text-center p-6 bg-sky-50/60 border border-sky-100 rounded-2xl">
           <div className="w-14 h-14 rounded-2xl bg-sky-500/10 border border-sky-400/20 text-sky-600 flex items-center justify-center mb-3 shadow-sm">
             <MailCheck className="w-7 h-7" />
           </div>
-          <h3 className="text-base font-bold text-slate-900">Check your inbox</h3>
+          <h2 className="text-base font-bold text-slate-900">Check your inbox</h2>
           <p className="text-xs text-slate-600 mt-1 max-w-xs leading-relaxed">
             We sent a verification link to:
           </p>
@@ -324,21 +319,26 @@ function VerifyEmailContent() {
             <span>Sign in with a different account</span>
           </button>
         </div>
-      </div>
-    </AuthSplitLayout>
+    </div>
   );
 }
 
 export default function VerifyEmailPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen bg-slate-50 flex items-center justify-center">
-          <Loader2 className="w-8 h-8 animate-spin text-sky-600" />
-        </div>
-      }
+    <AuthSplitLayout
+      heading="Verify your email address"
+      subheading="A verification link has been sent to your inbox to protect your security scanning rights."
+      badgeText="Identity Confirmation Required"
     >
-      <VerifyEmailContent />
-    </Suspense>
+      <Suspense
+        fallback={
+          <div className="py-12 flex items-center justify-center">
+            <Loader2 className="w-7 h-7 animate-spin text-sky-600" />
+          </div>
+        }
+      >
+        <VerifyEmailContent />
+      </Suspense>
+    </AuthSplitLayout>
   );
 }

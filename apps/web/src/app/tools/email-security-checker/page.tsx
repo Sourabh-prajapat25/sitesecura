@@ -26,11 +26,11 @@ import {
 } from "@/components/tools/ToolFaqAccordion";
 
 export const metadata: Metadata = buildSocialMetadata({
-  title: "Email Security Checker - Check SPF & DMARC DNS Records | SiteSecura",
+  title: "SPF & DMARC Email Security Checker | SiteSecura",
   description:
     "Inspect live domain SPF (v=spf1) and DMARC (_dmarc) TXT records, MX routing, and DNSSEC status with transparent DKIM selector guidance from SiteSecura.",
   path: "/tools/email-security-checker",
-  preset: "scanner",
+  preset: "tools",
   absoluteTitle: true,
   robots: {
     index: true,

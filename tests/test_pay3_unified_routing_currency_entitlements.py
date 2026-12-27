@@ -7,6 +7,7 @@ Runs in isolated SQLite + AsyncMock/mocked gateways with zero live network calls
 import asyncio
 import os
 import sys
+import time
 import uuid
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -111,8 +112,42 @@ def async_sqlite_env(tmp_path):
         sync_engine.dispose()
 
 
+class _DisposableTestRedis:
+    """Isolated per-test async Redis double for check_rate_limit without touching shared Redis."""
+
+    def __init__(self) -> None:
+        self._counts: dict[str, int] = {}
+        self._expiries: dict[str, float] = {}
+
+    async def incr(self, key: str) -> int:
+        now = time.time()
+        exp = self._expiries.get(key)
+        if exp is not None and now >= exp:
+            self._counts.pop(key, None)
+            self._expiries.pop(key, None)
+        val = self._counts.get(key, 0) + 1
+        self._counts[key] = val
+        return val
+
+    async def expire(self, key: str, seconds: int) -> bool:
+        self._expiries[key] = time.time() + max(0, int(seconds))
+        return True
+
+    async def ttl(self, key: str) -> int:
+        exp = self._expiries.get(key)
+        if exp is None:
+            return -1
+        return max(0, int(exp - time.time()))
+
+
 @pytest.fixture()
-def clear_rate_limits():
+def clear_rate_limits(monkeypatch):
+    disposable_redis = _DisposableTestRedis()
+
+    async def _get_disposable_redis():
+        return disposable_redis
+
+    monkeypatch.setattr("app.core.rate_limit.get_redis_client", _get_disposable_redis)
     _memory_rate_limits.clear()
     yield
     _memory_rate_limits.clear()

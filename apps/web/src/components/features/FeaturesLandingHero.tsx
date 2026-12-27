@@ -132,7 +132,7 @@ export function FeaturesLandingHero() {
                       </p>
                     </div>
                   </div>
-                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-[#16A34A] border border-emerald-200 text-[11px] font-bold shrink-0">
+                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-[#15803D] border border-emerald-200 text-[11px] font-bold shrink-0">
                     Tracked
                   </span>
                 </div>
@@ -219,11 +219,11 @@ export function FeaturesLandingHero() {
                         <ShieldCheck className="w-4 h-4 text-[#16A34A] shrink-0" aria-hidden="true" />
                         <span>Security Score</span>
                       </span>
-                      <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-[#16A34A] border border-emerald-200 text-[10px] font-bold">
+                      <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-[#15803D] border border-emerald-200 text-[10px] font-bold">
                         Example
                       </span>
                     </div>
-                    <p className="text-xs font-semibold text-[#16A34A]">
+                    <p className="text-xs font-semibold text-[#15803D]">
                       Strong Posture Rating
                     </p>
                     <p className="text-[11px] text-[#64748B]">

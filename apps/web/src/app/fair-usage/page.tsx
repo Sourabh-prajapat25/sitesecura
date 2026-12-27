@@ -3,19 +3,20 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { LegalPageLayout, LegalCallout, TocItem } from "@/components/legal/LegalPageLayout";
 import { LEGAL_CONFIG } from "@/lib/legal-config";
+import { buildSocialMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildSocialMetadata({
   title: "Fair Usage Policy | SiteSecura",
   description:
     "SiteSecura usage limits, rate limits and responsible-use requirements designed to maintain reliable access for all customers.",
+  path: "/fair-usage",
+  preset: "trust",
+  absoluteTitle: true,
   robots: {
     index: true,
     follow: true,
   },
-  alternates: {
-    canonical: "/fair-usage",
-  },
-};
+});
 
 const TOC: TocItem[] = [
   { id: "why-limits-exist", title: "1. Why Usage Limits Exist" },

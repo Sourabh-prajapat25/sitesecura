@@ -1,5 +1,3 @@
-"use client";
-
 import React from "react";
 import { AlertCircle, AlertTriangle, CheckCircle2, CornerDownRight, HelpCircle } from "lucide-react";
 import { CspDirectiveItem } from "@/types";

@@ -39,6 +39,7 @@ from app.api.v1.cms import router as cms_router
 from app.api.v1.health import router as health_router
 from app.api.v1.ai import router as ai_router
 from app.api.v1.badges import router as badges_router, serve_badge_svg_response
+from app.api.v1.featured_badges import router as featured_badges_router
 from app.api.v1.onboarding import router as onboarding_router
 from app.api.v1.tools import router as tools_router
 from app.api.v1.emails import router as emails_router
@@ -149,6 +150,7 @@ app.include_router(monitoring_router, prefix="/api/v1")
 app.include_router(billing_router, prefix="/api/v1")
 app.include_router(agency_router, prefix="/api/v1")
 app.include_router(admin_router, prefix="/api/v1")
+app.include_router(featured_badges_router, prefix="/api/v1")
 app.include_router(cms_router, prefix="/api/v1")
 app.include_router(ai_router, prefix="/api/v1")
 app.include_router(badges_router, prefix="/api/v1")

@@ -3,19 +3,20 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { LegalPageLayout, LegalCallout, TocItem } from "@/components/legal/LegalPageLayout";
 import { LEGAL_CONFIG } from "@/lib/legal-config";
+import { buildSocialMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildSocialMetadata({
   title: "Responsible Disclosure | SiteSecura",
   description:
     "How to responsibly report potential security vulnerabilities affecting SiteSecura.",
+  path: "/responsible-disclosure",
+  preset: "trust",
+  absoluteTitle: true,
   robots: {
     index: true,
     follow: true,
   },
-  alternates: {
-    canonical: "/responsible-disclosure",
-  },
-};
+});
 
 const TOC: TocItem[] = [
   { id: "purpose", title: "1. Purpose and Philosophy" },

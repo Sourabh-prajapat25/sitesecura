@@ -809,7 +809,7 @@ def test_session_status_security_errors_rbac_and_timeout(isolated_db, monkeypatc
         fastapi_app.dependency_overrides[get_db] = _make_async_db_override(db)
         client = TestClient(fastapi_app)
 
-        # 1. Ordinary member gets 403
+        # 1. Ordinary workspace member passes shared billing authorization (reaches Dodo gate -> 503 when disabled)
         member_ctx = AuthContext(
             user=user_a,
             organization=org_a,
@@ -818,6 +818,18 @@ def test_session_status_security_errors_rbac_and_timeout(isolated_db, monkeypatc
             role="member",
         )
         fastapi_app.dependency_overrides[get_current_auth_context] = lambda: member_ctx
+        monkeypatch.setattr(settings, "ENABLE_DODO", False)
+        assert client.get("/api/v1/billing/session-status?session_id=cks_secret_org_a").status_code == 503
+
+        # 1b. Missing membership is rejected with 403
+        no_member_ctx = AuthContext(
+            user=user_a,
+            organization=org_a,
+            membership=None,
+            plan="free",
+            role="",
+        )
+        fastapi_app.dependency_overrides[get_current_auth_context] = lambda: no_member_ctx
         assert client.get("/api/v1/billing/session-status?session_id=cks_secret_org_a").status_code == 403
 
         # 2. Foreign organization gets 404 (on both cks_ and session_ref)

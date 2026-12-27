@@ -11,6 +11,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 COMPOSE_FILE="${COMPOSE_FILE:-docker-compose.prod.yml}"
 COMPOSE_OVERRIDE_FILE="${COMPOSE_OVERRIDE_FILE:-}"
 ENV_FILE="${ENV_FILE:-.env.production}"
+_EXPLICIT_RELEASE_TAG="${RELEASE_TAG:-}"
+_EXPLICIT_IMAGE_PREFIX="${IMAGE_PREFIX:-}"
 RELEASE_TAG="${RELEASE_TAG:-latest}"
 IMAGE_PREFIX="${IMAGE_PREFIX:-scanly}"
 BACKUP_DIR="${BACKUP_DIR:-/var/backups/scanly}"
@@ -99,6 +101,36 @@ set -a
 source "${ENV_FILE}"
 set +a
 
+# Restore caller overrides or enforce staging immutable release discipline
+if [[ -n "${_EXPLICIT_RELEASE_TAG}" ]]; then
+    RELEASE_TAG="${_EXPLICIT_RELEASE_TAG}"
+fi
+if [[ -n "${_EXPLICIT_IMAGE_PREFIX}" ]]; then
+    IMAGE_PREFIX="${_EXPLICIT_IMAGE_PREFIX}"
+fi
+
+ENV_MODE_LOWER="$(printf '%s' "${ENVIRONMENT:-}" | tr '[:upper:]' '[:lower:]')"
+IS_STAGING_DEPLOY=0
+if [[ "${ENV_MODE_LOWER}" == "staging" || "${ENV_MODE_LOWER}" == "stage" || "${COMPOSE_OVERRIDE_FILE}" == *staging* ]]; then
+    IS_STAGING_DEPLOY=1
+fi
+
+if [[ "${IS_STAGING_DEPLOY}" -eq 1 ]]; then
+    if [[ -z "${_EXPLICIT_RELEASE_TAG}" && ( -z "${RELEASE_TAG:-}" || "${RELEASE_TAG}" == "latest" || "${RELEASE_TAG}" == "staging" ) ]]; then
+        echo "[ERROR] Explicit immutable RELEASE_TAG is required for staging deployments (e.g. RELEASE_TAG=staging-b68fa8a). Floating defaults ('staging'/'latest') are blocked." >&2
+        exit 1
+    fi
+    if [[ "${RELEASE_TAG}" == "latest" || "${RELEASE_TAG}" == "staging" ]]; then
+        echo "[ERROR] Floating RELEASE_TAG '${RELEASE_TAG}' is prohibited for staging. Provide an immutable tag such as 'staging-<release-id>'." >&2
+        exit 1
+    fi
+    if [[ -z "${_EXPLICIT_IMAGE_PREFIX}" && "${IMAGE_PREFIX}" == "scanly" ]]; then
+        IMAGE_PREFIX="scanly-staging"
+    fi
+fi
+
+export IMAGE_PREFIX RELEASE_TAG
+
 COMPOSE_ARGS=(--env-file "${ENV_FILE}" -f "${COMPOSE_FILE}")
 if [[ -n "${COMPOSE_OVERRIDE_FILE}" ]]; then
     COMPOSE_ARGS+=(-f "${COMPOSE_OVERRIDE_FILE}")
@@ -106,6 +138,28 @@ fi
 if [[ -n "${COMPOSE_PROJECT_NAME:-}" ]]; then
     COMPOSE_ARGS=(-p "${COMPOSE_PROJECT_NAME}" "${COMPOSE_ARGS[@]}")
 fi
+
+# Verify rendered Compose image references match IMAGE_PREFIX and RELEASE_TAG before mutating anything
+COMPOSE_RENDERED_IMAGES="$(docker compose "${COMPOSE_ARGS[@]}" config --images 2>&1)" || {
+    echo "[ERROR] Docker Compose configuration validation failed:" >&2
+    echo "${COMPOSE_RENDERED_IMAGES}" >&2
+    exit 1
+}
+for expected_comp in "${API_SERVICE}:api" "${WORKER_SERVICE}:worker" "${WEB_SERVICE}:web"; do
+    svc_name="${expected_comp%%:*}"
+    img_suffix="${expected_comp##*:}"
+    expected_ref="${IMAGE_PREFIX}-${img_suffix}:${RELEASE_TAG}"
+    actual_ref="$(docker compose "${COMPOSE_ARGS[@]}" config 2>/dev/null | awk -v s="${svc_name}" '
+        /^services:/ { in_svc=1; next }
+        in_svc && $0 ~ "^  " s ":$" { target=1; next }
+        target && /^  [a-zA-Z0-9_-]+:/ { target=0 }
+        target && /^    image:/ { print $2; exit }
+    ')"
+    if [[ -n "${actual_ref}" && "${actual_ref}" != "${expected_ref}" ]]; then
+        echo "[ERROR] Image reference mismatch for service '${svc_name}': Compose expects '${actual_ref}', script IMAGE_PREFIX/RELEASE_TAG resolves to '${expected_ref}'." >&2
+        exit 1
+    fi
+done
 
 json_escape() {
     local val="${1:-}"

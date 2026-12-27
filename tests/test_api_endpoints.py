@@ -166,27 +166,45 @@ def test_rbac_feature_gating():
 
 def test_create_checkout_monthly_and_yearly():
     headers = {"Authorization": "Bearer dev-token-testuser-pro"}
-    # Test monthly
-    res_m = client.post(
+    # Legacy Stripe checkout requests are intentionally rejected (PAY-2/PAY-3)
+    res_legacy = client.post(
         "/api/v1/billing/checkout",
         headers=headers,
         json={"plan": "pro", "interval": "month", "provider": "stripe"},
     )
-    assert res_m.status_code == 200
-    data_m = res_m.json()
-    assert "checkout_url" in data_m
-    assert "mock_interval=month" in data_m["checkout_url"]
+    assert res_legacy.status_code in (400, 422)
 
-    # Test yearly
-    res_y = client.post(
-        "/api/v1/billing/checkout",
-        headers=headers,
-        json={"plan": "pro", "interval": "year", "provider": "stripe"},
-    )
-    assert res_y.status_code == 200
-    data_y = res_y.json()
-    assert "checkout_url" in data_y
-    assert "mock_interval=year" in data_y["checkout_url"]
+    from unittest.mock import MagicMock, patch
+    from app.services.payment_providers import get_payment_provider
+
+    free_headers = {"Authorization": "Bearer dev-token-freeuser-free"}
+    mock_rzp_client = MagicMock()
+    mock_rzp_client.subscription.create.return_value = {
+        "id": "sub_test_api_endpoints_1",
+        "short_url": "https://rzp.io/i/test_api_ep",
+    }
+    rzp = get_payment_provider("razorpay")
+
+    with patch.object(rzp, "_client", mock_rzp_client):
+        res_m = client.post(
+            "/api/v1/billing/checkout",
+            headers=free_headers,
+            json={"plan": "pro", "interval": "month", "currency": "inr"},
+        )
+        assert res_m.status_code == 200, res_m.text
+        data_m = res_m.json()
+        assert data_m["provider"] == "razorpay"
+        assert "checkout_url" in data_m
+
+        res_y = client.post(
+            "/api/v1/billing/checkout",
+            headers=free_headers,
+            json={"plan": "pro", "interval": "year", "currency": "inr"},
+        )
+        assert res_y.status_code == 200, res_y.text
+        data_y = res_y.json()
+        assert data_y["provider"] == "razorpay"
+        assert "checkout_url" in data_y
 
     # Test invalid plan
     res_inv = client.post(

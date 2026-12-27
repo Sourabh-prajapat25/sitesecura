@@ -2,8 +2,8 @@
  * SiteSecura - SEO Engine & Structured Data Utilities
  * Phase E4: Dynamic Article Metadata, JSON-LD Schemas, Canonical URLs, and Sanitization
  */
-import { Metadata } from "next";
-import { BlogCategory, BlogPost, BlogPostFAQ, BlogPostSummary, BlogTag } from "@/types";
+import type { Metadata } from "next";
+import type { BlogCategory, BlogPost, BlogPostFAQ, BlogPostSummary, BlogTag } from "@/types";
 
 /**
  * Canonical production domain used as fallback when no site URL override is configured.
@@ -14,35 +14,73 @@ export const SOCIAL_IMAGE_WIDTH = 1200;
 export const SOCIAL_IMAGE_HEIGHT = 630;
 
 /**
- * Centralized registry mapping semantic page presets to static raster PNG assets in
- * `apps/web/public/og/`. Replacing an existing PNG at the mapped path (keeping 1200x630 PNG)
- * automatically updates all routes bound to that preset via `layout.tsx`, `page.tsx`,
- * `buildSocialMetadata`, and `buildArticleMetadata`.
+ * Centralized registry mapping semantic page presets to light-theme OG3 raster PNG assets
+ * in `apps/web/public/og/*-v2.png`. Legacy assets remain intact for safe fallback/rollback.
  */
 export const SOCIAL_OG_IMAGES = {
   default: {
-    path: "/og/sitesecura-og.png",
-    alt: "SiteSecura — Website Security Scanner & Continuous Monitoring",
+    path: "/og/sitesecura-home-v2.png",
+    alt: "SiteSecura — Website Security, Simplified",
+  },
+  home: {
+    path: "/og/sitesecura-home-v2.png",
+    alt: "SiteSecura — Monitor, scan and improve your website security from one platform",
+  },
+  features: {
+    path: "/og/sitesecura-features-v2.png",
+    alt: "SiteSecura Features — SSL/TLS, Security Headers, Monitoring, AI Advisor & PDF Reports",
+  },
+  tools: {
+    path: "/og/sitesecura-tools-v2.png",
+    alt: "SiteSecura Free Security Tools — Practical Website Diagnostic Utilities",
   },
   scanner: {
-    path: "/og/sitesecura-scanner-og.png",
-    alt: "SiteSecura — Deep Security Checks & Diagnostic Tools",
+    path: "/og/sitesecura-scanner-v2.png",
+    alt: "SiteSecura Website Security Scanner — Deterministic Score & Passive Checks",
   },
   monitoring: {
-    path: "/og/sitesecura-monitoring-og.png",
-    alt: "SiteSecura — Continuous Security Monitoring & Drift Alerts",
+    path: "/og/sitesecura-monitoring-v2.png",
+    alt: "SiteSecura Automated Monitoring — Continuous Drift Detection & Alerts",
+  },
+  aiAdvisor: {
+    path: "/og/sitesecura-ai-advisor-v2.png",
+    alt: "SiteSecura AI Security Advisor — Prioritized Findings & Actionable Fixes",
+  },
+  reports: {
+    path: "/og/sitesecura-reports-v2.png",
+    alt: "SiteSecura PDF Security Reports — Structured Executive Posture Insights",
   },
   pricing: {
-    path: "/og/sitesecura-pricing-og.png",
-    alt: "SiteSecura — Website Security Plans for Teams & Agencies",
+    path: "/og/sitesecura-pricing-v2.png",
+    alt: "SiteSecura Pricing — Free, Basic, Pro & Agency Website Security Plans",
+  },
+  partners: {
+    path: "/og/sitesecura-partners-v2.png",
+    alt: "SiteSecura Partner Program — Agency & Security Advisor Partnership",
+  },
+  agency: {
+    path: "/og/sitesecura-agency-v2.png",
+    alt: "SiteSecura Agency Solutions — Multi-Client Website Security Management",
+  },
+  status: {
+    path: "/og/sitesecura-status-v2.png",
+    alt: "SiteSecura System Status — Real-Time Platform Service Readiness",
   },
   blog: {
-    path: "/og/sitesecura-blog-og.png",
-    alt: "SiteSecura Security Journal — Website Security Guides & Research",
+    path: "/og/sitesecura-blog-v2.png",
+    alt: "SiteSecura Security Journal — Guides, Practical Advice & Research",
   },
   docs: {
-    path: "/og/sitesecura-docs-og.png",
-    alt: "SiteSecura Documentation — Security Checks, Architecture & Snippets",
+    path: "/og/sitesecura-docs-v2.png",
+    alt: "SiteSecura Documentation — Security Guides, Scoring Methodology & Configs",
+  },
+  company: {
+    path: "/og/sitesecura-company-v2.png",
+    alt: "About SiteSecura — Making Website Security Easier to Understand",
+  },
+  trust: {
+    path: "/og/sitesecura-trust-v2.png",
+    alt: "SiteSecura Security & Trust — Defensive Safeguards, Policies & Disclosure",
   },
 } as const;
 
@@ -58,7 +96,15 @@ const UNSUPPORTED_SOCIAL_IMAGE_EXTENSIONS = [
   ".htm",
   ".xml",
   ".txt",
+  ".js",
+  ".css",
+  ".json",
 ];
+const MEDIA_PUBLIC_PREFIX = "/api/v1/media/";
+const SAFE_EXTENSIONLESS_MEDIA_RE = /^[a-z0-9/_-]+$/i;
+const STRICT_CONTENT_SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const DYNAMIC_OG_PATH_RE =
+  /^\/og\/(?:blog\/[a-z0-9]+(?:-[a-z0-9]+)*|docs\/[a-z0-9]+(?:-[a-z0-9]+)*\/[a-z0-9]+(?:-[a-z0-9]+)*|resources\/[a-z0-9]+(?:-[a-z0-9]+)*)$/;
 
 /**
  * Returns the normalized site origin URL from environment variables,
@@ -67,57 +113,155 @@ const UNSUPPORTED_SOCIAL_IMAGE_EXTENSIONS = [
  */
 export function getSiteUrl(): string {
   const configured =
-    process.env.NEXT_PUBLIC_SITE_URL ||
-    process.env.NEXT_PUBLIC_APP_URL ||
+    process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
+    process.env.NEXT_PUBLIC_APP_URL?.trim() ||
     (process.env.NODE_ENV === "production" ? PRODUCTION_SITE_URL : "http://localhost:3000");
 
   return configured.replace(/\/+$/, "");
 }
 
+function hasControlCharsOrTraversal(raw: string): boolean {
+  if (/[\u0000-\u001F\u007F]/.test(raw)) return true;
+  if (raw.includes("\\")) return true;
+
+  const variants = [raw];
+  let current = raw;
+  for (let i = 0; i < 2; i++) {
+    try {
+      const decoded = decodeURIComponent(current);
+      if (decoded === current) break;
+      variants.push(decoded);
+      current = decoded;
+    } catch {
+      return true;
+    }
+  }
+
+  for (const variant of variants) {
+    if (variant.includes("\0") || variant.includes("\\")) return true;
+    if (/(?:^|\/)\.\.(?:\/|$)/.test(variant)) return true;
+  }
+  return false;
+}
+
 /**
  * Validates whether a URL uses an allowed web protocol (http, https) or valid relative path.
- * Strictly neutralizes javascript:, data:, vbscript:, file:, and protocol-relative // schemes.
+ * Strictly neutralizes javascript:, data:, vbscript:, file:, blob:, control chars, and protocol-relative // schemes.
  */
 export function isSafeSeoUrl(url?: string | null): boolean {
   if (!url || typeof url !== "string") return false;
-  const trimmed = url.trim().toLowerCase();
+  if (/[\u0000-\u001F\u007F]/.test(url)) return false;
+  const trimmed = url.trim();
+  if (!trimmed || hasControlCharsOrTraversal(trimmed)) return false;
+  const lower = trimmed.toLowerCase();
   if (
-    trimmed.startsWith("javascript:") ||
-    trimmed.startsWith("data:") ||
-    trimmed.startsWith("vbscript:") ||
-    trimmed.startsWith("file:") ||
-    trimmed.startsWith("//")
+    lower.startsWith("javascript:") ||
+    lower.startsWith("data:") ||
+    lower.startsWith("vbscript:") ||
+    lower.startsWith("file:") ||
+    lower.startsWith("blob:") ||
+    lower.startsWith("about:") ||
+    lower.startsWith("//")
   ) {
     return false;
   }
-  return (
-    trimmed.startsWith("http://") ||
-    trimmed.startsWith("https://") ||
-    trimmed.startsWith("/")
-  );
+
+  const isAbsolute = lower.startsWith("http://") || lower.startsWith("https://");
+  if (!isAbsolute && !(trimmed.startsWith("/") && !trimmed.startsWith("//"))) {
+    return false;
+  }
+
+  try {
+    const parsed = isAbsolute
+      ? new URL(trimmed)
+      : new URL(trimmed, PRODUCTION_SITE_URL);
+    if (parsed.username || parsed.password) return false;
+    if (/^https?:\/\/https?:\/\//i.test(trimmed) || /https?:/i.test(parsed.pathname)) {
+      return false;
+    }
+    return Boolean(parsed.hostname);
+  } catch {
+    return false;
+  }
 }
 
 /**
  * Checks whether a candidate URL points to a social-crawler-compatible raster image.
- * Explicitly rejects SVG/ICO/document paths so vector assets are never emitted as og:image.
+ * Accepts verified raster extensions (.png, .jpg, .jpeg, .webp, .gif) and strictly-scoped
+ * same-origin / canonical `/api/v1/media/...` extensionless CMS media URLs.
+ * Rejects SVG/ICO/document paths, arbitrary external extensionless URLs, traversal sequences,
+ * insecure non-local HTTP URLs, and malformed or spoofed URLs.
  */
 export function isRasterSocialImageUrl(url?: string | null): boolean {
   if (!isSafeSeoUrl(url)) return false;
   const trimmed = url!.trim();
-  const cleanPath = trimmed.split("#")[0].split("?")[0].toLowerCase();
+  if (/\s/.test(trimmed) || hasControlCharsOrTraversal(trimmed)) return false;
+
+  const siteUrl = getSiteUrl();
+  const isAbsolute = /^https?:\/\//i.test(trimmed);
+  let parsed: URL;
+  try {
+    parsed = isAbsolute ? new URL(trimmed) : new URL(trimmed, siteUrl);
+  } catch {
+    return false;
+  }
+
+  // Reject embedded credentials or nested double-origin URLs
+  if (parsed.username || parsed.password) return false;
+  if (/^https?:\/\/https?:\/\//i.test(trimmed) || /https?:/i.test(parsed.pathname)) {
+    return false;
+  }
+
+  const hostname = parsed.hostname.toLowerCase();
+  if (!hostname) return false;
+
+  const isLocalOriginHost = hostname === "localhost" || hostname === "127.0.0.1";
+  const allowLocalHttp = siteUrl.toLowerCase().startsWith("http://") && isLocalOriginHost;
+  if (parsed.protocol === "http:" && !allowLocalHttp) {
+    return false;
+  }
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+    return false;
+  }
+
+  const pathname = parsed.pathname;
+  const cleanPath = pathname.toLowerCase();
   if (!cleanPath || cleanPath === "/") return false;
+  if (hasControlCharsOrTraversal(pathname)) return false;
+
+  const segments = cleanPath.split("/").filter(Boolean);
+  if (segments.length === 0) return false;
+  const lastSegment = segments[segments.length - 1];
 
   if (UNSUPPORTED_SOCIAL_IMAGE_EXTENSIONS.some((ext) => cleanPath.endsWith(ext))) {
     return false;
   }
 
-  if (RASTER_SOCIAL_IMAGE_EXTENSIONS.some((ext) => cleanPath.endsWith(ext))) {
-    return true;
+  const matchedRasterExt = RASTER_SOCIAL_IMAGE_EXTENSIONS.find((ext) => cleanPath.endsWith(ext));
+  if (matchedRasterExt) {
+    return lastSegment.length > matchedRasterExt.length;
   }
 
-  // Extensionless public media endpoints (e.g. /api/v1/media/<id>)
-  const lastSegment = cleanPath.split("/").filter(Boolean).pop() || "";
-  return !lastSegment.includes(".");
+  // Extensionless URLs are strictly restricted to SiteSecura same-origin / canonical CMS media paths
+  // or validated OG4 dynamic social-image routes (`/og/blog/...`, `/og/docs/.../...`, `/og/resources/...`).
+  if (!lastSegment.includes(".")) {
+    if (parsed.search || parsed.hash) return false;
+    if (isAbsolute && !isSameOriginOrCanonical(trimmed, siteUrl)) return false;
+
+    if (DYNAMIC_OG_PATH_RE.test(cleanPath)) {
+      return cleanPath === pathname.toLowerCase();
+    }
+
+    if (!cleanPath.startsWith(MEDIA_PUBLIC_PREFIX)) return false;
+
+    const mediaSubpath = pathname.slice(MEDIA_PUBLIC_PREFIX.length);
+    if (!mediaSubpath || mediaSubpath.includes("//") || mediaSubpath.startsWith("/") || mediaSubpath.endsWith("/")) {
+      return false;
+    }
+    return SAFE_EXTENSIONLESS_MEDIA_RE.test(mediaSubpath);
+  }
+
+  return false;
 }
 
 function inferSocialImageMimeType(imageUrl: string): string | undefined {
@@ -126,6 +270,12 @@ function inferSocialImageMimeType(imageUrl: string): string | undefined {
   if (cleanPath.endsWith(".jpg") || cleanPath.endsWith(".jpeg")) return "image/jpeg";
   if (cleanPath.endsWith(".webp")) return "image/webp";
   if (cleanPath.endsWith(".gif")) return "image/gif";
+  try {
+    const pathname = cleanPath.startsWith("http") ? new URL(cleanPath).pathname.toLowerCase() : cleanPath;
+    if (DYNAMIC_OG_PATH_RE.test(pathname)) return "image/png";
+  } catch {
+    // Ignore parse errors
+  }
   return undefined;
 }
 
@@ -193,13 +343,29 @@ export interface SocialMetadataInput {
   modifiedTime?: string;
 }
 
+function normalizeCanonicalRoutePath(rawPath: string): string {
+  const trimmed = (rawPath || "").trim();
+  if (!trimmed || trimmed === "/") return "";
+  if (/^https?:\/\//i.test(trimmed)) {
+    try {
+      const parsed = new URL(trimmed);
+      const pathAndQuery = `${parsed.pathname === "/" ? "" : parsed.pathname}${parsed.search}`;
+      return pathAndQuery.replace(/\/+$/, "");
+    } catch {
+      return "";
+    }
+  }
+  const withSlash = trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
+  return withSlash.length > 1 ? withSlash.replace(/\/+$/, "") : "";
+}
+
 /**
  * Builds consistent Next.js Metadata including canonical URL, Open Graph, and Twitter Card tags
  * with guaranteed raster 1200x630 PNG preview image fallback.
  */
 export function buildSocialMetadata(input: SocialMetadataInput): Metadata {
   const siteUrl = getSiteUrl();
-  const normalizedPath = input.path === "/" ? "" : (input.path.startsWith("/") ? input.path : `/${input.path}`);
+  const normalizedPath = normalizeCanonicalRoutePath(input.path);
   const canonicalUrl = `${siteUrl}${normalizedPath}`;
   const ogTitle = input.ogTitle || input.title;
   const ogDescription = input.ogDescription || input.description;
@@ -400,10 +566,26 @@ export function buildArticleMetadata(post: BlogPost): Metadata {
   }
 
   // 4. Representative Image Precedence (OG & Twitter)
+  // 1) Valid explicit post.og_image
+  // 2) Valid post.featured_media.public_url
+  // 3) Valid post.featured_image
+  // 4) Dynamic content-specific OG4 endpoint (`/og/blog/<slug>`) for valid published articles
+  // 5) Static `sitesecura-blog-v2.png` fallback inside resolveSocialImage()
   let rawCandidate: string | null = null;
   let imageWidth: number | undefined;
   let imageHeight: number | undefined;
   let imageAlt: string | undefined;
+
+  const isPublishedArticle =
+    (!post.status || post.status.toLowerCase() === "published") &&
+    post.is_published !== false;
+  const cleanSlug = (post.slug || "").trim();
+  const dynamicBlogOgPath =
+    isPublishedArticle &&
+    cleanSlug.length <= 180 &&
+    STRICT_CONTENT_SLUG_RE.test(cleanSlug)
+      ? `/og/blog/${cleanSlug}`
+      : null;
 
   if (post.og_image && isRasterSocialImageUrl(post.og_image)) {
     rawCandidate = post.og_image;
@@ -414,6 +596,11 @@ export function buildArticleMetadata(post: BlogPost): Metadata {
     imageAlt = post.featured_media.alt_text || post.title;
   } else if (post.featured_image && isRasterSocialImageUrl(post.featured_image)) {
     rawCandidate = post.featured_image;
+  } else if (dynamicBlogOgPath && isRasterSocialImageUrl(dynamicBlogOgPath)) {
+    rawCandidate = dynamicBlogOgPath;
+    imageWidth = SOCIAL_IMAGE_WIDTH;
+    imageHeight = SOCIAL_IMAGE_HEIGHT;
+    imageAlt = rawTitle;
   }
 
   const resolvedImage = resolveSocialImage(rawCandidate, "blog", {
@@ -448,7 +635,7 @@ export function buildArticleMetadata(post: BlogPost): Metadata {
     openGraph: {
       title: fullTitle,
       description,
-      url: postUrl,
+      url: canonicalUrl,
       siteName: "SiteSecura",
       locale: "en_US",
       type: "article",
@@ -491,11 +678,23 @@ export function buildArticleJsonLd(post: BlogPost): Record<string, any> {
       ? post.excerpt.trim()
       : deriveMetaDescription(post.content);
 
+  const isPublishedArticle =
+    (!post.status || post.status.toLowerCase() === "published") &&
+    post.is_published !== false;
+  const cleanSlug = (post.slug || "").trim();
+  const dynamicBlogOgPath =
+    isPublishedArticle &&
+    cleanSlug.length <= 180 &&
+    STRICT_CONTENT_SLUG_RE.test(cleanSlug)
+      ? `/og/blog/${cleanSlug}`
+      : null;
+
   const rawImageUrl = [
     post.featured_media?.optimized_url,
     post.featured_media?.public_url,
     post.featured_image,
     post.og_image,
+    dynamicBlogOgPath,
   ].find((candidate) => isRasterSocialImageUrl(candidate));
   const resolvedArticleImage = resolveSocialImage(rawImageUrl, "blog", { alt: headline });
 
@@ -508,15 +707,19 @@ export function buildArticleJsonLd(post: BlogPost): Record<string, any> {
       ? post.reading_time_minutes
       : Math.max(1, Math.ceil(computedWordCount / 220));
 
-  const authorEntity: Record<string, any> = post.author?.name
+  const rawAuthorName = post.author?.name?.trim();
+  const isOrganizationAuthor =
+    !rawAuthorName || /^sitesecura\b/i.test(rawAuthorName);
+
+  const authorEntity: Record<string, any> = isOrganizationAuthor
     ? {
-        "@type": "Person",
-        name: post.author.name,
+        "@type": "Organization",
+        name: rawAuthorName || "SiteSecura Security Engineering",
+        url: siteUrl,
       }
     : {
-        "@type": "Organization",
-        name: "SiteSecura Security Engineering",
-        url: siteUrl,
+        "@type": "Person",
+        name: rawAuthorName,
       };
 
   const schema: Record<string, any> = {

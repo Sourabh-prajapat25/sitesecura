@@ -39,6 +39,7 @@ interface BillingFailureViewProps {
   hasActivePaidSubscription?: boolean;
   onRetryVerification?: () => void;
   retryHref?: string;
+  errorMessage?: string | null;
 }
 
 const SCENARIO_COPY: Record<
@@ -101,6 +102,7 @@ export function BillingFailureView({
   hasActivePaidSubscription = false,
   onRetryVerification,
   retryHref = "/pricing",
+  errorMessage,
 }: BillingFailureViewProps) {
   const copy = SCENARIO_COPY[scenario] || SCENARIO_COPY.unverified;
   const providerLabel = provider ? formatProviderDisplayName(provider) : null;
@@ -161,6 +163,16 @@ export function BillingFailureView({
             {copy.description}
           </p>
         </div>
+
+        {errorMessage && (
+          <div
+            role="alert"
+            className="rounded-xl bg-red-500/10 border border-red-500/30 p-3.5 text-left text-xs text-red-200 flex items-start gap-2.5"
+          >
+            <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" aria-hidden="true" />
+            <span>{errorMessage}</span>
+          </div>
+        )}
 
         {(verifiedPlan || providerLabel) && (
           <div className="rounded-xl bg-slate-950/70 border border-slate-800 p-3.5 text-left text-xs space-y-1.5">

@@ -328,8 +328,8 @@ export function DashboardShowcase() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Light Section Heading */}
         <div className="max-w-3xl mx-auto text-center space-y-4 mb-10 sm:mb-14">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#EAF2FF] text-[#0866E9] text-xs font-bold border border-[#DCE7F5]">
-            <Activity className="w-3.5 h-3.5 text-[#0866E9]" aria-hidden="true" />
+          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#EAF2FF] text-[#0652BD] text-xs font-bold border border-[#DCE7F5]">
+            <Activity className="w-3.5 h-3.5 text-[#0652BD]" aria-hidden="true" />
             <span>Product Showcase</span>
           </div>
           <h2
@@ -343,11 +343,25 @@ export function DashboardShowcase() {
           </p>
         </div>
 
-        {/* Restored Deep-Navy Dark Cybersecurity Dashboard Illustration */}
-        <div className="dashboard-showcase-dark rounded-3xl border shadow-[0_24px_60px_-18px_rgba(8,20,38,0.42)] overflow-hidden text-[#CBD5E1]">
-          {/* Top Dark Toolbar: Sample Domain, Demo Disclosure & Monitoring Status */}
+        {/* Restored Deep-Navy Dark Cybersecurity Dashboard Illustration with Subtle Ambient Illumination */}
+        <div className="relative">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -inset-4 sm:-inset-6 rounded-[36px] bg-gradient-to-b from-[#0866E9]/[0.08] via-[#38BDF8]/[0.05] to-transparent blur-2xl"
+          />
+          <div className="relative dashboard-showcase-dark rounded-3xl border shadow-[0_30px_70px_-20px_rgba(8,20,38,0.48)] ring-1 ring-[#38BDF8]/15 overflow-hidden text-[#CBD5E1]">
+          <div
+            aria-hidden="true"
+            className="h-[2px] w-full bg-gradient-to-r from-transparent via-[#38BDF8]/45 to-transparent"
+          />
+          {/* Top Dark Toolbar: Window Dots, Sample Domain, Demo Disclosure & Monitoring Status */}
           <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 px-4 sm:px-6 py-3.5 bg-[#0D1B30] border-b border-[#263B56]">
-            <div className="flex items-center gap-2.5 min-w-0">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="hidden sm:flex items-center gap-1.5 shrink-0" aria-hidden="true">
+                <span className="w-2.5 h-2.5 rounded-full bg-rose-400/75" />
+                <span className="w-2.5 h-2.5 rounded-full bg-amber-400/75" />
+                <span className="w-2.5 h-2.5 rounded-full bg-emerald-400/75" />
+              </div>
               <div className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#12243B] border border-[#263B56] text-[11px] sm:text-xs font-mono text-[#F8FAFC] min-w-0 truncate">
                 <Lock className="w-3.5 h-3.5 text-[#22C55E] shrink-0" aria-hidden="true" />
                 <span className="truncate">https://sample-app.com</span>
@@ -478,25 +492,25 @@ export function DashboardShowcase() {
 
                   {/* 4 Summary Stat Metric Tiles */}
                   <div className="lg:col-span-7 grid grid-cols-2 sm:grid-cols-4 gap-3">
-                    <div className="p-3.5 sm:p-4 rounded-xl bg-[#12243B] border border-[#263B56] space-y-1">
+                    <div className="p-3.5 sm:p-4 rounded-xl bg-[#12243B] border border-[#263B56] border-t-2 border-t-[#3B82F6]/70 space-y-1">
                       <span className="text-xs text-[#94A3B8] font-medium block">Total Checks</span>
                       <span className="text-2xl font-black text-[#F8FAFC] block">24</span>
                       <span className="text-[11px] text-[#CBD5E1] block">Full web perimeter</span>
                     </div>
 
-                    <div className="p-3.5 sm:p-4 rounded-xl bg-[#12243B] border border-[#263B56] space-y-1">
+                    <div className="p-3.5 sm:p-4 rounded-xl bg-[#12243B] border border-[#263B56] border-t-2 border-t-[#22C55E]/70 space-y-1">
                       <span className="text-xs text-[#94A3B8] font-medium block">Passing</span>
                       <span className="text-2xl font-black text-[#4ADE80] block">19</span>
                       <span className="text-[11px] text-[#86EFAC] block">Verified compliant</span>
                     </div>
 
-                    <div className="p-3.5 sm:p-4 rounded-xl bg-[#12243B] border border-[#263B56] space-y-1">
+                    <div className="p-3.5 sm:p-4 rounded-xl bg-[#12243B] border border-[#263B56] border-t-2 border-t-[#F59E0B]/70 space-y-1">
                       <span className="text-xs text-[#94A3B8] font-medium block">Warnings</span>
                       <span className="text-2xl font-black text-[#F59E0B] block">3</span>
                       <span className="text-[11px] text-[#FCD34D] block">Configuration gaps</span>
                     </div>
 
-                    <div className="p-3.5 sm:p-4 rounded-xl bg-[#12243B] border border-[#263B56] space-y-1">
+                    <div className="p-3.5 sm:p-4 rounded-xl bg-[#12243B] border border-[#263B56] border-t-2 border-t-[#EF4444]/70 space-y-1">
                       <span className="text-xs text-[#94A3B8] font-medium block">Critical Findings</span>
                       <span className="text-2xl font-black text-[#F87171] block">2</span>
                       <span className="text-[11px] text-[#FCA5A5] block">Priority fixes</span>
@@ -506,7 +520,7 @@ export function DashboardShowcase() {
               </div>
 
               {/* Interactive Filter Pills */}
-              <div className="px-5 sm:px-6 py-3.5 bg-[#0D1B30] border-b border-[#263B56] flex items-center gap-2 overflow-x-auto scrollbar-none">
+              <div className="px-4 sm:px-6 py-3.5 bg-[#0D1B30] border-b border-[#263B56] flex flex-wrap items-center gap-2">
                 <span className="text-xs text-[#94A3B8] font-bold uppercase tracking-wider shrink-0 mr-1 hidden sm:inline">
                   Filter Area:
                 </span>
@@ -523,7 +537,7 @@ export function DashboardShowcase() {
                       type="button"
                       onClick={() => setActiveCategory(cat.id)}
                       aria-pressed={isActive}
-                      className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all duration-150 flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6] ${
+                      className={`min-h-[40px] sm:min-h-[38px] px-3 sm:px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all duration-150 flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6] ${
                         isActive
                           ? "bg-[#2563EB] text-white shadow-sm shadow-[#2563EB]/30 border border-[#3B82F6]"
                           : "bg-[#12243B] text-[#CBD5E1] hover:text-[#F8FAFC] hover:bg-[#182D48] border border-[#263B56]"
@@ -644,11 +658,12 @@ export function DashboardShowcase() {
             </div>
           </div>
 
-          {/* Bottom Disclaimer Bar */}
-          <div className="px-6 py-3 bg-[#0D1B30] border-t border-[#263B56] text-center">
-            <p className="text-xs text-[#94A3B8]">
-              Demonstration model simulating SiteSecura customer dashboard. No external network requests are executed.
-            </p>
+            {/* Bottom Disclaimer Bar */}
+            <div className="px-6 py-3 bg-[#0D1B30] border-t border-[#263B56] text-center">
+              <p className="text-xs text-[#94A3B8]">
+                Demonstration model simulating SiteSecura customer dashboard. No external network requests are executed.
+              </p>
+            </div>
           </div>
         </div>
       </div>

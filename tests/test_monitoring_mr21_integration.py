@@ -75,13 +75,32 @@ def _run_alembic(sync_url: str, async_url: str, *args: str):
     return res
 
 
-def _reset_schema_and_upgrade_to_016(engine, sync_url: str, async_url: str):
+def _reset_schema_and_upgrade_to_revision(engine, sync_url: str, async_url: str, revision: str):
     with engine.begin() as conn:
         conn.execute(text("DROP SCHEMA public CASCADE; CREATE SCHEMA public;"))
         # Widen version_num before running chain because pre-existing 014 is 36 chars (> default 32)
         conn.execute(text("CREATE TABLE alembic_version (version_num VARCHAR(128) NOT NULL PRIMARY KEY);"))
-    _run_alembic(sync_url, async_url, "upgrade", "016_monitoring_reliability")
+    _run_alembic(sync_url, async_url, "upgrade", revision)
     return (sync_url, async_url)
+
+
+def _reset_schema_and_upgrade_to_016(engine, sync_url: str, async_url: str):
+    return _reset_schema_and_upgrade_to_revision(engine, sync_url, async_url, "016_monitoring_reliability")
+
+
+def _reset_schema_and_upgrade_to_head(engine, sync_url: str, async_url: str):
+    return _reset_schema_and_upgrade_to_revision(engine, sync_url, async_url, "head")
+
+
+def _current_alembic_head() -> str:
+    from alembic.config import Config
+    from alembic.script import ScriptDirectory
+
+    repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+    cfg = Config(os.path.join(repo_root, "apps", "api", "alembic.ini"))
+    head = ScriptDirectory.from_config(cfg).get_current_head()
+    assert head is not None
+    return head
 
 
 def _get_pg_urls():
@@ -131,10 +150,48 @@ def test_phase3_migration_017_all_legacy_scenarios_on_postgres():
     cfg = _reset_schema_and_upgrade_to_016(engine, sync_url, async_url)
     SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
 
+    from sqlalchemy import Boolean, Column, DateTime, MetaData, String, Table, Uuid, Integer, select as sa_select
     from app.models.user import User, Organization, OrganizationMember
-    from app.models.billing import Subscription
     from app.models.website import Website, Monitoring
     from app.models.scan import Scan, ScanCheck
+
+    # Historical 016/017 Core table definitions matching revisions prior to 019 (last_webhook_event_at)
+    # and 021 (availability_status, consecutive_down_count) so legacy migration compatibility is
+    # verified without relying on later ORM columns.
+    legacy_meta = MetaData()
+    legacy_subscriptions = Table(
+        "subscriptions",
+        legacy_meta,
+        Column("id", Uuid(as_uuid=True), primary_key=True),
+        Column("organization_id", Uuid(as_uuid=True), nullable=False),
+        Column("plan", String, nullable=False),
+        Column("status", String, nullable=False),
+        Column("provider", String, nullable=False),
+        Column("currency", String, nullable=False),
+        Column("billing_interval", String, nullable=False),
+        Column("cancel_at_period_end", Boolean, nullable=False),
+    )
+    legacy_websites = Table(
+        "websites",
+        legacy_meta,
+        Column("id", Uuid(as_uuid=True), primary_key=True),
+        Column("monitoring_enabled", Boolean, nullable=False),
+        Column("monitoring_frequency", String, nullable=True),
+    )
+    legacy_monitoring = Table(
+        "monitoring",
+        legacy_meta,
+        Column("id", Uuid(as_uuid=True), primary_key=True),
+        Column("website_id", Uuid(as_uuid=True), nullable=False),
+        Column("organization_id", Uuid(as_uuid=True), nullable=True),
+        Column("enabled", Boolean, nullable=False),
+        Column("frequency", String, nullable=False),
+        Column("status", String, nullable=False),
+        Column("execution_state", String, nullable=False),
+        Column("next_run_at", DateTime(timezone=True), nullable=True),
+        Column("last_error", String, nullable=True),
+        Column("retry_count", Integer, nullable=True),
+    )
 
     now = datetime.now(timezone.utc)
 
@@ -154,10 +211,24 @@ def test_phase3_migration_017_all_legacy_scenarios_on_postgres():
             OrganizationMember(id=uuid.uuid4(), organization_id=org_pro.id, user_id=u1.id, role="owner"),
             OrganizationMember(id=uuid.uuid4(), organization_id=org_basic.id, user_id=u2.id, role="owner"),
             OrganizationMember(id=uuid.uuid4(), organization_id=org_inactive.id, user_id=u3.id, role="owner"),
-            Subscription(id=uuid.uuid4(), organization_id=org_pro.id, plan="pro", status="active"),
-            Subscription(id=uuid.uuid4(), organization_id=org_basic.id, plan="basic", status="active"),
-            Subscription(id=uuid.uuid4(), organization_id=org_inactive.id, plan="pro", status="canceled"),
         ])
+        db.execute(
+            legacy_subscriptions.insert(),
+            [
+                {
+                    "id": uuid.uuid4(), "organization_id": org_pro.id, "plan": "pro", "status": "active",
+                    "provider": "none", "currency": "inr", "billing_interval": "month", "cancel_at_period_end": False,
+                },
+                {
+                    "id": uuid.uuid4(), "organization_id": org_basic.id, "plan": "basic", "status": "active",
+                    "provider": "none", "currency": "inr", "billing_interval": "month", "cancel_at_period_end": False,
+                },
+                {
+                    "id": uuid.uuid4(), "organization_id": org_inactive.id, "plan": "pro", "status": "canceled",
+                    "provider": "none", "currency": "inr", "billing_interval": "month", "cancel_at_period_end": False,
+                },
+            ],
+        )
 
         # 1. Website enabled, NO Monitoring row (org_pro)
         w_missing = Website(
@@ -208,35 +279,39 @@ def test_phase3_migration_017_all_legacy_scenarios_on_postgres():
         db.flush()
 
         existing_next = now + timedelta(days=4)
-        m_valid = Monitoring(
-            id=uuid.uuid4(), website_id=w_valid.id, organization_id=org_pro.id, enabled=True,
-            frequency="weekly", status="active", execution_state="idle", next_run_at=existing_next
+        db.execute(
+            legacy_monitoring.insert(),
+            [
+                {
+                    "id": uuid.uuid4(), "website_id": w_valid.id, "organization_id": org_pro.id, "enabled": True,
+                    "frequency": "weekly", "status": "active", "execution_state": "idle", "next_run_at": existing_next,
+                },
+                {
+                    "id": uuid.uuid4(), "website_id": w_null_org.id, "organization_id": None, "enabled": True,
+                    "frequency": "weekly", "status": "active", "execution_state": "idle", "next_run_at": None,
+                },
+                {
+                    "id": uuid.uuid4(), "website_id": w_conflict_org.id, "organization_id": org_inactive.id, "enabled": True,
+                    "frequency": "weekly", "status": "error", "execution_state": "idle", "next_run_at": None,
+                },
+                {
+                    "id": uuid.uuid4(), "website_id": w_user_off.id, "organization_id": org_pro.id, "enabled": False,
+                    "frequency": "weekly", "status": "paused", "execution_state": "idle", "next_run_at": None,
+                },
+                {
+                    "id": uuid.uuid4(), "website_id": w_legacy_off.id, "organization_id": org_pro.id, "enabled": True,
+                    "frequency": "weekly", "status": "active", "execution_state": "idle", "next_run_at": now + timedelta(days=2),
+                },
+                {
+                    "id": uuid.uuid4(), "website_id": w_basic_daily.id, "organization_id": org_basic.id, "enabled": True,
+                    "frequency": "daily", "status": "active", "execution_state": "idle", "next_run_at": now + timedelta(hours=12),
+                },
+                {
+                    "id": uuid.uuid4(), "website_id": w_bad_freq.id, "organization_id": org_pro.id, "enabled": True,
+                    "frequency": "hourly", "status": "active", "execution_state": "idle", "next_run_at": None,
+                },
+            ],
         )
-        m_null_org = Monitoring(
-            id=uuid.uuid4(), website_id=w_null_org.id, organization_id=None, enabled=True,
-            frequency="weekly", status="active", execution_state="idle", next_run_at=None
-        )
-        m_conflict = Monitoring(
-            id=uuid.uuid4(), website_id=w_conflict_org.id, organization_id=org_inactive.id, enabled=True,
-            frequency="weekly", status="error", execution_state="idle", next_run_at=None
-        )
-        m_user_off = Monitoring(
-            id=uuid.uuid4(), website_id=w_user_off.id, organization_id=org_pro.id, enabled=False,
-            frequency="weekly", status="paused", execution_state="idle", next_run_at=None
-        )
-        m_legacy_off = Monitoring(
-            id=uuid.uuid4(), website_id=w_legacy_off.id, organization_id=org_pro.id, enabled=True,
-            frequency="weekly", status="active", execution_state="idle", next_run_at=now + timedelta(days=2)
-        )
-        m_basic = Monitoring(
-            id=uuid.uuid4(), website_id=w_basic_daily.id, organization_id=org_basic.id, enabled=True,
-            frequency="daily", status="active", execution_state="idle", next_run_at=now + timedelta(hours=12)
-        )
-        m_bad_freq = Monitoring(
-            id=uuid.uuid4(), website_id=w_bad_freq.id, organization_id=org_pro.id, enabled=True,
-            frequency="hourly", status="active", execution_state="idle", next_run_at=None
-        )
-        db.add_all([m_valid, m_null_org, m_conflict, m_user_off, m_legacy_off, m_basic, m_bad_freq])
 
         # Existing historical scan & check that MUST remain untouched
         hist_scan = Scan(
@@ -252,7 +327,7 @@ def test_phase3_migration_017_all_legacy_scenarios_on_postgres():
             status="pass", severity="info", score_impact=0, title="Valid TLS", summary="OK",
         )
         db.add(hist_check)
-        db.commit()
+        db.flush()
 
         ids = {
             "org_pro": org_pro.id, "org_basic": org_basic.id, "org_inactive": org_inactive.id,
@@ -262,6 +337,7 @@ def test_phase3_migration_017_all_legacy_scenarios_on_postgres():
             "w_basic": w_basic_daily.id, "w_bad_freq": w_bad_freq.id,
             "hist_scan": hist_scan.id, "hist_check": hist_check.id,
         }
+        db.commit()
 
     # Execute Alembic upgrade to 017
     _run_alembic(*cfg, "upgrade", "017_repair_orphaned_monitoring")
@@ -273,52 +349,52 @@ def test_phase3_migration_017_all_legacy_scenarios_on_postgres():
 
     with SessionLocal() as db:
         # 1. Missing Monitoring created cleanly & staggered in future
-        m_miss = db.execute(select(Monitoring).where(Monitoring.website_id == ids["w_missing"])).scalars().all()
+        m_miss = db.execute(sa_select(legacy_monitoring).where(legacy_monitoring.c.website_id == ids["w_missing"])).mappings().all()
         assert len(m_miss) == 1
-        assert m_miss[0].organization_id == ids["org_pro"]
-        assert m_miss[0].enabled is True
-        assert m_miss[0].frequency == "daily"
-        assert m_miss[0].next_run_at >= datetime.now(timezone.utc) + timedelta(minutes=4)
+        assert m_miss[0]["organization_id"] == ids["org_pro"]
+        assert m_miss[0]["enabled"] is True
+        assert m_miss[0]["frequency"] == "daily"
+        assert m_miss[0]["next_run_at"] >= datetime.now(timezone.utc) + timedelta(minutes=4)
 
         # 2. Valid row preserved cleanly
-        m_val = db.execute(select(Monitoring).where(Monitoring.website_id == ids["w_valid"])).scalar_one()
-        assert abs((m_val.next_run_at - existing_next).total_seconds()) < 1
+        m_val = db.execute(sa_select(legacy_monitoring).where(legacy_monitoring.c.website_id == ids["w_valid"])).mappings().one()
+        assert abs((m_val["next_run_at"] - existing_next).total_seconds()) < 1
 
         # 3. NULL org_id backfilled from Website
-        m_no = db.execute(select(Monitoring).where(Monitoring.website_id == ids["w_null_org"])).scalar_one()
-        assert m_no.organization_id == ids["org_pro"]
-        assert m_no.next_run_at is not None
+        m_no = db.execute(sa_select(legacy_monitoring).where(legacy_monitoring.c.website_id == ids["w_null_org"])).mappings().one()
+        assert m_no["organization_id"] == ids["org_pro"]
+        assert m_no["next_run_at"] is not None
 
         # 4. Conflicting org_id corrected from Website & 'error' -> 'failing'
-        m_conf = db.execute(select(Monitoring).where(Monitoring.website_id == ids["w_conflict"])).scalar_one()
-        assert m_conf.organization_id == ids["org_pro"]
-        assert m_conf.status == "failing"
+        m_conf = db.execute(sa_select(legacy_monitoring).where(legacy_monitoring.c.website_id == ids["w_conflict"])).mappings().one()
+        assert m_conf["organization_id"] == ids["org_pro"]
+        assert m_conf["status"] == "failing"
 
         # 5. Inactive subscription website NOT enabled
-        s_inact = db.execute(select(Website).where(Website.id == ids["w_inactive"])).scalar_one()
-        m_inact = db.execute(select(Monitoring).where(Monitoring.website_id == ids["w_inactive"])).scalar_one_or_none()
-        assert s_inact.monitoring_enabled is False
+        s_inact = db.execute(sa_select(legacy_websites).where(legacy_websites.c.id == ids["w_inactive"])).mappings().one()
+        m_inact = db.execute(sa_select(legacy_monitoring).where(legacy_monitoring.c.website_id == ids["w_inactive"])).mappings().one_or_none()
+        assert s_inact["monitoring_enabled"] is False
         assert m_inact is None
 
         # 6a & 6b. Owner-disabled and legacy-disabled remain disabled
         for key in ("w_user_off", "w_legacy_off"):
-            s_off = db.execute(select(Website).where(Website.id == ids[key])).scalar_one()
-            m_off = db.execute(select(Monitoring).where(Monitoring.website_id == ids[key])).scalar_one()
-            assert s_off.monitoring_enabled is False
-            assert m_off.enabled is False
-            assert m_off.status == "paused"
+            s_off = db.execute(sa_select(legacy_websites).where(legacy_websites.c.id == ids[key])).mappings().one()
+            m_off = db.execute(sa_select(legacy_monitoring).where(legacy_monitoring.c.website_id == ids[key])).mappings().one()
+            assert s_off["monitoring_enabled"] is False
+            assert m_off["enabled"] is False
+            assert m_off["status"] == "paused"
 
         # 7. Basic daily clamped to weekly
-        m_bas = db.execute(select(Monitoring).where(Monitoring.website_id == ids["w_basic"])).scalar_one()
-        s_bas = db.execute(select(Website).where(Website.id == ids["w_basic"])).scalar_one()
-        assert m_bas.frequency == "weekly"
-        assert s_bas.monitoring_frequency == "weekly"
+        m_bas = db.execute(sa_select(legacy_monitoring).where(legacy_monitoring.c.website_id == ids["w_basic"])).mappings().one()
+        s_bas = db.execute(sa_select(legacy_websites).where(legacy_websites.c.id == ids["w_basic"])).mappings().one()
+        assert m_bas["frequency"] == "weekly"
+        assert s_bas["monitoring_frequency"] == "weekly"
 
         # 8. Invalid frequency normalized to weekly
-        m_bf = db.execute(select(Monitoring).where(Monitoring.website_id == ids["w_bad_freq"])).scalar_one()
-        s_bf = db.execute(select(Website).where(Website.id == ids["w_bad_freq"])).scalar_one()
-        assert m_bf.frequency == "weekly"
-        assert s_bf.monitoring_frequency == "weekly"
+        m_bf = db.execute(sa_select(legacy_monitoring).where(legacy_monitoring.c.website_id == ids["w_bad_freq"])).mappings().one()
+        s_bf = db.execute(sa_select(legacy_websites).where(legacy_websites.c.id == ids["w_bad_freq"])).mappings().one()
+        assert m_bf["frequency"] == "weekly"
+        assert s_bf["monitoring_frequency"] == "weekly"
 
         # 9. Historical scan & check untouched
         s_hist = db.execute(select(Scan).where(Scan.id == ids["hist_scan"])).scalar_one()
@@ -327,8 +403,8 @@ def test_phase3_migration_017_all_legacy_scenarios_on_postgres():
         assert c_hist.name == "TLS Check"
 
         # Staggered times: ensure missing-mon was staggered (> now+3m); invalid freq/null-org/conflict-org also staggered
-        assert m_miss[0].next_run_at >= datetime.now(timezone.utc) + timedelta(minutes=3)
-        staggered_times = [m_miss[0].next_run_at, m_no.next_run_at, m_conf.next_run_at, m_bf.next_run_at]
+        assert m_miss[0]["next_run_at"] >= datetime.now(timezone.utc) + timedelta(minutes=3)
+        staggered_times = [m_miss[0]["next_run_at"], m_no["next_run_at"], m_conf["next_run_at"], m_bf["next_run_at"]]
         assert len({t.isoformat() for t in staggered_times}) == 4
 
     # Safe downgrade + re-upgrade verification (plus second idempotent upgrade)
@@ -349,8 +425,7 @@ def test_phase4_postgres_skip_locked_lock_contention_and_rollback():
     sync_url, async_url = _get_pg_urls()
     redis_url = os.environ["TEST_REDIS_URL"]
     engine, SessionLocal, async_engine, _, _ = _bind_app_to_isolated_services(sync_url, async_url, redis_url)
-    cfg = _reset_schema_and_upgrade_to_016(engine, sync_url, async_url)
-    _run_alembic(*cfg, "upgrade", "017_repair_orphaned_monitoring")
+    _reset_schema_and_upgrade_to_head(engine, sync_url, async_url)
 
     from app.models.user import User, Organization
     from app.models.billing import Subscription
@@ -419,8 +494,7 @@ def test_phase5_6_8_live_redis_celery_worker_e2e_and_admin_health():
     engine, SessionLocal, _, AsyncSessionLocal, celery_app = _bind_app_to_isolated_services(
         sync_url, async_url, redis_url
     )
-    cfg = _reset_schema_and_upgrade_to_016(engine, sync_url, async_url)
-    _run_alembic(*cfg, "upgrade", "017_repair_orphaned_monitoring")
+    _reset_schema_and_upgrade_to_head(engine, sync_url, async_url)
 
     # Flush ONLY isolated test Redis DB
     r = redis.from_url(redis_url)
@@ -585,7 +659,7 @@ celery_app.worker_main(["worker", "-P", "solo", "-Q", "celery", "--loglevel=info
 
             health, health_no_beat = asyncio.run(_run_health_checks())
             assert health.database["status"] == "healthy"
-            assert health.database["migration_head"] == "017_repair_orphaned_monitoring"
+            assert health.database["migration_head"] == _current_alembic_head()
             assert health.redis["status"] == "connected"
             assert health.redis["broker_reachable"] is True
             assert health.celery["status"] == "operational"
@@ -624,8 +698,7 @@ def test_phase7_broker_outage_and_failure_recovery_on_postgres():
     sync_url, async_url = _get_pg_urls()
     redis_url = os.environ["TEST_REDIS_URL"]
     engine, SessionLocal, _, _, celery_app = _bind_app_to_isolated_services(sync_url, async_url, redis_url)
-    cfg = _reset_schema_and_upgrade_to_016(engine, sync_url, async_url)
-    _run_alembic(*cfg, "upgrade", "017_repair_orphaned_monitoring")
+    _reset_schema_and_upgrade_to_head(engine, sync_url, async_url)
 
     from app.models.user import User, Organization
     from app.models.billing import Subscription, UsageRecord

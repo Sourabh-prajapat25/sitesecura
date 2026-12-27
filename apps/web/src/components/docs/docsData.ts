@@ -310,6 +310,30 @@ export const DOC_TOOLS: DocTool[] = [
     badge: "TLS / HTTPS",
     icon: Lock,
   },
+  {
+    id: "tool-full-scanner",
+    title: "Website Security Checker",
+    description: "Run an overall passive perimeter scan across HTTPS, headers, cookies, SPF, and DMARC in 60 seconds.",
+    href: "/tools/website-security-checker",
+    badge: "Full Scan",
+    icon: ShieldCheck,
+  },
+  {
+    id: "tool-headers",
+    title: "HTTP Security Headers Checker",
+    description: "Verify HSTS, Content-Security-Policy, X-Frame-Options, X-Content-Type-Options, and Referrer-Policy.",
+    href: "/tools/security-headers-checker",
+    badge: "Headers",
+    icon: FileCode,
+  },
+  {
+    id: "tool-email",
+    title: "SPF & DMARC Email Checker",
+    description: "Audit published SPF sender policies and DMARC enforcement rules to prevent domain spoofing.",
+    href: "/tools/email-security-checker",
+    badge: "SPF / DMARC",
+    icon: Mail,
+  },
 ];
 
 export const DOC_REFERENCE_MODULES: DocReferenceModule[] = [
